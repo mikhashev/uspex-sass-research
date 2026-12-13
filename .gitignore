@@ -7,4 +7,4 @@ artifacts/rodata_*.dis
 artifacts/sse2_check/
 artifacts/harness_check/
 artifacts/test_q4k_bench_sse2_wrapper.asm
-harness/build/
+harness/build*/

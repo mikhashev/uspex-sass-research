@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Offline SSE2 ISA + ELF64 symbol-resolution check for standalone harness/q81_bench.asm."""
+"""Offline SSE2 ISA + ELF64 symbol-resolution check for standalone harness/q81_bench.asm and its checker driver."""
 
 from __future__ import annotations
 
@@ -116,6 +116,7 @@ def check_arch(arch: str, sm120: bool) -> dict:
     out_dir.mkdir(parents=True, exist_ok=True)
     sources = {
         "q81_bench": (HARNESS_DIR / "q81_bench.asm", True),
+        "q81_checker_test": (HARNESS_DIR / "q81_checker_test.asm", True),
         "kernels_sm86": (DENSE_DIR / "kernels_sm86.asm", False),
         "nvrm": (DENSE_DIR / "nvrm.asm", True),
         "syscalls": (SHARED_DIR / "syscalls.asm", True),

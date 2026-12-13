@@ -8,10 +8,18 @@
     "total_beyond_sse2": 0,
     "objects": {
       "q81_bench": {
-        "text_bytes": 6599,
-        "defined_globals": 1,
+        "text_bytes": 6702,
+        "defined_globals": 5,
         "externs": 18,
-        "instructions": 1585,
+        "instructions": 1603,
+        "beyond_sse2_count": 0,
+        "sample_bad": []
+      },
+      "q81_checker_test": {
+        "text_bytes": 659,
+        "defined_globals": 1,
+        "externs": 6,
+        "instructions": 136,
         "beyond_sse2_count": 0,
         "sample_bad": []
       },
@@ -55,10 +63,18 @@
     "total_beyond_sse2": 0,
     "objects": {
       "q81_bench": {
-        "text_bytes": 6662,
-        "defined_globals": 1,
+        "text_bytes": 6765,
+        "defined_globals": 5,
         "externs": 19,
-        "instructions": 1598,
+        "instructions": 1616,
+        "beyond_sse2_count": 0,
+        "sample_bad": []
+      },
+      "q81_checker_test": {
+        "text_bytes": 659,
+        "defined_globals": 1,
+        "externs": 6,
+        "instructions": 136,
         "beyond_sse2_count": 0,
         "sample_bad": []
       },

@@ -113,6 +113,15 @@ j_par_5:        db ',"pass":', 0
 j_par_6:        db ',"canary_ok":', 0
 j_par_7:        db ',"max_abs":', 0
 j_par_8:        db ',"rel_l2":', 0
+j_par_9:        db ',"reason":"', 0
+j_par_10:       db '"}', 10, 0
+
+; What check_parity_strict stopped on.
+str_r_ok:       db 'ok', 0
+str_r_canary:   db 'canary', 0
+str_r_nan:      db 'nan_inf', 0
+str_r_nonzero:  db 'nonzero', 0
+str_r_tol:      db 'tolerance', 0
 
 j_rep_1:        db '{"kind":"repeat","name":"', 0
 j_rep_2:        db '","runs":', 0
@@ -186,9 +195,15 @@ g_fail_cnt:     resq 1
 g_last_canary:  resq 1
 g_last_max_abs: resq 1
 g_last_rel_l2:  resq 1
+g_last_reason:  resq 1
 
 section .text
 global _start
+; For harness/q81_checker_test.asm, which calls the checker on the CPU.
+global check_parity_strict
+global init_canaries
+global g_last_reason
+global g_last_rel_l2
 
 out_cstr:
     mov     rsi, rdi
@@ -961,7 +976,10 @@ gpu_launch_chain_rot:
     pop     rbx
     ret
 
-; check_parity_strict(rdi=y_buf, rsi=ref_f32, edx=M, rcx=zero_mode) -> eax=1 pass, 0 fail
+; check_parity_strict(rdi=y_buf, rsi=ref_f32, edx=M, ecx=zero_mode) -> eax=1 pass, 0 fail
+; g_last_reason names the check that failed ("ok" on a pass). The two metrics
+; start at 0 and are written once every row was compared: on an earlier exit
+; they are still 0, so read the reason first.
 check_parity_strict:
     push    rbx
     push    r12
@@ -969,11 +987,17 @@ check_parity_strict:
     mov     r12, rdi
     mov     r13, rsi
     mov     ebx, edx
+    lea     rax, [rel str_r_ok]
+    mov     [rel g_last_reason], rax
+    mov     qword [rel g_last_max_abs], 0
+    mov     qword [rel g_last_rel_l2], 0
     mov     esi, ebx
+    push    rcx                 ; zero_mode: check_canaries returns ecx = CANARY_WORDS
     call    check_canaries
+    pop     rcx
     mov     [rel g_last_canary], rax
     test    eax, eax
-    jz      .bad
+    jz      .bad_canary
     lea     r12, [r12 + CANARY_BYTES]
     xorpd   xmm2, xmm2          ; max_abs
     xorpd   xmm3, xmm3          ; sum_diff_sq
@@ -986,13 +1010,13 @@ check_parity_strict:
     mov     eax, [r12 + r8*4]
     and     eax, 0x7f800000
     cmp     eax, 0x7f800000
-    je      .bad
+    je      .bad_nan
     cvtss2sd xmm0, [r12 + r8*4]
     cvtss2sd xmm1, [r13 + r8*4]
     test    ecx, ecx
     jz      .norm
     cmp     dword [r12 + r8*4], 0
-    jne     .bad
+    jne     .bad_nonzero
 .norm:
     subsd   xmm0, xmm1
     andpd   xmm0, xmm5
@@ -1011,14 +1035,26 @@ check_parity_strict:
     movsd   [rel g_last_max_abs], xmm2
     movsd   [rel g_last_rel_l2], xmm3
     ucomisd xmm3, [rel d_tol_strict]
-    jp      .bad
-    ja      .bad
+    jp      .bad_tol
+    ja      .bad_tol
     mov     eax, 1
     pop     r13
     pop     r12
     pop     rbx
     ret
+.bad_canary:
+    lea     rax, [rel str_r_canary]
+    jmp     .bad
+.bad_nan:
+    lea     rax, [rel str_r_nan]
+    jmp     .bad
+.bad_nonzero:
+    lea     rax, [rel str_r_nonzero]
+    jmp     .bad
+.bad_tol:
+    lea     rax, [rel str_r_tol]
 .bad:
+    mov     [rel g_last_reason], rax
     xor     eax, eax
     pop     r13
     pop     r12
@@ -1188,7 +1224,11 @@ run_parity_case:
     call    out_cstr
     movsd   xmm0, [rel g_last_rel_l2]
     call    out_f64
-    lea     rdi, [rel j_end_obj]
+    lea     rdi, [rel j_par_9]
+    call    out_cstr
+    mov     rdi, [rel g_last_reason]
+    call    out_cstr
+    lea     rdi, [rel j_par_10]
     call    out_cstr
 
     add     rsp, 40
@@ -1990,6 +2030,7 @@ _start:
     mov     r8d, 1024
     mov     r9d, 1
     call    run_parity_case
+
     add     rsp, 16
 
     lea     rdi, [rel str_t_rep_4w]
