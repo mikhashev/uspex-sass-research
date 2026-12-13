@@ -1,0 +1,340 @@
+"""Budgeted candidate evaluation backends (mock analytical + live Linux GPU harness)."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+import json
+from pathlib import Path
+import random
+import statistics
+import subprocess
+import tempfile
+import time
+from typing import Any, Protocol, Sequence
+
+from paths import REPO_ROOT  # noqa: E402
+from search.dag import COMPUTE_OPS, NUM_COMPUTE_OPS  # noqa: E402
+from search.emitter import assemble_candidate  # noqa: E402
+from search.genome import Genome  # noqa: E402
+
+
+class DeviceFaultError(RuntimeError):
+    """Raised immediately on NVRM / hardware timeout faults so search stops safely."""
+
+
+@dataclass(frozen=True)
+class EvalResult:
+    """Result returned by a single backend evaluation (before/after cache)."""
+
+    genome_key: str
+    binary_sha256: str
+    status: str  # "ok", "rejected_static", "rejected_parity", "rejected_error"
+    reason: str
+    elapsed_us: float | None
+    gb_s: float | None
+    parity_ok: bool
+    compile_ms: float
+    eval_ms: float
+
+
+class EvalBackend(Protocol):
+    def evaluate(self, genome: Genome) -> EvalResult: ...
+
+
+def q4k_bytes_160(M: int, K: int) -> int:
+    """Planar 160 B/block bytes read/written by one Q4_K x Q8_1 GEMV call."""
+    return M * (K // 256) * 160 + K + (K // 32) * 8 + M * 4
+
+
+class MockBackend:
+    """Fast analytical performance simulator for offline algorithm & test verification."""
+
+    def __init__(self, M: int = 5120, K: int = 25600, variant: str = "4w", seed: int = 0) -> None:
+        self.M = M
+        self.K = K
+        self.variant = variant
+        self.bytes_160 = q4k_bytes_160(M, K)
+        self.rng = random.Random(seed)
+        self.calls = 0
+
+    def evaluate(self, genome: Genome) -> EvalResult:
+        self.calls += 1
+        t0 = time.perf_counter()
+        with tempfile.TemporaryDirectory() as tmp:
+            ok, _, _, sha, reason = assemble_candidate(genome, Path(tmp), sm120=False)
+        compile_ms = (time.perf_counter() - t0) * 1000.0
+        if not ok:
+            return EvalResult(genome.key(), "", "rejected_static", reason, None, None, False, compile_ms, 0.0)
+
+        # Simulated latency centered around observed RTX 3060 5120x25600 baseline (261.5 us).
+        base_us = 261.5 if (self.M, self.K, self.variant) == (5120, 25600, "4w") else (
+            self.bytes_160 / (325.0 * 1e3)
+        )
+        pipe_factor = {
+            "baseline_w_pp": 1.000,
+            "x_pp": 0.985,
+            "wx_xds_pp": 0.968,
+            "wx_xds_pp_split": 0.962,
+        }[genome.pipeline_mode]
+
+        load_bonus = 0.996 if genome.load_order[0] in ("xq", "hdr") and genome.load_order[1] != "xds" else 1.0
+        stall_sum = sum(genome.stall_overrides) + sum(genome.load_stalls)
+        stall_delta = max(-0.025, min(0.04, (stall_sum - 75) * 0.0008))
+        early_xds_ops = sum(
+            1
+            for pos, op_idx in enumerate(genome.compute_order[:15])
+            if any(s.startswith("XDS") for s in COMPUTE_OPS[op_idx].srcs)
+        )
+        dag_factor = 1.0 + 0.003 * early_xds_ops
+        reuse_factor = 0.994 if genome.reuse_mode == "auto_reuse" else 1.0
+        yield_factor = 0.998 if genome.yield_mode == "yield_on_wait" else 1.0
+        noise = 1.0 + self.rng.uniform(-0.0008, 0.0008)
+
+        elapsed_us = base_us * pipe_factor * load_bonus * (1.0 + stall_delta) * dag_factor * reuse_factor * yield_factor * noise
+        gb_s = self.bytes_160 / (elapsed_us * 1e3)
+        return EvalResult(genome.key(), sha, "ok", "ok", elapsed_us, gb_s, True, compile_ms, 0.2)
+
+
+class GpuHarnessBackend:
+    """Linux hardware evaluator compiling candidate_kernels.o and running harness/q81_bench."""
+
+    def __init__(
+        self,
+        *,
+        M: int = 5120,
+        K: int = 25600,
+        variant: str = "4w",
+        l2_mb: int = 3,
+        iters: int = 32,
+        rounds: int = 4,
+        parity_seeds: Sequence[int] = (101, 202),
+        harness_dir: Path | None = None,
+    ) -> None:
+        self.M = M
+        self.K = K
+        self.variant = variant
+        self.l2_mb = l2_mb
+        self.iters = iters
+        self.rounds = rounds
+        self.parity_seeds = tuple(parity_seeds)
+        self.bytes_160 = q4k_bytes_160(M, K)
+        self.harness_dir = harness_dir or (REPO_ROOT / "harness")
+        self.build_dir = self.harness_dir / "build"
+
+        self._ensure_support_objects()
+        bench_src = (self.harness_dir / "q81_bench.asm").read_text(encoding="utf-8", errors="replace")
+        self._has_seed_flag = "arg_seed" in bench_src or "--seed" in bench_src
+        self._has_shape_flag = "arg_shape" in bench_src or "--shape" in bench_src
+
+    def _ensure_support_objects(self) -> None:
+        needed = [self.build_dir / f"{name}.o" for name in ("q81_bench", "nvrm", "syscalls", "math")]
+        if all(p.is_file() for p in needed):
+            return
+        res = subprocess.run(
+            ["make", "-C", str(self.harness_dir), "SSE2=1", "all"],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if res.returncode != 0 or not all(p.is_file() for p in needed):
+            raise RuntimeError(f"Failed to build harness support objects:\n{res.stdout}\n{res.stderr}")
+
+    def _parse_ndjson(self, stdout: str) -> list[dict[str, Any]]:
+        rows: list[dict[str, Any]] = []
+        for line in stdout.splitlines():
+            line = line.strip()
+            if not line.startswith("{"):
+                continue
+            try:
+                rows.append(json.loads(line))
+            except json.JSONDecodeError:
+                continue
+        return rows
+
+    def evaluate(self, genome: Genome) -> EvalResult:
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_dir = Path(tmp)
+            t0 = time.perf_counter()
+            ok, obj_path, _, sha, reason = assemble_candidate(genome, tmp_dir, sm120=False)
+            compile_ms = (time.perf_counter() - t0) * 1000.0
+            if not ok or obj_path is None:
+                return EvalResult(genome.key(), "", "rejected_static", reason, None, None, False, compile_ms, 0.0)
+
+            exe_path = tmp_dir / "q81_bench_cand"
+            support_objs = [str(self.build_dir / f"{n}.o") for n in ("q81_bench", "nvrm", "syscalls", "math")]
+            t_ld = time.perf_counter()
+            ld_res = subprocess.run(
+                ["ld", "-static", "-nostdlib", "-z", "noexecstack", "-o", str(exe_path), str(obj_path), *support_objs],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            compile_ms += (time.perf_counter() - t_ld) * 1000.0
+            if ld_res.returncode != 0:
+                return EvalResult(genome.key(), sha, "rejected_error", f"ld_fail:{ld_res.stderr[:160]}", None, None, False, compile_ms, 0.0)
+
+            # Mandatory correctness gate before any timing.
+            t_ev0 = time.perf_counter()
+            seeds_to_run = self.parity_seeds if self._has_seed_flag else (101,)
+            for pseed in seeds_to_run:
+                cmd = [str(exe_path), "--test-only"]
+                if self._has_seed_flag:
+                    cmd.extend(["--seed", str(pseed)])
+                try:
+                    t_res = subprocess.run(cmd, capture_output=True, text=True, timeout=15, check=False)
+                except subprocess.TimeoutExpired as exc:
+                    raise DeviceFaultError(f"Parity timeout on GPU for {genome.key()[:12]}") from exc
+
+                rows = self._parse_ndjson(t_res.stdout)
+                for row in rows:
+                    if row.get("kind") == "error":
+                        raise DeviceFaultError(f"GPU init/alloc error: {row}")
+                if t_res.returncode != 0:
+                    return EvalResult(genome.key(), sha, "rejected_parity", f"test_exit_{t_res.returncode}", None, None, False, compile_ms, (time.perf_counter() - t_ev0) * 1000.0)
+                for row in rows:
+                    if row.get("kind") == "parity" and (not row.get("pass") or not row.get("canary_ok")):
+                        return EvalResult(genome.key(), sha, "rejected_parity", f"parity_{row.get('name')}", None, None, False, compile_ms, (time.perf_counter() - t_ev0) * 1000.0)
+                    if row.get("kind") == "repeat" and (not row.get("bit_exact") or not row.get("canary_ok")):
+                        return EvalResult(genome.key(), sha, "rejected_parity", f"repeat_{row.get('name')}", None, None, False, compile_ms, (time.perf_counter() - t_ev0) * 1000.0)
+
+            # Timing run.
+            b_cmd = [
+                str(exe_path),
+                "--bench-only",
+                "--l2-mb",
+                str(self.l2_mb),
+                "--iters",
+                str(self.iters),
+                "--rounds",
+                str(self.rounds),
+            ]
+            if self._has_shape_flag:
+                b_cmd.extend(["--shape", str(self.M), str(self.K)])
+            try:
+                b_res = subprocess.run(b_cmd, capture_output=True, text=True, timeout=30, check=False)
+            except subprocess.TimeoutExpired as exc:
+                raise DeviceFaultError(f"Bench timeout on GPU for {genome.key()[:12]}") from exc
+            eval_ms = (time.perf_counter() - t_ev0) * 1000.0
+
+            b_rows = self._parse_ndjson(b_res.stdout)
+            for row in b_rows:
+                if row.get("kind") == "error":
+                    raise DeviceFaultError(f"GPU bench error: {row}")
+            if b_res.returncode != 0:
+                return EvalResult(genome.key(), sha, "rejected_error", f"bench_exit_{b_res.returncode}", None, None, True, compile_ms, eval_ms)
+
+            target_shape = f"{self.M}x{self.K}"
+            samples_us = [
+                float(row["elapsed_ns"]) / (float(row["iters"]) * 1000.0)
+                for row in b_rows
+                if row.get("kind") == "bench"
+                and row.get("shape") == target_shape
+                and row.get("variant") == self.variant
+                and float(row.get("iters", 0)) > 0
+            ]
+            if not samples_us:
+                return EvalResult(genome.key(), sha, "rejected_error", "missing_bench_samples", None, None, True, compile_ms, eval_ms)
+
+            median_us = statistics.median(samples_us)
+            gb_s = self.bytes_160 / (median_us * 1e3)
+            return EvalResult(genome.key(), sha, "ok", "ok", median_us, gb_s, True, compile_ms, eval_ms)
+
+
+class BudgetedEvaluator:
+    """Budget tracker + canonical SHA-256 deduplication cache + JSONL trace logger."""
+
+    def __init__(
+        self,
+        backend: EvalBackend,
+        *,
+        budget: int,
+        baseline_us: float,
+        method: str,
+        seed: int,
+        trace_path: Path | None = None,
+    ) -> None:
+        self.backend = backend
+        self.budget = budget
+        self.baseline_us = baseline_us
+        self.method = method
+        self.seed = seed
+        self.trace_path = trace_path
+        self.evals_used = 0
+        self.cache_hits = 0
+        self.by_genome: dict[str, EvalResult] = {}
+        self.by_sha: dict[str, EvalResult] = {}
+        self.records: list[dict[str, Any]] = []
+
+        if self.trace_path is not None:
+            self.trace_path.parent.mkdir(parents=True, exist_ok=True)
+            self.trace_path.write_text("", encoding="utf-8")
+
+    @property
+    def remaining(self) -> int:
+        return max(0, self.budget - self.evals_used)
+
+    def _log(self, rec: dict[str, Any]) -> None:
+        self.records.append(rec)
+        if self.trace_path is not None:
+            with self.trace_path.open("a", encoding="utf-8") as f:
+                f.write(json.dumps(rec, separators=(",", ":")) + "\n")
+
+    def evaluate(self, genome: Genome, *, is_relaxation: bool = False) -> EvalResult | None:
+        gkey = genome.key()
+        if gkey in self.by_genome:
+            self.cache_hits += 1
+            return self.by_genome[gkey]
+
+        if self.evals_used >= self.budget:
+            return None
+
+        # Pre-check binary sha cheaply via in-memory/temp assemble if already seen.
+        with tempfile.TemporaryDirectory() as tmp:
+            ok, _, _, sha, reason = assemble_candidate(genome, Path(tmp), sm120=False)
+        if not ok:
+            self.evals_used += 1
+            res = EvalResult(gkey, "", "rejected_static", reason, None, None, False, 0.0, 0.0)
+            self.by_genome[gkey] = res
+            self._log(self._make_record(res, genome, is_relaxation=is_relaxation, cached=False))
+            return res
+
+        if sha in self.by_sha:
+            self.cache_hits += 1
+            cached_res = self.by_sha[sha]
+            self.by_genome[gkey] = cached_res
+            return cached_res
+
+        self.evals_used += 1
+        res = self.backend.evaluate(genome)
+        self.by_genome[gkey] = res
+        if res.binary_sha256:
+            self.by_sha[res.binary_sha256] = res
+        self._log(self._make_record(res, genome, is_relaxation=is_relaxation, cached=False))
+        return res
+
+    def _make_record(
+        self, res: EvalResult, genome: Genome, *, is_relaxation: bool, cached: bool
+    ) -> dict[str, Any]:
+        speedup = (
+            round((self.baseline_us - res.elapsed_us) / self.baseline_us * 100.0, 4)
+            if res.elapsed_us is not None and self.baseline_us > 0
+            else None
+        )
+        return {
+            "eval_idx": self.evals_used,
+            "method": self.method,
+            "seed": self.seed,
+            "genome_key": res.genome_key,
+            "binary_sha256": res.binary_sha256,
+            "status": res.status,
+            "reason": res.reason,
+            "is_relaxation": is_relaxation,
+            "cached": cached,
+            "elapsed_us": round(res.elapsed_us, 4) if res.elapsed_us is not None else None,
+            "gb_s": round(res.gb_s, 3) if res.gb_s is not None else None,
+            "speedup_pct": speedup,
+            "parity_ok": res.parity_ok,
+            "compile_ms": round(res.compile_ms, 2),
+            "eval_ms": round(res.eval_ms, 2),
+            "genome": genome.to_dict(),
+        }

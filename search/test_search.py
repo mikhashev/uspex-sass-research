@@ -1,0 +1,263 @@
+#!/usr/bin/env python3
+"""Offline unit tests for USPEX SASS search, emitter, static legality, and emu parity."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+import random
+import subprocess
+import sys
+import tempfile
+import unittest
+
+import numpy as np
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
+SCRIPTS_DIR = REPO_ROOT / "scripts"
+if str(SCRIPTS_DIR) not in sys.path:
+    sys.path.insert(0, str(SCRIPTS_DIR))
+
+from paths import ARTIFACTS_DIR, LLM_ASM_DIR, find_tool  # noqa: E402
+
+LLM_DENSE_DIR = LLM_ASM_DIR / "00-engine" / "kernels" / "sm86" / "dense"
+if str(LLM_DENSE_DIR) not in sys.path:
+    sys.path.insert(0, str(LLM_DENSE_DIR))
+
+import audit_sass  # type: ignore  # noqa: E402
+from check_fixed_latency import check_fixed_latency, check_wait_before_read  # noqa: E402
+from emu_dp4a import pack_q4_k_planar, pack_q8_1_paired, ref_matvec_q4_k_q8_1_fp64, run_kernel_emu  # noqa: E402
+
+from search.algorithms import run_local_search, run_random_search, run_uspex_search  # noqa: E402
+from search.dag import (  # noqa: E402
+    NUM_COMPUTE_OPS,
+    crossover_dag_order,
+    is_valid_topological_order,
+    mutate_dag_swap,
+    sample_topological_order,
+)
+from search.emitter import (  # noqa: E402
+    IRInsn,
+    assemble_candidate,
+    render_candidate_asm,
+    verify_ir_static,
+)
+from search.evaluator import BudgetedEvaluator, MockBackend  # noqa: E402
+from search.genome import (  # noqa: E402
+    PIPELINE_MODES,
+    Genome,
+    crossover_genome,
+    local_relaxation_neighbors,
+    mutate_genome,
+    repair_stalls,
+    sample_random_genome,
+)
+from search.run_search import main as run_search_main  # noqa: E402
+
+
+def _has_nvdisasm() -> Path | None:
+    try:
+        return find_tool("nvdisasm", "NVDISASM_EXE")
+    except FileNotFoundError:
+        return None
+
+
+class SearchOfflineTests(unittest.TestCase):
+    def test_baseline_matches_upstream_bin_byte_for_byte(self) -> None:
+        base = Genome.baseline()
+        with tempfile.TemporaryDirectory() as tmp:
+            ok, _, slices, _, reason = assemble_candidate(base, Path(tmp), sm120=False)
+            self.assertTrue(ok, reason)
+            assert slices is not None
+            for kname in ("k_matvec_q4_k_q8_1", "k_matvec_q4_k_q8_1_4w"):
+                expected = (ARTIFACTS_DIR / f"{kname}_sm86.bin").read_bytes()
+                self.assertEqual(
+                    slices[kname],
+                    expected,
+                    f"Baseline mismatch on {kname}: emitted {len(slices[kname])}B vs expected {len(expected)}B",
+                )
+
+    def test_dag_operators_preserve_validity(self) -> None:
+        rng = random.Random(42)
+        for _ in range(100):
+            order = sample_topological_order(rng)
+            self.assertTrue(is_valid_topological_order(order))
+            swapped = mutate_dag_swap(order, rng, steps=3)
+            self.assertTrue(is_valid_topological_order(swapped))
+        for _ in range(50):
+            a = sample_topological_order(rng)
+            b = sample_topological_order(rng)
+            c = crossover_dag_order(a, b, rng)
+            self.assertTrue(is_valid_topological_order(c))
+
+    def test_negative_static_controls(self) -> None:
+        with self.assertRaises(ValueError):
+            Genome(compute_order=tuple(reversed(range(NUM_COMPUTE_OPS))))
+
+        # 1-cycle stall from FMA -> FMA must fail verify_ir_static cleanly.
+        bad_ir = [
+            IRInsn("k:", "LABEL", "OTHER", label="k"),
+            IRInsn("S_FADD_R R36, R36, R37, CTRL_ALU(1)", "FADD", "FMA", (36,), (36, 37), stall=1),
+            IRInsn("S_FADD_R R36, R36, R37, CTRL_ALU(4)", "FADD", "FMA", (36,), (36, 37), stall=4),
+            IRInsn("S_EXIT PRED_PT, CTRL_ALU(5)", "EXIT", "OTHER", stall=5, is_exit=True),
+        ]
+        errs = verify_ir_static(bad_ir, sm120=False)
+        self.assertTrue(any(e.startswith("RAW:") for e in errs), errs)
+
+        reg_err = verify_ir_static(
+            [
+                IRInsn("k:", "LABEL", "OTHER", label="k"),
+                IRInsn("S_MOV_I R48, 0, CTRL_ALU(1)", "MOV", "ALU", (48,), stall=1),
+                IRInsn("S_EXIT PRED_PT, CTRL_ALU(5)", "EXIT", "OTHER", stall=5, is_exit=True),
+            ],
+            sm120=False,
+        )
+        self.assertTrue(any(e.startswith("REG_CAP:") for e in reg_err), reg_err)
+
+    def test_all_pipelines_and_transforms_pass_static_and_emu_parity(self) -> None:
+        rng = random.Random(77)
+        nvdisasm = _has_nvdisasm()
+        np_rng = np.random.default_rng(1234)
+
+        test_genomes: list[Genome] = []
+        for pm in PIPELINE_MODES:
+            g = repair_stalls(
+                Genome(
+                    pipeline_mode=pm,
+                    load_order=("xq", "hdr", "qs", "xds"),
+                    compute_order=tuple(sample_topological_order(rng)),
+                    yield_mode="yield_on_wait" if pm in ("x_pp", "wx_xds_pp_split") else "baseline",
+                    reuse_mode="auto_reuse" if pm in ("baseline_w_pp", "wx_xds_pp_split") else "none",
+                    reg_perm=(3, 0, 5, 2, 7, 4, 1, 6),
+                )
+            )
+            test_genomes.append(g)
+        for _ in range(3):
+            test_genomes.append(sample_random_genome(rng))
+
+        # Build test vectors once for CPU dp4a emulation check.
+        M, K = 3, 512
+        n_blks = K // 256
+        blocks = [
+            (
+                np.float16(np_rng.uniform(0.01, 0.25)),
+                np.float16(np_rng.uniform(0.0, 0.2)),
+                np_rng.integers(0, 64, size=8, dtype=np.uint8),
+                np_rng.integers(0, 64, size=8, dtype=np.uint8),
+                np_rng.integers(0, 256, size=128, dtype=np.uint8),
+            )
+            for _ in range(M * n_blks)
+        ]
+        xq = np_rng.integers(-127, 128, size=K, dtype=np.int8)
+        d_x = np.float16(np_rng.uniform(0.01, 0.1, size=K // 32)).astype(np.float32)
+        s_x8 = np.float16(xq.reshape(K // 32, 32).sum(axis=1).astype(np.float32) * d_x).astype(np.float32) * np.float32(0.125)
+        w_bytes = pack_q4_k_planar(M, K, blocks)
+        xq_bytes, xds_bytes = pack_q8_1_paired(xq, d_x, s_x8)
+        y_init = np_rng.normal(0.0, 1.0, size=M).astype(np.float32)
+        ref = ref_matvec_q4_k_q8_1_fp64(M, K, blocks, xq, d_x, s_x8, y_init=y_init)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_dir = Path(tmp)
+            for idx, g in enumerate(test_genomes):
+                _, k1, k4 = render_candidate_asm(g, sm120=False)
+                self.assertEqual(verify_ir_static(k1, sm120=False), [])
+                self.assertEqual(verify_ir_static(k4, sm120=False), [])
+
+                ok, _, slices, sha, reason = assemble_candidate(g, tmp_dir, sm120=False)
+                self.assertTrue(ok, f"idx={idx} {g.pipeline_mode}: {reason}")
+                self.assertTrue(sha)
+                assert slices is not None
+
+                if nvdisasm is None:
+                    continue
+                for kn in ("k_matvec_q4_k_q8_1", "k_matvec_q4_k_q8_1_4w"):
+                    raw = slices[kn]
+                    bin_p = tmp_dir / f"{kn}_{idx}.bin"
+                    dis_p = tmp_dir / f"{kn}_{idx}.dis"
+                    bin_p.write_bytes(raw)
+                    res = subprocess.run([str(nvdisasm), "-b", "SM86", "-raw", str(bin_p)], capture_output=True, text=True, check=True)
+                    dis_p.write_text(res.stdout, encoding="utf-8")
+                    insns = audit_sass.parse_disassembly(res.stdout)
+                    self.assertEqual(check_fixed_latency(insns, raw, 0, len(raw), sm120=False), [], f"{kn} {g.pipeline_mode}")
+                    self.assertEqual(check_wait_before_read(insns, raw, 0, len(raw)), [], f"{kn} {g.pipeline_mode}")
+                    self.assertEqual(audit_sass.check_scoreboards(insns, raw, 0, len(raw)), [], f"{kn} {g.pipeline_mode}")
+                    if g.reuse_mode == "auto_reuse":
+                        self.assertIn(".reuse", res.stdout)
+
+                    emu_dis = dis_p
+                    if ".reuse" in res.stdout:
+                        emu_dis = tmp_dir / f"{kn}_{idx}_emu.dis"
+                        emu_dis.write_text(res.stdout.replace(".reuse", ""), encoding="utf-8")
+
+                    got, canary_ok = run_kernel_emu(
+                        emu_dis, kn, M, K, w_bytes, xq_bytes, xds_bytes, add_res=1, y_init=y_init
+                    )
+                    self.assertTrue(canary_ok, f"Canary fail on {kn} {g.pipeline_mode}")
+                    diff = np.abs(got.astype(np.float64) - ref.astype(np.float64))
+                    rel_l2 = float(np.linalg.norm(diff) / max(float(np.linalg.norm(ref.astype(np.float64))), 1e-5))
+                    self.assertLessEqual(rel_l2, 1e-5, f"{kn} {g.pipeline_mode} rel_l2={rel_l2}")
+
+    def test_variation_and_relaxation_stay_legal(self) -> None:
+        rng = random.Random(99)
+        a = sample_random_genome(rng)
+        b = sample_random_genome(rng)
+        child = crossover_genome(a, b, rng)
+        mut = mutate_genome(child, rng)
+        nbs = local_relaxation_neighbors(mut, rng, max_neighbors=8)
+        self.assertGreater(len(nbs), 0)
+        for cand in [a, b, child, mut, *nbs]:
+            _, k1, k4 = render_candidate_asm(cand, sm120=False)
+            self.assertEqual(verify_ir_static(k1, sm120=False), [])
+            self.assertEqual(verify_ir_static(k4, sm120=False), [])
+
+    def test_equal_budget_algorithms_and_dedup_cache(self) -> None:
+        budget = 20
+        backend = MockBackend(M=5120, K=25600, variant="4w", seed=101)
+        base_res = backend.evaluate(Genome.baseline())
+        assert base_res.elapsed_us is not None
+
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_dir = Path(tmp)
+            # Duplicate genome must hit cache at 0 backend cost.
+            ev_cache = BudgetedEvaluator(
+                backend, budget=5, baseline_us=base_res.elapsed_us, method="cache", seed=1, trace_path=tmp_dir / "c.jsonl"
+            )
+            g_a = sample_random_genome(random.Random(55))
+            r1 = ev_cache.evaluate(g_a)
+            r2 = ev_cache.evaluate(g_a)
+            self.assertIsNotNone(r1)
+            self.assertEqual(r1, r2)
+            self.assertEqual(ev_cache.evals_used, 1)
+            self.assertEqual(ev_cache.cache_hits, 1)
+
+            for name, fn in (("random", run_random_search), ("local", run_local_search), ("uspex", run_uspex_search)):
+                ev = BudgetedEvaluator(
+                    MockBackend(seed=101),
+                    budget=budget,
+                    baseline_us=base_res.elapsed_us,
+                    method=name,
+                    seed=101,
+                    trace_path=tmp_dir / f"{name}.jsonl",
+                )
+                out = fn(ev, random.Random(101), baseline_res=base_res)
+                self.assertLessEqual(out.evals_used, budget)
+                self.assertEqual(out.evals_used, len((tmp_dir / f"{name}.jsonl").read_text().splitlines()))
+
+    def test_cli_mock_smoke(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            out_dir = Path(tmp) / "smoke"
+            rc = run_search_main(
+                ["--mode", "mock", "--methods", "random,local,uspex", "--seeds", "101,202", "--budget", "16", "--out-dir", str(out_dir)]
+            )
+            self.assertEqual(rc, 0)
+            summary = json.loads((out_dir / "summary.json").read_text(encoding="utf-8"))
+            self.assertEqual(summary["budget"], 16)
+            self.assertEqual(set(summary["aggregates"].keys()), {"random", "local", "uspex"})
+            for r in summary["runs"]:
+                self.assertLessEqual(r["evals_used"], 16)
+
+
+if __name__ == "__main__":
+    unittest.main()
