@@ -1,6 +1,6 @@
 ; Standalone Stage B parity, repeatability, ABBA benchmark, and stress harness
 ; for k_matvec_q4_k_q8_1 and k_matvec_q4_k_q8_1_4w (160 B/blk planar Q4_K).
-; Host code uses integer + scalar SSE2 instructions only (no AVX/VEX/FMA).
+; Host code uses integer and SSE2 instructions only (no AVX/VEX/FMA).
 
 bits 64
 default rel
@@ -11,6 +11,7 @@ default rel
 %define GPU_ALLOC_CPU       2
 %define GPU_ALLOC_LOW_VA    8
 %define GPU_ALLOC_WC        16
+%define GPU_ALLOC_CACHED    32
 
 %define Q4K_PLANAR_BLK      160
 %define CANARY_WORDS        64
@@ -74,10 +75,11 @@ d_tol_floor:    dq 0.00001
 d_ten:          dq 10.0
 d_half_f16_0:   dd 0x3c00       ; 1.0 (unused placeholder)
 d_scale_dx:     dq 0x3c80, 0x3d00, 0x3c00, 0x3900 ; 1/64, 1/32, 1/128, 1/1024
-d_zero_f64:     dq 0.0
-d_eight_f64:    dq 8.0
 d_tenth_f64:    dq 0.1
 d_eighth_f32:   dd 0.125
+align 16
+d_eight_pd:      dq 8.0, 8.0
+d_word_0f:      times 8 dw 0x000f
 
 arg_gpu:        db "--gpu", 0
 arg_test_only:  db "--test-only", 0
@@ -109,6 +111,9 @@ str_t_b4w:      db "k_matvec_q4_k_q8_1_4w_M128_K12288", 0
 str_t_b1w:      db "k_matvec_q4_k_q8_1_M128_K12288", 0
 str_t_f4w:      db "k_matvec_q4_k_q8_1_4w_M5120_K17408", 0
 str_t_f1w:      db "k_matvec_q4_k_q8_1_M5120_K17408", 0
+; The shape this run is going to time; the line carries its M and K.
+str_t_sh_4w:     db "k_matvec_q4_k_q8_1_4w_shape", 0
+str_t_sh_1w:     db "k_matvec_q4_k_q8_1_shape", 0
 
 j_init_1:       db '{"kind":"init","gpu":', 0
 j_init_2:       db ',"sm120":', 0
@@ -539,8 +544,68 @@ gen_q8_1_paired:
     pop     rbx
     ret
 
+; x words for one piece of a chunk: xmm9, xmm10 are elements %1..%1+15 of the
+; chunk and xmm11, xmm12 the same elements 32 further on, where the high nibbles
+; point. rdi = the chunk's x. xmm0 is a scratch.
+%macro X_PREP 1
+    movdqa  xmm9, [rdi + %1]
+    movdqa  xmm0, xmm7
+    pcmpgtb xmm0, xmm9
+    movdqa  xmm10, xmm9
+    punpcklbw xmm9, xmm0
+    punpckhbw xmm10, xmm0
+    movdqa  xmm11, [rdi + %1 + 32]
+    movdqa  xmm0, xmm7
+    pcmpgtb xmm0, xmm11
+    movdqa  xmm12, xmm11
+    punpcklbw xmm11, xmm0
+    punpckhbw xmm12, xmm0
+%endmacro
+
+; One row, one piece of a chunk, 16 bytes at rsi + %1: the low nibbles of bytes
+; 0..7 and 8..15 go with xmm9 and xmm10, the high nibbles with xmm11 and xmm12.
+; The pair sums of pmaddwd land in %2 and %3, the two dots.
+%macro DOT_PIECE 3
+    movdqa  xmm0, [rsi + %1]
+    movdqa  xmm1, xmm0
+    punpcklbw xmm0, xmm7
+    punpckhbw xmm1, xmm7
+    movdqa  xmm5, xmm0
+    pand    xmm5, xmm8
+    pmaddwd xmm5, xmm9
+    paddd   %2, xmm5
+    psrlw   xmm0, 4
+    pand    xmm0, xmm8
+    pmaddwd xmm0, xmm11
+    paddd   %3, xmm0
+    movdqa  xmm5, xmm1
+    pand    xmm5, xmm8
+    pmaddwd xmm5, xmm10
+    paddd   %2, xmm5
+    psrlw   xmm1, 4
+    pand    xmm1, xmm8
+    pmaddwd xmm1, xmm12
+    paddd   %3, xmm1
+%endmacro
+
+; The four dwords of %1 summed exactly into %2.
+%macro REDUCE 2
+    pshufd  xmm0, %1, 0xEE
+    paddd   %1, xmm0
+    pshufd  xmm0, %1, 0x55
+    paddd   %1, xmm0
+    movd    %2, %1
+%endmacro
+
 ; ref_q4k_q8_1_fp64(rdi = out_f32, rsi = w_planar, rdx = xq_raw, rcx = xds,
 ;                   r8 = y_init_or_0, r9 = M, [rsp+8] = K, [rsp+16] = add_res)
+; Two rows at a time, one per packed double lane, each row summed in the order it
+; always was: the output is what a row at a time gives, bit for bit. The integer
+; dots go through pmaddwd; their sums are exact in any order.
+;
+; Frame: 0 out, 8 w_planar, 16 xq_raw, 24 xds, 32 y_init, 40 M, 48 K, 56 nb,
+; 64 row stride. xmm2 acc, xmm3 d, xmm4 dmin, xmm7 zero, xmm8 word mask.
+; r12, r13 rows' quants, r14, r15 rows' headers, r8, r9 block headers.
 ref_q4k_q8_1_fp64:
     push    rbx
     push    rbp
@@ -560,115 +625,145 @@ ref_q4k_q8_1_fp64:
     mov     [rsp + 48], rax     ; K
     shr     rax, 8
     mov     [rsp + 56], rax     ; nb = K / 256
-    xor     ebx, ebx            ; row
-.row_lp:
-    cmp     rbx, [rsp + 40]
-    jae     .done
-    movsd   xmm7, [rel d_zero_f64] ; acc
-    mov     rax, [rsp + 56]
     imul    rax, Q4K_PLANAR_BLK
-    imul    rax, rbx
+    mov     [rsp + 64], rax     ; row stride
+    pxor    xmm7, xmm7
+    movdqa  xmm8, [rel d_word_0f]
+    xor     ebx, ebx            ; rows 2*rbx and 2*rbx + 1
+.pair_lp:
+    mov     rax, rbx
+    add     rax, rax
+    cmp     rax, [rsp + 40]
+    jae     .done
+    lea     rcx, [rax + 1]
+    cmp     rcx, [rsp + 40]
+    jb      .two
+    mov     rcx, rax            ; M is odd: the last row goes through both lanes
+.two:
+    imul    rax, [rsp + 64]
     add     rax, [rsp + 8]
-    mov     [rsp + 64], rax     ; row_qs
+    mov     r12, rax            ; quants of row a
+    imul    rcx, [rsp + 64]
+    add     rcx, [rsp + 8]
+    mov     r13, rcx            ; quants of row b
     mov     rcx, [rsp + 48]
     shr     rcx, 1
-    add     rax, rcx
-    mov     [rsp + 72], rax     ; row_hdr
+    lea     r14, [r12 + rcx]    ; headers of row a
+    lea     r15, [r13 + rcx]    ; headers of row b
+    xorpd   xmm2, xmm2          ; acc
     xor     ebp, ebp            ; blk
 .blk_lp:
     cmp     rbp, [rsp + 56]
     jae     .row_done
-    mov     rax, [rsp + 72]
-    mov     rcx, rbp
-    shl     rcx, 5
-    lea     r12, [rax + rcx]    ; blk_hdr (4 x 8B)
-    mov     rax, [rsp + 64]
-    mov     rcx, rbp
-    shl     rcx, 7
-    lea     r13, [rax + rcx]    ; blk_qs (128 B)
-    movzx   edi, word [r12 + 0]
-    call    f16_to_f32
-    cvtss2sd xmm5, xmm0         ; d
-    movzx   edi, word [r12 + 2]
-    call    f16_to_f32
-    cvtss2sd xmm6, xmm0         ; dmin
-    xor     r14d, r14d          ; chunk c = 0..3
-.c_lp:
-    cmp     r14d, 4
-    jae     .blk_next
-    mov     rax, r14
+    mov     rax, rbp
     shl     rax, 5
-    lea     rsi, [r13 + rax]    ; qs_c
+    lea     r8, [r14 + rax]     ; block header, row a
+    lea     r9, [r15 + rax]     ; block header, row b
+    movzx   edi, word [r8 + 0]
+    call    f16_to_f32
+    cvtss2sd xmm3, xmm0
+    movzx   edi, word [r9 + 0]
+    call    f16_to_f32
+    cvtss2sd xmm0, xmm0
+    unpcklpd xmm3, xmm0         ; d
+    movzx   edi, word [r8 + 2]
+    call    f16_to_f32
+    cvtss2sd xmm4, xmm0
+    movzx   edi, word [r9 + 2]
+    call    f16_to_f32
+    cvtss2sd xmm0, xmm0
+    unpcklpd xmm4, xmm0         ; dmin
+
+    mov     r10, rbp
+    shl     r10, 7
+    mov     rdx, [rsp + 24]
+    mov     rax, rbp
+    shl     rax, 6
+    add     rdx, rax            ; xds + blk * 64
+    mov     r11, [rsp + 16]
     mov     rax, rbp
     shl     rax, 8
-    mov     rcx, r14
-    shl     rcx, 6
-    add     rax, rcx
-    add     rax, [rsp + 16]     ; xq_base
-    xor     r8d, r8d            ; dot0
-    xor     r9d, r9d            ; dot1
-    xor     ecx, ecx
-.i_lp:
-    movzx   edx, byte [rsi + rcx]
-    mov     r10d, edx
-    and     r10d, 0x0f
-    movsx   r11d, byte [rax + rcx]
-    imul    r10d, r11d
-    add     r8d, r10d
-    shr     edx, 4
-    movsx   r11d, byte [rax + rcx + 32]
-    imul    edx, r11d
-    add     r9d, edx
-    inc     ecx
-    cmp     ecx, 32
-    jb      .i_lp
-
-    mov     rax, r12
-    mov     rcx, r14
-    shl     rcx, 3
-    add     rax, rcx            ; group c header
-    mov     rcx, rbp
-    shl     rcx, 3
-    lea     rcx, [rcx + r14*2]  ; qb0
-    mov     rdx, [rsp + 24]     ; xds
+    add     r11, rax            ; xq_raw + blk * 256
+    xor     ecx, ecx            ; chunk * 8
+.chunk_lp:
+    pxor    xmm6, xmm6          ; dot0, row a
+    pxor    xmm13, xmm13        ; dot1, row a
+    pxor    xmm14, xmm14        ; dot0, row b
+    pxor    xmm15, xmm15        ; dot1, row b
+    lea     rax, [r10 + rcx*4]   ; the block's quants + chunk * 32
+    lea     rdi, [r11 + rcx*8]   ; the block's x + chunk * 64
+    X_PREP 0
+    lea     rsi, [r12 + rax]
+    DOT_PIECE 0, xmm6, xmm13
+    lea     rsi, [r13 + rax]
+    DOT_PIECE 0, xmm14, xmm15
+    X_PREP 16
+    lea     rsi, [r12 + rax]
+    DOT_PIECE 16, xmm6, xmm13
+    lea     rsi, [r13 + rax]
+    DOT_PIECE 16, xmm14, xmm15
+    REDUCE xmm6, esi
+    REDUCE xmm14, edi
+    cvtsi2sd xmm5, esi
+    cvtsi2sd xmm0, edi
+    unpcklpd xmm5, xmm0         ; dot0
+    REDUCE xmm13, esi
+    REDUCE xmm15, edi
+    cvtsi2sd xmm6, esi
+    cvtsi2sd xmm0, edi
+    unpcklpd xmm6, xmm0         ; dot1
 
     ; acc += d * sc0 * dx0 * dot0
-    movzx   r10d, byte [rax + 4]
-    cvtsi2sd xmm0, r10d
-    mulsd   xmm0, xmm5
-    cvtss2sd xmm1, [rdx + rcx*8 + 0]
-    mulsd   xmm0, xmm1
-    cvtsi2sd xmm2, r8d
-    mulsd   xmm0, xmm2
-    addsd   xmm7, xmm0
+    movzx   eax, byte [r8 + rcx + 4]
+    cvtsi2sd xmm0, eax
+    movzx   eax, byte [r9 + rcx + 4]
+    cvtsi2sd xmm1, eax
+    unpcklpd xmm0, xmm1
+    mulpd   xmm0, xmm3
+    cvtss2sd xmm1, [rdx + rcx*2]
+    unpcklpd xmm1, xmm1
+    mulpd   xmm0, xmm1
+    mulpd   xmm0, xmm5
+    addpd   xmm2, xmm0
 
     ; acc += d * sc1 * dx1 * dot1
-    movzx   r10d, byte [rax + 5]
-    cvtsi2sd xmm0, r10d
-    mulsd   xmm0, xmm5
-    cvtss2sd xmm1, [rdx + rcx*8 + 8]
-    mulsd   xmm0, xmm1
-    cvtsi2sd xmm2, r9d
-    mulsd   xmm0, xmm2
-    addsd   xmm7, xmm0
+    movzx   eax, byte [r8 + rcx + 5]
+    cvtsi2sd xmm0, eax
+    movzx   eax, byte [r9 + rcx + 5]
+    cvtsi2sd xmm1, eax
+    unpcklpd xmm0, xmm1
+    mulpd   xmm0, xmm3
+    cvtss2sd xmm1, [rdx + rcx*2 + 8]
+    unpcklpd xmm1, xmm1
+    mulpd   xmm0, xmm1
+    mulpd   xmm0, xmm6
+    addpd   xmm2, xmm0
 
     ; acc -= dmin * (m0 * 8 * sx0 + m1 * 8 * sx1)
-    movzx   r10d, byte [rax + 6]
-    cvtsi2sd xmm0, r10d
-    cvtss2sd xmm1, [rdx + rcx*8 + 4]
-    mulsd   xmm0, xmm1
-    movzx   r10d, byte [rax + 7]
-    cvtsi2sd xmm2, r10d
-    cvtss2sd xmm3, [rdx + rcx*8 + 12]
-    mulsd   xmm2, xmm3
-    addsd   xmm0, xmm2
-    mulsd   xmm0, [rel d_eight_f64]
-    mulsd   xmm0, xmm6
-    subsd   xmm7, xmm0
+    movzx   eax, byte [r8 + rcx + 6]
+    cvtsi2sd xmm0, eax
+    movzx   eax, byte [r9 + rcx + 6]
+    cvtsi2sd xmm1, eax
+    unpcklpd xmm0, xmm1
+    cvtss2sd xmm1, [rdx + rcx*2 + 4]
+    unpcklpd xmm1, xmm1
+    mulpd   xmm0, xmm1
+    movzx   eax, byte [r8 + rcx + 7]
+    cvtsi2sd xmm1, eax
+    movzx   eax, byte [r9 + rcx + 7]
+    cvtsi2sd xmm5, eax
+    unpcklpd xmm1, xmm5
+    cvtss2sd xmm5, [rdx + rcx*2 + 12]
+    unpcklpd xmm5, xmm5
+    mulpd   xmm1, xmm5
+    addpd   xmm0, xmm1
+    mulpd   xmm0, [rel d_eight_pd]
+    mulpd   xmm0, xmm4
+    subpd   xmm2, xmm0
 
-    inc     r14d
-    jmp     .c_lp
-.blk_next:
+    add     rcx, 8
+    cmp     rcx, 32
+    jb      .chunk_lp
     inc     rbp
     jmp     .blk_lp
 .row_done:
@@ -677,14 +772,32 @@ ref_q4k_q8_1_fp64:
     mov     rax, [rsp + 32]
     test    rax, rax
     jz      .store
-    cvtss2sd xmm0, [rax + rbx*4]
-    addsd   xmm7, xmm0
+    mov     rcx, rbx
+    add     rcx, rcx
+    cvtss2sd xmm0, [rax + rcx*4]
+    lea     rdx, [rcx + 1]
+    cmp     rdx, [rsp + 40]
+    jb      .init_b
+    mov     rdx, rcx
+.init_b:
+    cvtss2sd xmm1, [rax + rdx*4]
+    unpcklpd xmm0, xmm1
+    addpd   xmm2, xmm0
 .store:
-    cvtsd2ss xmm0, xmm7
     mov     rax, [rsp + 0]
-    movss   [rax + rbx*4], xmm0
+    mov     rcx, rbx
+    add     rcx, rcx
+    cvtsd2ss xmm0, xmm2
+    movss   [rax + rcx*4], xmm0
+    inc     rcx
+    cmp     rcx, [rsp + 40]
+    jae     .next_pair
+    unpckhpd xmm2, xmm2
+    cvtsd2ss xmm0, xmm2
+    movss   [rax + rcx*4], xmm0
+.next_pair:
     inc     rbx
-    jmp     .row_lp
+    jmp     .pair_lp
 .done:
     add     rsp, 88
     pop     r15
@@ -1814,6 +1927,35 @@ check_shape:
     ja      shape_bad
     ret
 
+; shape_parity_pair(edi = M, esi = K): one shape, both kernels, add_res = 0 as the
+; benchmark sets it
+shape_parity_pair:
+    push    rbx
+    push    r12
+    sub     rsp, 24
+    mov     ebx, edi                ; M
+    mov     r12d, esi               ; K
+    mov     qword [rsp + 0], 0      ; zero_mode, the stack argument of run_parity_case
+    lea     rdi, [rel str_t_sh_4w]
+    lea     rsi, [rel k_matvec_q4_k_q8_1_4w]
+    mov     edx, ebx                ; grid_x = M
+    mov     ecx, ebx
+    mov     r8d, r12d
+    xor     r9d, r9d
+    call    run_parity_case
+    lea     rdi, [rel str_t_sh_1w]
+    lea     rsi, [rel k_matvec_q4_k_q8_1]
+    lea     edx, [rbx + 3]
+    shr     edx, 2                  ; grid_x = (M + 3) / 4
+    mov     ecx, ebx
+    mov     r8d, r12d
+    xor     r9d, r9d
+    call    run_parity_case
+    add     rsp, 24
+    pop     r12
+    pop     rbx
+    ret
+
 _start:
     mov     r12, [rsp]          ; argc
     lea     r13, [rsp + 8]      ; argv
@@ -1988,8 +2130,11 @@ _start:
     jz      .alloc_err
     mov     [rel g_ctrl_va], rax
 
+    ; Cached, as the engine's own staging buffer is: uncached, the copy of the
+    ; weights into it runs at 274 MB/s on the RTX 3060 and owns three quarters of
+    ; the time of a parity case at bench scale; cached, at 6.5 GB/s.
     mov     rdi, STAGE_BYTES
-    mov     rsi, (GPU_ALLOC_SYSMEM | GPU_ALLOC_CPU)
+    mov     rsi, (GPU_ALLOC_SYSMEM | GPU_ALLOC_CPU | GPU_ALLOC_CACHED)
     call    gpu_alloc
     test    rax, rax
     jz      .alloc_err
@@ -2160,6 +2305,32 @@ _start:
     mov     r8d, 17408
     mov     r9d, 1
     call    run_parity_case
+
+    ; A shape this run is going to time gets a case of its own, both kernels: what
+    ; passes the cases above can still be wrong at another shape. --shape names one;
+    ; --test-only has none to vouch for unless --shape is given. [rsp + 0] is still
+    ; zero, the random-weights mode.
+    xor     ebx, ebx                ; shape index into bench_shapes
+.shp_lp:
+    cmp     qword [rel g_shape_m], 0
+    je      .shp_table
+    mov     edi, [rel g_shape_m]
+    mov     esi, [rel g_shape_k]
+    call    shape_parity_pair
+    jmp     .shp_done
+.shp_table:
+    cmp     qword [rel g_run_bench], 0
+    je      .shp_done
+    lea     rax, [rel bench_shapes]
+    mov     rcx, rbx
+    shl     rcx, 4
+    mov     edi, [rax + rcx]
+    mov     esi, [rax + rcx + 8]
+    call    shape_parity_pair
+    inc     rbx
+    cmp     rbx, NUM_BENCH_SHAPES
+    jb      .shp_lp
+.shp_done:
     add     rsp, 16
 
     lea     rdi, [rel str_t_rep_4w]

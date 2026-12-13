@@ -7,7 +7,7 @@ Raw records of the Stage B checks on the Ubuntu node, produced by `harness/q81_b
 | `step4_test_only.jsonl` | `make -C harness SSE2=1 test` | 10/10 `parity` lines `pass`, 2/2 `repeat` lines `bit_exact`, exit 0 |
 | `step4_test_only_seeds.jsonl` | `./harness/build/q81_bench --test-only --seed 1` (then `2`, `3`, `12345`) | 4 x 10/10 `pass`, 8/8 `repeat` `bit_exact` |
 | `step4_test_only_minimal_set.jsonl` | `make -C harness SSE2=1 KERNELS_ASM=$PWD/harness/kernels_q81_set.asm BUILD_DIR=build/minimal test` | the same lines; only `sass_bytes` differs (21248 against 256768) |
-| `step4_negative_control.jsonl`, `step4_negative_control_candidate.diff` | the candidate of the diff, built through `KERNELS_ASM`, default run | 8/10 `parity` lines fail with `tolerance`, no `bench` line, exit 1 |
+| `step4_negative_control.jsonl`, `step4_negative_control_candidate.diff` | the candidate of the diff, built through `KERNELS_ASM`, default run; remade with the later harness, which has 28 parity cases | 26/28 `parity` lines fail with `tolerance`, no `bench` line, exit 1 |
 | `step5_bench_run1..5.jsonl` | `./harness/build/q81_bench --bench-only --l2-mb 3 --iters 32 --rounds 6` | 9 shapes x ABBA x 6 rounds, 32 chained launches per sample; one warm-up run was discarded before run 1 |
 | `step5_stress_5000.jsonl` | `./harness/build/q81_bench --stress 5000` | tests, bench, then 5000 chained launches per kernel: `pass` for `4w` and `1w`, exit 0 |
 | `step5_sweeps.json` | `python3 scripts/bench_sweeps.py harness/build/q81_bench artifacts/stage_b_host_b/step5_sweeps.json` | medians of 5 runs x 6 rounds x 2 slots per cell, for `--iters`, `--l2-mb` and five small shapes |
@@ -91,7 +91,18 @@ Small shapes, us per launch at 1 and at 32 launches per chain:
   ./harness/build/candidate/q81_bench
   ```
 
-  8 of the 10 parity cases fail with `tolerance` (`rel_l2` 7.1e-3 to 2.4e-2; the two all-zero cases pass), no `bench` line is written, the exit code is 1.
+  26 of the 28 parity cases fail with `tolerance` (`rel_l2` 5.7e-3 to 2.4e-2; the two all-zero cases pass), no `bench` line is written, the exit code is 1.
 - The gate holds only when the parity cases ran: `--bench-only` skips them. Run a candidate without it, and read timing only after an exit code of 0.
+- A run proves every shape it is going to time: with `--shape M K` both kernels get a parity case at that shape, and a default run gets one per table shape, 28 parity cases in all, with `add_res` 0 as the benchmark sets it. The reason is in `artifacts/stage_b_search_pilot/README.md`: among the search's candidates 27 pass the bench-scale case `5120x17408` and fail `128x12288`, 31 the other way round. `--test-only` alone runs the ten fixed cases, and its lines are what they were.
 - `--seed <u64>` fixes the data and the `init` line echoes it. Seed 0 is ignored, as it would leave the generator at zero. The default is 11400714819323198485.
 - `--shape M K` times that one shape with both kernels instead of the table. `M` from 1 to 262016, `K` a multiple of 256 from 256 to 1048576, the weights at most 80 MiB. `151936x4096` (371 MiB) does not fit. Anything else, a stray argument, or an option without its value exits 2 with one `error` line before the GPU is touched.
+
+## The harness since the records
+
+Three changes on the host side of `q81_bench.asm` after the bench, stress and sweep records were taken, none in a timed region (`env.txt` has both binaries):
+
+- A parity case for every shape a run is going to time, both kernels, as above.
+- The FP64 reference takes two rows at a time through packed SSE2 and `pmaddwd`, each row summed in its old order: 24 ms against 85 ms for 131M MACs, the same bits.
+- The staging buffer for uploads is cached, as the engine's own is. Uncached, the copy of the weights into it ran at 274 MB/s and was three quarters of a parity case at bench scale; the copy is now 12 ms for 82 MB.
+
+With the later binary `step4_test_only.jsonl`, `step4_test_only_seeds.jsonl` and `step4_test_only_minimal_set.jsonl` reproduce line for line; only `step4_negative_control.jsonl` was remade. The bench records were not: the table medians of a default run agree within 0.64 % between the two binaries, the largest change of a median over 18 shape and kernel pairs, two runs of each, which is inside the noise above. 840 parity lines over 30 default runs, none failed. A default run takes 2.0 s against 2.9 s, `--test-only` 0.26 s against 0.74 s.
