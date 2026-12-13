@@ -1,0 +1,4 @@
+262c262
+<     S_PRMT_I R41, (%1+1), 0x7652, R4, CTRL_ALU(1)
+---
+>     S_PRMT_I R41, (%1+1), 0x7653, R4, CTRL_ALU(1)

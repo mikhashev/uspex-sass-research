@@ -35,6 +35,10 @@ default rel
 %define HOST_W_BYTES        (80 << 20)
 %define HOST_X_BYTES        (1 << 20)
 %define HOST_Y_BYTES        (1 << 20)
+; check_shape bounds x and y by the host buffers; the VRAM ones must not be smaller.
+%if (VRAM_XQ_BYTES < HOST_X_BYTES) || (VRAM_XDS_BYTES < HOST_X_BYTES / 4) || (VRAM_Y_BYTES < HOST_Y_BYTES)
+%error "check_shape: a VRAM x or y buffer is smaller than its host buffer"
+%endif
 
 extern gpu_init
 extern gpu_alloc
@@ -82,6 +86,8 @@ arg_l2_mb:      db "--l2-mb", 0
 arg_iters:      db "--iters", 0
 arg_rounds:     db "--rounds", 0
 arg_stress:     db "--stress", 0
+arg_seed:       db "--seed", 0
+arg_shape:      db "--shape", 0
 
 str_v_1w:       db "1w", 0
 str_v_4w:       db "4w", 0
@@ -98,11 +104,17 @@ str_t_add_4w:   db "k_matvec_q4_k_q8_1_4w_addres", 0
 str_t_add_1w:   db "k_matvec_q4_k_q8_1_addres", 0
 str_t_rep_4w:   db "k_matvec_q4_k_q8_1_4w_repeat", 0
 str_t_rep_1w:   db "k_matvec_q4_k_q8_1_repeat", 0
+; At the scale the benchmark times; the cases above stop at M = 5, K = 1024.
+str_t_b4w:      db "k_matvec_q4_k_q8_1_4w_M128_K12288", 0
+str_t_b1w:      db "k_matvec_q4_k_q8_1_M128_K12288", 0
+str_t_f4w:      db "k_matvec_q4_k_q8_1_4w_M5120_K17408", 0
+str_t_f1w:      db "k_matvec_q4_k_q8_1_M5120_K17408", 0
 
 j_init_1:       db '{"kind":"init","gpu":', 0
 j_init_2:       db ',"sm120":', 0
 j_init_3:       db ',"sass_bytes":', 0
 j_init_4:       db ',"l2_mb":', 0
+j_init_5:       db ',"seed":', 0
 j_end_obj:      db '}', 10, 0
 
 j_par_1:        db '{"kind":"parity","name":"', 0
@@ -145,6 +157,8 @@ j_str_4:        db ',"elapsed_ns":', 0
 
 j_fail_init:    db '{"kind":"error","stage":"gpu_init","code":', 0
 j_fail_alloc:   db '{"kind":"error","stage":"alloc"}', 10, 0
+j_fail_shape:   db '{"kind":"error","stage":"shape"}', 10, 0
+j_fail_args:    db '{"kind":"error","stage":"args"}', 10, 0
 j_true:         db 'true', 0
 j_false:        db 'false', 0
 str_e_neg:      db 'e-', 0
@@ -196,6 +210,9 @@ g_last_canary:  resq 1
 g_last_max_abs: resq 1
 g_last_rel_l2:  resq 1
 g_last_reason:  resq 1
+; --shape M K: the one shape the benchmark times; 0 in M runs the table.
+g_shape_m:      resq 1
+g_shape_k:      resq 1
 
 section .text
 global _start
@@ -1466,6 +1483,12 @@ run_bench_suite:
     shl     rcx, 4
     mov     r12, [rax + rcx]        ; M
     mov     r13, [rax + rcx + 8]    ; K
+    cmp     qword [rel g_shape_m], 0
+    je      .shape_set
+    mov     r12, [rel g_shape_m]    ; --shape: this is the only shape
+    mov     r13, [rel g_shape_k]
+    mov     rbx, NUM_BENCH_SHAPES - 1
+.shape_set:
     mov     rax, r13
     shr     rax, 8
     imul    rax, Q4K_PLANAR_BLK
@@ -1752,6 +1775,45 @@ run_stress_variant:
     pop     rbx
     ret
 
+shape_bad:
+    lea     rdi, [rel j_fail_shape]
+    call    out_cstr
+    mov     edi, 2
+    call    sys_exit_group
+
+; args_bad: a stray argument, or an option without its value. Ignored, either
+; would hide a mistyped option behind a run that looks complete.
+args_bad:
+    lea     rdi, [rel j_fail_args]
+    call    out_cstr
+    mov     edi, 2
+    call    sys_exit_group
+
+; check_shape: --shape M K must give the benchmark buffers room: 1 <= M,
+; K a multiple of 256, K bytes of xq, M floats of y between the canaries, and
+; the weights inside both the host and the VRAM buffer. Anything else exits 2.
+check_shape:
+    mov     rax, [rel g_shape_m]
+    test    rax, rax
+    jz      shape_bad
+    cmp     rax, (HOST_Y_BYTES - 2 * CANARY_BYTES) / 4   ; rows of y between the canaries
+    ja      shape_bad
+    mov     rcx, [rel g_shape_k]
+    cmp     rcx, 256
+    jb      shape_bad
+    cmp     rcx, HOST_X_BYTES
+    ja      shape_bad
+    test    cl, 0xff
+    jnz     shape_bad
+    shr     rcx, 8               ; K / 256
+    imul    rax, rcx
+    imul    rax, Q4K_PLANAR_BLK
+    cmp     rax, HOST_W_BYTES
+    ja      shape_bad
+    cmp     rax, VRAM_W_BYTES
+    ja      shape_bad
+    ret
+
 _start:
     mov     r12, [rsp]          ; argc
     lea     r13, [rsp + 8]      ; argv
@@ -1768,7 +1830,7 @@ _start:
     jz      .chk_to
     inc     r14
     cmp     r14, r12
-    jae     .args_done
+    jae     args_bad             ; the value is missing
     mov     rdi, [r13 + r14*8]
     call    parse_u64
     mov     [rel g_gpu_idx], rax
@@ -1797,7 +1859,7 @@ _start:
     jz      .chk_it
     inc     r14
     cmp     r14, r12
-    jae     .args_done
+    jae     args_bad             ; the value is missing
     mov     rdi, [r13 + r14*8]
     call    parse_u64
     test    rax, rax
@@ -1812,7 +1874,7 @@ _start:
     jz      .chk_rd
     inc     r14
     cmp     r14, r12
-    jae     .args_done
+    jae     args_bad             ; the value is missing
     mov     rdi, [r13 + r14*8]
     call    parse_u64
     cmp     rax, 1
@@ -1833,7 +1895,7 @@ _start:
     jz      .chk_st
     inc     r14
     cmp     r14, r12
-    jae     .args_done
+    jae     args_bad             ; the value is missing
     mov     rdi, [r13 + r14*8]
     call    parse_u64
     mov     [rel g_rounds], rax
@@ -1843,13 +1905,45 @@ _start:
     lea     rsi, [rel arg_stress]
     call    str_eq
     test    eax, eax
-    jz      .arg_nxt
+    jz      .chk_seed
     inc     r14
     cmp     r14, r12
-    jae     .args_done
+    jae     args_bad             ; the value is missing
     mov     rdi, [r13 + r14*8]
     call    parse_u64
     mov     [rel g_stress_n], rax
+    jmp     .arg_nxt
+.chk_seed:
+    mov     rdi, rbx
+    lea     rsi, [rel arg_seed]
+    call    str_eq
+    test    eax, eax
+    jz      .chk_shape
+    inc     r14
+    cmp     r14, r12
+    jae     args_bad             ; the value is missing
+    mov     rdi, [r13 + r14*8]
+    call    parse_u64
+    test    rax, rax
+    jz      .arg_nxt             ; 0 would leave the generator at 0: keep the default
+    mov     [rel g_rng_state], rax
+    jmp     .arg_nxt
+.chk_shape:
+    mov     rdi, rbx
+    lea     rsi, [rel arg_shape]
+    call    str_eq
+    test    eax, eax
+    jz      args_bad             ; no option left: a stray argument stops the run
+    add     r14, 2               ; K is the second value, M the one before it
+    cmp     r14, r12
+    jae     shape_bad
+    mov     rdi, [r13 + r14*8 - 8]
+    call    parse_u64
+    mov     [rel g_shape_m], rax
+    mov     rdi, [r13 + r14*8]
+    call    parse_u64
+    mov     [rel g_shape_k], rax
+    call    check_shape
 .arg_nxt:
     inc     r14
     jmp     .arg_lp
@@ -1974,6 +2068,10 @@ _start:
     call    out_cstr
     mov     rdi, [rel g_l2_mb]
     call    out_u64
+    lea     rdi, [rel j_init_5]
+    call    out_cstr
+    mov     rdi, [rel g_rng_state]
+    call    out_u64
     lea     rdi, [rel j_end_obj]
     call    out_cstr
 
@@ -2031,6 +2129,37 @@ _start:
     mov     r9d, 1
     call    run_parity_case
 
+    lea     rdi, [rel str_t_b4w]
+    lea     rsi, [rel k_matvec_q4_k_q8_1_4w]
+    mov     edx, 128            ; grid_x = M
+    mov     ecx, 128
+    mov     r8d, 12288
+    xor     r9d, r9d
+    call    run_parity_case
+
+    lea     rdi, [rel str_t_b1w]
+    lea     rsi, [rel k_matvec_q4_k_q8_1]
+    mov     edx, 32             ; grid_x = (M + 3) / 4
+    mov     ecx, 128
+    mov     r8d, 12288
+    xor     r9d, r9d
+    call    run_parity_case
+
+    lea     rdi, [rel str_t_f4w]
+    lea     rsi, [rel k_matvec_q4_k_q8_1_4w]
+    mov     edx, 5120
+    mov     ecx, 5120
+    mov     r8d, 17408
+    mov     r9d, 1
+    call    run_parity_case
+
+    lea     rdi, [rel str_t_f1w]
+    lea     rsi, [rel k_matvec_q4_k_q8_1]
+    mov     edx, 1280
+    mov     ecx, 5120
+    mov     r8d, 17408
+    mov     r9d, 1
+    call    run_parity_case
     add     rsp, 16
 
     lea     rdi, [rel str_t_rep_4w]
@@ -2048,6 +2177,8 @@ _start:
     call    run_repeat_10
 
 .skip_tests:
+    cmp     qword [rel g_fail_cnt], 0
+    jne     .finish             ; what failed a test gets no timing
     cmp     qword [rel g_run_bench], 0
     je      .skip_bench
     call    run_bench_suite

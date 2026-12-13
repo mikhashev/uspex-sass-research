@@ -5,6 +5,10 @@ NASM ?= nasm
 LD ?= ld
 
 DENSE_DIR := $(LLM_ASM_DIR)/00-engine/kernels/sm86/dense
+# The SASS the harness uploads. A candidate search points this at its own file,
+# which defines sass_kernels_start, sass_kernels_end and the two kernels; the
+# default is the whole upstream set, which takes nasm about 1.4 s to assemble.
+KERNELS_ASM ?= $(DENSE_DIR)/kernels_sm86.asm
 SHARED_DIR := $(LLM_ASM_DIR)/shared
 HTTP_DIR := $(LLM_ASM_DIR)/00-engine/runtime/http-server
 BUILD_DIR := build
@@ -33,7 +37,7 @@ $(BUILD_DIR):
 $(BUILD_DIR)/q81_bench.o: q81_bench.asm | $(BUILD_DIR)
 	$(NASM) $(NASM_FLAGS) -o $@ $<
 
-$(BUILD_DIR)/kernels_sm86.o: $(DENSE_DIR)/kernels_sm86.asm | $(BUILD_DIR)
+$(BUILD_DIR)/kernels_sm86.o: $(KERNELS_ASM) | $(BUILD_DIR)
 	$(NASM) $(NASM_FLAGS) -o $@ $<
 
 $(BUILD_DIR)/nvrm.o: $(DENSE_DIR)/nvrm.asm | $(BUILD_DIR)
