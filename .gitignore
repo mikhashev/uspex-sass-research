@@ -1,0 +1,8 @@
+__pycache__/
+*.pyc
+artifacts/*.o
+artifacts/*.bin
+!artifacts/k_matvec_*.bin
+artifacts/rodata_*.dis
+artifacts/sse2_check/
+artifacts/test_q4k_bench_sse2_wrapper.asm

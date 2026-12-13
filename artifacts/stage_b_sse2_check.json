@@ -1,0 +1,55 @@
+{
+  "total_beyond_sse2_in_sse2_build": 0,
+  "required_bench_fixes_for_sse2": [
+    "Add -DSSE2=1 + sse2_compat.inc (+ vmaxsd, vsqrtsd, vcvtss2si, vandpd macros)",
+    "test_q4k_bench.asm:1795: rewrite `vsubsd xmm0, xmm1, xmm0` -> `vsubsd xmm1, xmm1, xmm0 ; vmovsd xmm0, xmm1` (avoids d==b!=a)"
+  ],
+  "objects": {
+    "stock_test_q4k_bench_no_sse2": {
+      "label": "stock_test_q4k_bench",
+      "text_bytes": 14736,
+      "instructions": 3110,
+      "beyond_sse2_count": 186,
+      "sample_bad": [
+        "vmulsd xmm0,xmm0,qword [rel 0x33]",
+        "vaddsd xmm0,xmm0,qword [rel 0x3b]",
+        "vcvttsd2si rax,xmm0",
+        "vcvtsi2sd xmm0,xmm0,rdx",
+        "vcvtsi2sd xmm1,xmm1,rdx",
+        "vaddsd xmm0,xmm0,xmm1",
+        "vmulsd xmm0,xmm0,qword [rel 0x106]",
+        "vcvtsd2ss xmm0,xmm0,xmm0",
+        "vmovd xmm0,eax",
+        "vmovd xmm0,eax"
+      ]
+    },
+    "test_q4k_bench_sse2": {
+      "label": "test_q4k_bench_sse2",
+      "text_bytes": 14755,
+      "instructions": 3116,
+      "beyond_sse2_count": 0,
+      "sample_bad": []
+    },
+    "nvrm_sse2": {
+      "label": "nvrm_sse2",
+      "text_bytes": 5730,
+      "instructions": 1359,
+      "beyond_sse2_count": 0,
+      "sample_bad": []
+    },
+    "syscalls_sse2": {
+      "label": "syscalls_sse2",
+      "text_bytes": 776,
+      "instructions": 253,
+      "beyond_sse2_count": 0,
+      "sample_bad": []
+    },
+    "math_sse2": {
+      "label": "math_sse2",
+      "text_bytes": 3143,
+      "instructions": 783,
+      "beyond_sse2_count": 0,
+      "sample_bad": []
+    }
+  }
+}

@@ -1,0 +1,1118 @@
+{
+  "tools": {
+    "nasm_exe": "nasm.exe",
+    "nasm_version": "NASM version 3.02 compiled on Jun 28 2026",
+    "nvdisasm_exe": "nvdisasm.EXE",
+    "nvdisasm_version": "Build cuda_13.3.r13.3/compiler.37818446_0",
+    "elf_adaptation": "Pure Python ELF64 parser (Stage A cross-platform; Linux CI uses GNU nm + objcopy)"
+  },
+  "pack_audit": {
+    "sm86": {
+      "total_rodata_bytes": 256768,
+      "total_slots": 16048,
+      "total_kernels": 62,
+      "xu_collisions": 0,
+      "late_reads": 0,
+      "short_guards_under_13": 0
+    },
+    "sm120": {
+      "total_rodata_bytes": 332800,
+      "total_slots": 20800,
+      "total_kernels": 65,
+      "xu_collisions": 0,
+      "late_reads": 0,
+      "short_guards_under_13": 0
+    }
+  },
+  "kernels": {
+    "k_matvec_q4_k_q8_1_4w": {
+      "sm86": {
+        "rodata_range": [
+          239872,
+          242688
+        ],
+        "controls": {
+          "slots": 176,
+          "bytes": 2816,
+          "stall_sum": 517,
+          "stall_mean": 2.9375,
+          "stall_max": 13,
+          "stall_gt1": 80,
+          "stall_hist": {
+            "0": 23,
+            "1": 73,
+            "2": 10,
+            "3": 2,
+            "4": 18,
+            "5": 10,
+            "6": 32,
+            "13": 8
+          },
+          "yield_1_count": 31,
+          "reuse_nonzero_count": 0,
+          "wait_nonzero_count": 17,
+          "wr_barriers_used": {
+            "0": 2,
+            "1": 12,
+            "2": 3,
+            "3": 4,
+            "4": 3
+          },
+          "rd_barriers_used": {
+            "0": 12
+          }
+        },
+        "opcodes": {
+          "opcode_families": {
+            "IMAD": 47,
+            "NOP": 22,
+            "FADD": 19,
+            "LDG": 13,
+            "ISETP": 8,
+            "SHF": 7,
+            "LOP3": 7,
+            "BRA": 6,
+            "PRMT": 6,
+            "FMUL": 6,
+            "FFMA": 6,
+            "SHFL": 5,
+            "IADD3": 4,
+            "IDP": 4,
+            "HADD2": 4,
+            "LDS": 4,
+            "EXIT": 3,
+            "S2R": 2,
+            "STS": 1,
+            "BAR": 1,
+            "STG": 1
+          },
+          "ldc_count": 0,
+          "nop_count": 22,
+          "missing_in_sass_emu": [
+            "IDP"
+          ]
+        },
+        "sass_toolchain_verify": {
+          "returncode": 0,
+          "report": [
+            {
+              "path": "artifacts\\k_matvec_q4_k_q8_1_4w_sm86.bin",
+              "kernels": 1,
+              "slots": 176,
+              "roundtrip_bytes": 2816,
+              "nvdisasm": false,
+              "counts": {
+                "register-bank": 4,
+                "scoreboard-WAW": 1,
+                "scoreboard-WAR": 2
+              },
+              "findings": [
+                {
+                  "kernel": "k_matvec_q4_k_q8_1_4w_sm86",
+                  "pc": 928,
+                  "severity": "note",
+                  "code": "register-bank",
+                  "detail": "same-bank sources [2, 36, 40]"
+                },
+                {
+                  "kernel": "k_matvec_q4_k_q8_1_4w_sm86",
+                  "pc": 1152,
+                  "severity": "note",
+                  "code": "register-bank",
+                  "detail": "same-bank sources [29, 39, 41]"
+                },
+                {
+                  "kernel": "k_matvec_q4_k_q8_1_4w_sm86",
+                  "pc": 1488,
+                  "severity": "note",
+                  "code": "register-bank",
+                  "detail": "same-bank sources [2, 36, 40]"
+                },
+                {
+                  "kernel": "k_matvec_q4_k_q8_1_4w_sm86",
+                  "pc": 1712,
+                  "severity": "note",
+                  "code": "register-bank",
+                  "detail": "same-bank sources [29, 39, 41]"
+                },
+                {
+                  "kernel": "k_matvec_q4_k_q8_1_4w_sm86",
+                  "pc": 1888,
+                  "severity": "warning",
+                  "code": "scoreboard-WAW",
+                  "detail": "B1: R20"
+                },
+                {
+                  "kernel": "k_matvec_q4_k_q8_1_4w_sm86",
+                  "pc": 2240,
+                  "severity": "warning",
+                  "code": "scoreboard-WAR",
+                  "detail": "B0: R6"
+                },
+                {
+                  "kernel": "k_matvec_q4_k_q8_1_4w_sm86",
+                  "pc": 2256,
+                  "severity": "warning",
+                  "code": "scoreboard-WAR",
+                  "detail": "B0: R7"
+                }
+              ]
+            },
+            {
+              "summary": {
+                "arch": "SM86",
+                "images": 1,
+                "host_objects": 0,
+                "kernels": 1,
+                "slots": 176,
+                "errors": 0,
+                "warnings": 3,
+                "notes": 4
+              }
+            }
+          ]
+        },
+        "audit_sass": {
+          "slots_checked": 176,
+          "illegal_stall_yield": [],
+          "xu_write_barrier_reuses": [],
+          "late_reads": [],
+          "guard_sites_within_13": 0,
+          "guard_at_exact_13": 0,
+          "guard_min_cycles": null,
+          "short_guards_under_13": []
+        }
+      },
+      "sm120": {
+        "rodata_range": [
+          313344,
+          316160
+        ],
+        "controls": {
+          "slots": 176,
+          "bytes": 2816,
+          "stall_sum": 552,
+          "stall_mean": 3.1364,
+          "stall_max": 13,
+          "stall_gt1": 101,
+          "stall_hist": {
+            "0": 12,
+            "1": 63,
+            "2": 31,
+            "3": 2,
+            "4": 15,
+            "5": 13,
+            "6": 32,
+            "13": 8
+          },
+          "yield_1_count": 20,
+          "reuse_nonzero_count": 0,
+          "wait_nonzero_count": 35,
+          "wr_barriers_used": {
+            "0": 2,
+            "1": 12,
+            "2": 3,
+            "3": 4,
+            "4": 3,
+            "5": 11
+          },
+          "rd_barriers_used": {
+            "0": 12,
+            "4": 1
+          }
+        },
+        "opcodes": {
+          "opcode_families": {
+            "IMAD": 36,
+            "NOP": 22,
+            "FADD": 19,
+            "LDG": 13,
+            "LDC": 11,
+            "ISETP": 8,
+            "SHF": 7,
+            "LOP3": 7,
+            "BRA": 6,
+            "PRMT": 6,
+            "FMUL": 6,
+            "FFMA": 6,
+            "SHFL": 5,
+            "IADD3": 4,
+            "IDP": 4,
+            "HADD2": 4,
+            "LDS": 4,
+            "EXIT": 3,
+            "S2R": 2,
+            "STS": 1,
+            "BAR": 1,
+            "STG": 1
+          },
+          "ldc_count": 11,
+          "nop_count": 22,
+          "missing_in_sass_emu": [
+            "IDP"
+          ]
+        },
+        "audit_sass": {
+          "slots_checked": 176,
+          "illegal_stall_yield": [],
+          "xu_write_barrier_reuses": [],
+          "late_reads": [],
+          "guard_sites_within_13": 6,
+          "guard_at_exact_13": 6,
+          "guard_min_cycles": 13,
+          "short_guards_under_13": []
+        }
+      }
+    },
+    "k_matvec_q4_k_q8_1": {
+      "sm86": {
+        "rodata_range": [
+          237312,
+          239872
+        ],
+        "controls": {
+          "slots": 160,
+          "bytes": 2560,
+          "stall_sum": 430,
+          "stall_mean": 2.6875,
+          "stall_max": 13,
+          "stall_gt1": 67,
+          "stall_hist": {
+            "0": 24,
+            "1": 69,
+            "2": 10,
+            "3": 2,
+            "4": 14,
+            "5": 9,
+            "6": 26,
+            "13": 6
+          },
+          "yield_1_count": 30,
+          "reuse_nonzero_count": 0,
+          "wait_nonzero_count": 16,
+          "wr_barriers_used": {
+            "0": 1,
+            "1": 11,
+            "2": 2,
+            "3": 3,
+            "4": 3
+          },
+          "rd_barriers_used": {
+            "0": 12
+          }
+        },
+        "opcodes": {
+          "opcode_families": {
+            "IMAD": 43,
+            "NOP": 23,
+            "FADD": 16,
+            "LDG": 13,
+            "SHF": 7,
+            "LOP3": 7,
+            "ISETP": 6,
+            "PRMT": 6,
+            "FMUL": 6,
+            "FFMA": 6,
+            "BRA": 5,
+            "SHFL": 5,
+            "IDP": 4,
+            "HADD2": 4,
+            "EXIT": 3,
+            "IADD3": 3,
+            "S2R": 2,
+            "STG": 1
+          },
+          "ldc_count": 0,
+          "nop_count": 23,
+          "missing_in_sass_emu": [
+            "IDP"
+          ]
+        },
+        "sass_toolchain_verify": {
+          "returncode": 0,
+          "report": [
+            {
+              "path": "artifacts\\k_matvec_q4_k_q8_1_sm86.bin",
+              "kernels": 1,
+              "slots": 160,
+              "roundtrip_bytes": 2560,
+              "nvdisasm": false,
+              "counts": {
+                "register-bank": 4,
+                "scoreboard-WAW": 1,
+                "scoreboard-WAR": 3
+              },
+              "findings": [
+                {
+                  "kernel": "k_matvec_q4_k_q8_1_sm86",
+                  "pc": 864,
+                  "severity": "note",
+                  "code": "register-bank",
+                  "detail": "same-bank sources [2, 36, 40]"
+                },
+                {
+                  "kernel": "k_matvec_q4_k_q8_1_sm86",
+                  "pc": 1088,
+                  "severity": "note",
+                  "code": "register-bank",
+                  "detail": "same-bank sources [29, 39, 41]"
+                },
+                {
+                  "kernel": "k_matvec_q4_k_q8_1_sm86",
+                  "pc": 1424,
+                  "severity": "note",
+                  "code": "register-bank",
+                  "detail": "same-bank sources [2, 36, 40]"
+                },
+                {
+                  "kernel": "k_matvec_q4_k_q8_1_sm86",
+                  "pc": 1648,
+                  "severity": "note",
+                  "code": "register-bank",
+                  "detail": "same-bank sources [29, 39, 41]"
+                },
+                {
+                  "kernel": "k_matvec_q4_k_q8_1_sm86",
+                  "pc": 1824,
+                  "severity": "warning",
+                  "code": "scoreboard-WAW",
+                  "detail": "B1: R20"
+                },
+                {
+                  "kernel": "k_matvec_q4_k_q8_1_sm86",
+                  "pc": 2016,
+                  "severity": "warning",
+                  "code": "scoreboard-WAR",
+                  "detail": "B0: R6"
+                },
+                {
+                  "kernel": "k_matvec_q4_k_q8_1_sm86",
+                  "pc": 2032,
+                  "severity": "warning",
+                  "code": "scoreboard-WAR",
+                  "detail": "B0: R7"
+                },
+                {
+                  "kernel": "k_matvec_q4_k_q8_1_sm86",
+                  "pc": 2064,
+                  "severity": "warning",
+                  "code": "scoreboard-WAR",
+                  "detail": "B0: R6,R7"
+                }
+              ]
+            },
+            {
+              "summary": {
+                "arch": "SM86",
+                "images": 1,
+                "host_objects": 0,
+                "kernels": 1,
+                "slots": 160,
+                "errors": 0,
+                "warnings": 4,
+                "notes": 4
+              }
+            }
+          ]
+        },
+        "audit_sass": {
+          "slots_checked": 160,
+          "illegal_stall_yield": [],
+          "xu_write_barrier_reuses": [],
+          "late_reads": [],
+          "guard_sites_within_13": 0,
+          "guard_at_exact_13": 0,
+          "guard_min_cycles": null,
+          "short_guards_under_13": []
+        }
+      },
+      "sm120": {
+        "rodata_range": [
+          310784,
+          313344
+        ],
+        "controls": {
+          "slots": 160,
+          "bytes": 2560,
+          "stall_sum": 464,
+          "stall_mean": 2.9,
+          "stall_max": 13,
+          "stall_gt1": 86,
+          "stall_hist": {
+            "0": 12,
+            "1": 62,
+            "2": 29,
+            "3": 2,
+            "4": 11,
+            "5": 12,
+            "6": 26,
+            "13": 6
+          },
+          "yield_1_count": 18,
+          "reuse_nonzero_count": 0,
+          "wait_nonzero_count": 34,
+          "wr_barriers_used": {
+            "0": 1,
+            "1": 11,
+            "2": 2,
+            "3": 3,
+            "4": 3,
+            "5": 12
+          },
+          "rd_barriers_used": {
+            "0": 12
+          }
+        },
+        "opcodes": {
+          "opcode_families": {
+            "IMAD": 31,
+            "NOP": 23,
+            "FADD": 16,
+            "LDG": 13,
+            "LDC": 12,
+            "SHF": 7,
+            "LOP3": 7,
+            "ISETP": 6,
+            "PRMT": 6,
+            "FMUL": 6,
+            "FFMA": 6,
+            "BRA": 5,
+            "SHFL": 5,
+            "IDP": 4,
+            "HADD2": 4,
+            "EXIT": 3,
+            "IADD3": 3,
+            "S2R": 2,
+            "STG": 1
+          },
+          "ldc_count": 12,
+          "nop_count": 23,
+          "missing_in_sass_emu": [
+            "IDP"
+          ]
+        },
+        "audit_sass": {
+          "slots_checked": 160,
+          "illegal_stall_yield": [],
+          "xu_write_barrier_reuses": [],
+          "late_reads": [],
+          "guard_sites_within_13": 5,
+          "guard_at_exact_13": 5,
+          "guard_min_cycles": 13,
+          "short_guards_under_13": []
+        }
+      }
+    },
+    "k_matvec_q4_k_4w": {
+      "sm86": {
+        "rodata_range": [
+          169216,
+          172800
+        ],
+        "controls": {
+          "slots": 224,
+          "bytes": 3584,
+          "stall_sum": 556,
+          "stall_mean": 2.4821,
+          "stall_max": 13,
+          "stall_gt1": 87,
+          "stall_hist": {
+            "0": 9,
+            "1": 128,
+            "2": 20,
+            "3": 4,
+            "4": 26,
+            "5": 6,
+            "6": 23,
+            "13": 8
+          },
+          "yield_1_count": 17,
+          "reuse_nonzero_count": 0,
+          "wait_nonzero_count": 17,
+          "wr_barriers_used": {
+            "0": 2,
+            "1": 12,
+            "2": 3,
+            "3": 4,
+            "4": 3
+          },
+          "rd_barriers_used": {
+            "0": 12
+          }
+        },
+        "opcodes": {
+          "opcode_families": {
+            "FADD": 49,
+            "LOP3": 35,
+            "IMAD": 34,
+            "FFMA": 16,
+            "SHF": 15,
+            "LDG": 13,
+            "FMUL": 12,
+            "ISETP": 10,
+            "NOP": 8,
+            "BRA": 6,
+            "IADD3": 5,
+            "SHFL": 5,
+            "HADD2": 4,
+            "LDS": 4,
+            "EXIT": 3,
+            "S2R": 2,
+            "STS": 1,
+            "BAR": 1,
+            "STG": 1
+          },
+          "ldc_count": 0,
+          "nop_count": 8,
+          "missing_in_sass_emu": []
+        },
+        "sass_toolchain_verify": {
+          "returncode": 0,
+          "report": [
+            {
+              "path": "artifacts\\k_matvec_q4_k_4w_sm86.bin",
+              "kernels": 1,
+              "slots": 224,
+              "roundtrip_bytes": 3584,
+              "nvdisasm": false,
+              "counts": {
+                "register-bank": 6,
+                "scoreboard-WAR": 2
+              },
+              "findings": [
+                {
+                  "kernel": "k_matvec_q4_k_4w_sm86",
+                  "pc": 960,
+                  "severity": "note",
+                  "code": "register-bank",
+                  "detail": "same-bank sources [18, 26, 32]"
+                },
+                {
+                  "kernel": "k_matvec_q4_k_4w_sm86",
+                  "pc": 976,
+                  "severity": "note",
+                  "code": "register-bank",
+                  "detail": "same-bank sources [19, 27, 33]"
+                },
+                {
+                  "kernel": "k_matvec_q4_k_4w_sm86",
+                  "pc": 1232,
+                  "severity": "note",
+                  "code": "register-bank",
+                  "detail": "same-bank sources [23, 27, 33]"
+                },
+                {
+                  "kernel": "k_matvec_q4_k_4w_sm86",
+                  "pc": 2048,
+                  "severity": "note",
+                  "code": "register-bank",
+                  "detail": "same-bank sources [18, 26, 32]"
+                },
+                {
+                  "kernel": "k_matvec_q4_k_4w_sm86",
+                  "pc": 2064,
+                  "severity": "note",
+                  "code": "register-bank",
+                  "detail": "same-bank sources [19, 27, 33]"
+                },
+                {
+                  "kernel": "k_matvec_q4_k_4w_sm86",
+                  "pc": 2320,
+                  "severity": "note",
+                  "code": "register-bank",
+                  "detail": "same-bank sources [23, 27, 33]"
+                },
+                {
+                  "kernel": "k_matvec_q4_k_4w_sm86",
+                  "pc": 3232,
+                  "severity": "warning",
+                  "code": "scoreboard-WAR",
+                  "detail": "B0: R6"
+                },
+                {
+                  "kernel": "k_matvec_q4_k_4w_sm86",
+                  "pc": 3248,
+                  "severity": "warning",
+                  "code": "scoreboard-WAR",
+                  "detail": "B0: R7"
+                }
+              ]
+            },
+            {
+              "summary": {
+                "arch": "SM86",
+                "images": 1,
+                "host_objects": 0,
+                "kernels": 1,
+                "slots": 224,
+                "errors": 0,
+                "warnings": 2,
+                "notes": 6
+              }
+            }
+          ]
+        },
+        "audit_sass": {
+          "slots_checked": 224,
+          "illegal_stall_yield": [],
+          "xu_write_barrier_reuses": [],
+          "late_reads": [],
+          "guard_sites_within_13": 0,
+          "guard_at_exact_13": 0,
+          "guard_min_cycles": null,
+          "short_guards_under_13": []
+        }
+      },
+      "sm120": {
+        "rodata_range": [
+          209408,
+          213248
+        ],
+        "controls": {
+          "slots": 240,
+          "bytes": 3840,
+          "stall_sum": 591,
+          "stall_mean": 2.4625,
+          "stall_max": 13,
+          "stall_gt1": 108,
+          "stall_hist": {
+            "0": 16,
+            "1": 116,
+            "2": 41,
+            "3": 2,
+            "4": 25,
+            "5": 9,
+            "6": 23,
+            "13": 8
+          },
+          "yield_1_count": 24,
+          "reuse_nonzero_count": 0,
+          "wait_nonzero_count": 28,
+          "wr_barriers_used": {
+            "0": 2,
+            "1": 12,
+            "2": 3,
+            "3": 4,
+            "4": 3,
+            "5": 9
+          },
+          "rd_barriers_used": {
+            "0": 12,
+            "4": 1
+          }
+        },
+        "opcodes": {
+          "opcode_families": {
+            "FADD": 49,
+            "LOP3": 35,
+            "IMAD": 25,
+            "NOP": 24,
+            "FFMA": 16,
+            "SHF": 15,
+            "LDG": 13,
+            "FMUL": 12,
+            "ISETP": 10,
+            "LDC": 9,
+            "BRA": 6,
+            "IADD3": 5,
+            "SHFL": 5,
+            "HADD2": 4,
+            "LDS": 4,
+            "EXIT": 3,
+            "S2R": 2,
+            "STS": 1,
+            "BAR": 1,
+            "STG": 1
+          },
+          "ldc_count": 9,
+          "nop_count": 24,
+          "missing_in_sass_emu": []
+        },
+        "audit_sass": {
+          "slots_checked": 240,
+          "illegal_stall_yield": [],
+          "xu_write_barrier_reuses": [],
+          "late_reads": [],
+          "guard_sites_within_13": 6,
+          "guard_at_exact_13": 6,
+          "guard_min_cycles": 13,
+          "short_guards_under_13": []
+        }
+      }
+    },
+    "k_matvec_q4_k": {
+      "sm86": {
+        "rodata_range": [
+          165632,
+          169216
+        ],
+        "controls": {
+          "slots": 224,
+          "bytes": 3584,
+          "stall_sum": 482,
+          "stall_mean": 2.1518,
+          "stall_max": 13,
+          "stall_gt1": 76,
+          "stall_hist": {
+            "0": 23,
+            "1": 125,
+            "2": 20,
+            "3": 4,
+            "4": 22,
+            "5": 5,
+            "6": 19,
+            "13": 6
+          },
+          "yield_1_count": 29,
+          "reuse_nonzero_count": 0,
+          "wait_nonzero_count": 16,
+          "wr_barriers_used": {
+            "0": 1,
+            "1": 11,
+            "2": 2,
+            "3": 3,
+            "4": 3
+          },
+          "rd_barriers_used": {
+            "0": 12
+          }
+        },
+        "opcodes": {
+          "opcode_families": {
+            "FADD": 46,
+            "LOP3": 35,
+            "IMAD": 33,
+            "NOP": 22,
+            "FFMA": 16,
+            "SHF": 15,
+            "LDG": 13,
+            "FMUL": 12,
+            "ISETP": 8,
+            "BRA": 5,
+            "SHFL": 5,
+            "IADD3": 4,
+            "HADD2": 4,
+            "EXIT": 3,
+            "S2R": 2,
+            "STG": 1
+          },
+          "ldc_count": 0,
+          "nop_count": 22,
+          "missing_in_sass_emu": []
+        },
+        "sass_toolchain_verify": {
+          "returncode": 0,
+          "report": [
+            {
+              "path": "artifacts\\k_matvec_q4_k_sm86.bin",
+              "kernels": 1,
+              "slots": 224,
+              "roundtrip_bytes": 3584,
+              "nvdisasm": false,
+              "counts": {
+                "register-bank": 6,
+                "scoreboard-WAR": 3
+              },
+              "findings": [
+                {
+                  "kernel": "k_matvec_q4_k_sm86",
+                  "pc": 944,
+                  "severity": "note",
+                  "code": "register-bank",
+                  "detail": "same-bank sources [18, 26, 32]"
+                },
+                {
+                  "kernel": "k_matvec_q4_k_sm86",
+                  "pc": 960,
+                  "severity": "note",
+                  "code": "register-bank",
+                  "detail": "same-bank sources [19, 27, 33]"
+                },
+                {
+                  "kernel": "k_matvec_q4_k_sm86",
+                  "pc": 1216,
+                  "severity": "note",
+                  "code": "register-bank",
+                  "detail": "same-bank sources [23, 27, 33]"
+                },
+                {
+                  "kernel": "k_matvec_q4_k_sm86",
+                  "pc": 2032,
+                  "severity": "note",
+                  "code": "register-bank",
+                  "detail": "same-bank sources [18, 26, 32]"
+                },
+                {
+                  "kernel": "k_matvec_q4_k_sm86",
+                  "pc": 2048,
+                  "severity": "note",
+                  "code": "register-bank",
+                  "detail": "same-bank sources [19, 27, 33]"
+                },
+                {
+                  "kernel": "k_matvec_q4_k_sm86",
+                  "pc": 2304,
+                  "severity": "note",
+                  "code": "register-bank",
+                  "detail": "same-bank sources [23, 27, 33]"
+                },
+                {
+                  "kernel": "k_matvec_q4_k_sm86",
+                  "pc": 3056,
+                  "severity": "warning",
+                  "code": "scoreboard-WAR",
+                  "detail": "B0: R6"
+                },
+                {
+                  "kernel": "k_matvec_q4_k_sm86",
+                  "pc": 3072,
+                  "severity": "warning",
+                  "code": "scoreboard-WAR",
+                  "detail": "B0: R7"
+                },
+                {
+                  "kernel": "k_matvec_q4_k_sm86",
+                  "pc": 3104,
+                  "severity": "warning",
+                  "code": "scoreboard-WAR",
+                  "detail": "B0: R6,R7"
+                }
+              ]
+            },
+            {
+              "summary": {
+                "arch": "SM86",
+                "images": 1,
+                "host_objects": 0,
+                "kernels": 1,
+                "slots": 224,
+                "errors": 0,
+                "warnings": 3,
+                "notes": 6
+              }
+            }
+          ]
+        },
+        "audit_sass": {
+          "slots_checked": 224,
+          "illegal_stall_yield": [],
+          "xu_write_barrier_reuses": [],
+          "late_reads": [],
+          "guard_sites_within_13": 0,
+          "guard_at_exact_13": 0,
+          "guard_min_cycles": null,
+          "short_guards_under_13": []
+        }
+      },
+      "sm120": {
+        "rodata_range": [
+          205824,
+          209408
+        ],
+        "controls": {
+          "slots": 224,
+          "bytes": 3584,
+          "stall_sum": 516,
+          "stall_mean": 2.3036,
+          "stall_max": 13,
+          "stall_gt1": 95,
+          "stall_hist": {
+            "0": 13,
+            "1": 116,
+            "2": 39,
+            "3": 2,
+            "4": 21,
+            "5": 8,
+            "6": 19,
+            "13": 6
+          },
+          "yield_1_count": 19,
+          "reuse_nonzero_count": 0,
+          "wait_nonzero_count": 27,
+          "wr_barriers_used": {
+            "0": 1,
+            "1": 11,
+            "2": 2,
+            "3": 3,
+            "4": 3,
+            "5": 10
+          },
+          "rd_barriers_used": {
+            "0": 12
+          }
+        },
+        "opcodes": {
+          "opcode_families": {
+            "FADD": 46,
+            "LOP3": 35,
+            "IMAD": 23,
+            "NOP": 22,
+            "FFMA": 16,
+            "SHF": 15,
+            "LDG": 13,
+            "FMUL": 12,
+            "LDC": 10,
+            "ISETP": 8,
+            "BRA": 5,
+            "SHFL": 5,
+            "IADD3": 4,
+            "HADD2": 4,
+            "EXIT": 3,
+            "S2R": 2,
+            "STG": 1
+          },
+          "ldc_count": 10,
+          "nop_count": 22,
+          "missing_in_sass_emu": []
+        },
+        "audit_sass": {
+          "slots_checked": 224,
+          "illegal_stall_yield": [],
+          "xu_write_barrier_reuses": [],
+          "late_reads": [],
+          "guard_sites_within_13": 5,
+          "guard_at_exact_13": 5,
+          "guard_min_cycles": 13,
+          "short_guards_under_13": []
+        }
+      }
+    }
+  },
+  "roofline": [
+    {
+      "shape": "4096x4096",
+      "M": 4096,
+      "K": 4096,
+      "label": "Qwen3-8B Q/O",
+      "layout": "planar_160B_per_block",
+      "weight_bytes": 10485760,
+      "total_bytes": 10507264,
+      "total_mib": 10.021,
+      "grid_1w": 1024,
+      "grid_4w": 4096,
+      "rtx_pro_4500_min_us_823gbs": 12.77,
+      "rtx_pro_4500_min_us_896gbs": 11.73,
+      "rtx_3060_min_us_360gbs": 29.19
+    },
+    {
+      "shape": "12288x4096",
+      "M": 12288,
+      "K": 4096,
+      "label": "Qwen3-8B Gate/Up",
+      "layout": "planar_160B_per_block",
+      "weight_bytes": 31457280,
+      "total_bytes": 31511552,
+      "total_mib": 30.052,
+      "grid_1w": 3072,
+      "grid_4w": 12288,
+      "rtx_pro_4500_min_us_823gbs": 38.29,
+      "rtx_pro_4500_min_us_896gbs": 35.17,
+      "rtx_3060_min_us_360gbs": 87.53
+    },
+    {
+      "shape": "4096x12288",
+      "M": 4096,
+      "K": 12288,
+      "label": "Qwen3-8B Down",
+      "layout": "planar_160B_per_block",
+      "weight_bytes": 31457280,
+      "total_bytes": 31489024,
+      "total_mib": 30.03,
+      "grid_1w": 1024,
+      "grid_4w": 4096,
+      "rtx_pro_4500_min_us_823gbs": 38.26,
+      "rtx_pro_4500_min_us_896gbs": 35.14,
+      "rtx_3060_min_us_360gbs": 87.47
+    },
+    {
+      "shape": "5120x5120",
+      "M": 5120,
+      "K": 5120,
+      "label": "Qwen3-14B/32B Q/O",
+      "layout": "planar_160B_per_block",
+      "weight_bytes": 16384000,
+      "total_bytes": 16410880,
+      "total_mib": 15.651,
+      "grid_1w": 1280,
+      "grid_4w": 5120,
+      "rtx_pro_4500_min_us_823gbs": 19.94,
+      "rtx_pro_4500_min_us_896gbs": 18.32,
+      "rtx_3060_min_us_360gbs": 45.59
+    },
+    {
+      "shape": "17408x5120",
+      "M": 17408,
+      "K": 5120,
+      "label": "Qwen3-14B Gate/Up",
+      "layout": "planar_160B_per_block",
+      "weight_bytes": 55705600,
+      "total_bytes": 55781632,
+      "total_mib": 53.198,
+      "grid_1w": 4352,
+      "grid_4w": 17408,
+      "rtx_pro_4500_min_us_823gbs": 67.78,
+      "rtx_pro_4500_min_us_896gbs": 62.26,
+      "rtx_3060_min_us_360gbs": 154.95
+    },
+    {
+      "shape": "5120x17408",
+      "M": 5120,
+      "K": 17408,
+      "label": "Qwen3-14B Down",
+      "layout": "planar_160B_per_block",
+      "weight_bytes": 55705600,
+      "total_bytes": 55747840,
+      "total_mib": 53.165,
+      "grid_1w": 1280,
+      "grid_4w": 5120,
+      "rtx_pro_4500_min_us_823gbs": 67.74,
+      "rtx_pro_4500_min_us_896gbs": 62.22,
+      "rtx_3060_min_us_360gbs": 154.86
+    },
+    {
+      "shape": "5120x25600",
+      "M": 5120,
+      "K": 25600,
+      "label": "Qwen3-32B Down (dispatch-flip)",
+      "layout": "planar_160B_per_block",
+      "weight_bytes": 81920000,
+      "total_bytes": 81972480,
+      "total_mib": 78.175,
+      "grid_1w": 1280,
+      "grid_4w": 5120,
+      "rtx_pro_4500_min_us_823gbs": 99.6,
+      "rtx_pro_4500_min_us_896gbs": 91.49,
+      "rtx_3060_min_us_360gbs": 227.7
+    },
+    {
+      "shape": "1024x3072",
+      "M": 1024,
+      "K": 3072,
+      "label": "Qwen3-0.6B Gate/Up",
+      "layout": "planar_160B_per_block",
+      "weight_bytes": 1966080,
+      "total_bytes": 1974016,
+      "total_mib": 1.883,
+      "grid_1w": 256,
+      "grid_4w": 1024,
+      "rtx_pro_4500_min_us_823gbs": 2.4,
+      "rtx_pro_4500_min_us_896gbs": 2.2,
+      "rtx_3060_min_us_360gbs": 5.48
+    },
+    {
+      "shape": "2048x2048",
+      "M": 2048,
+      "K": 2048,
+      "label": "Qwen3-0.6B O/Qwen3.5",
+      "layout": "planar_160B_per_block",
+      "weight_bytes": 2621440,
+      "total_bytes": 2632192,
+      "total_mib": 2.51,
+      "grid_1w": 512,
+      "grid_4w": 2048,
+      "rtx_pro_4500_min_us_823gbs": 3.2,
+      "rtx_pro_4500_min_us_896gbs": 2.94,
+      "rtx_3060_min_us_360gbs": 7.31
+    }
+  ]
+}
