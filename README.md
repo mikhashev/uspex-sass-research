@@ -17,8 +17,9 @@ Offline research workspace for USPEX-inspired evolutionary optimization of Q4_K 
   - `test_kernels_set.py`: Assembles `dense/kernels_sm86.asm` and `harness/kernels_q81_set.asm` (SM86 and SM120) and requires the latter's image to be a 256-byte aligned block of the former, met once, with both kernels at the same offsets (needs nasm, no GPU).
   - `bench_stats.py`: Medians, bandwidth, A/A noise and run-to-run drift of `bench` records.
   - `bench_sweeps.py`: Linux GPU host. Sweeps `--iters`, `--l2-mb` and small `--shape`s and writes the medians as JSON: the fixed cost of a launch chain, the L2 bracket, and the per-launch turnaround.
+  - `shape_sweep.py`: Linux GPU host. Times both kernels on a list of shapes and shows what the engine's choice between them (`4w` while `M <= 5120`) costs on each.
 - `harness/`: Standalone zero-libc Stage B Linux benchmark/parity harness (`q81_bench.asm` + `Makefile`) linking the upstream SASS set, `nvrm.o`, `syscalls.o`, and `math.o` with `SSE2=1`: `160 B/blk` planar Q4_K, rotating L2-bypass buffers, `N=10` bit-exact repeat checks, ABBA rounds, and `--stress N` chained launch mode. The ten parity cases cover both kernels from `4x256` to bench scale and all-zero input; each `parity` line names the check that failed in `reason` (`ok`, `canary`, `nan_inf`, `nonzero`, `tolerance`). `--seed <u64>` fixes the data (the `init` line echoes it), `--shape M K` times one shape instead of the table, a failed test means no timing and exit 1, and a stray argument or an option without its value stops the run with exit 2. `KERNELS_ASM=<file>` builds against a candidate SASS file instead of the whole upstream set; `kernels_q81_set.asm` is the upstream two kernels alone, 0.2 s to assemble against 1.4 s. `q81_checker_test.asm` is the host-only checker driver.
-- `artifacts/`: Tracked baseline kernel `.bin`/`.dis` slices and static JSON audit reports (`stage_a_static_audit.json`, `stage_b_sse2_check.json`, `stage_b_harness_check.json`), and `stage_b_host_b/`: the raw NDJSON of the Stage B checks and sweeps on host B (RTX 3060) with its environment record.
+- `artifacts/`: Tracked baseline kernel `.bin`/`.dis` slices and static JSON audit reports (`stage_a_static_audit.json`, `stage_b_sse2_check.json`, `stage_b_harness_check.json`), and `stage_b_host_b/`: the raw NDJSON of the Stage B checks and sweeps on host B (RTX 3060) with its environment record; `stage_b_dispatch/`: what the engine's choice between the two kernels costs on the shapes it reaches for Qwen3.
 
 ## Prerequisites
 
@@ -55,4 +56,5 @@ make -C harness SSE2=1 KERNELS_ASM=$PWD/path/to/candidate.asm BUILD_DIR=build/ca
 # Summaries behind artifacts/stage_b_host_b
 python scripts/bench_stats.py artifacts/stage_b_host_b/step5_bench_run*.jsonl
 python scripts/bench_sweeps.py harness/build/q81_bench sweeps.json
+python scripts/shape_sweep.py harness/build/q81_bench --shapes 4096x4096,6144x4096,10240x5120
 ```
