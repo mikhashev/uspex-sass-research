@@ -1,0 +1,15 @@
+{"kind": "init", "gpu": 0, "sm120": false, "sass_bytes": 256768, "l2_mb": 3, "seed": 202}
+{"kind": "parity", "name": "k_matvec_q4_k_q8_1_4w_zeros", "M": 4, "K": 256, "add_res": 0, "pass": true, "canary_ok": true, "max_abs": 0, "rel_l2": 0, "reason": "ok"}
+{"kind": "parity", "name": "k_matvec_q4_k_q8_1_zeros", "M": 4, "K": 256, "add_res": 0, "pass": true, "canary_ok": true, "max_abs": 0, "rel_l2": 0, "reason": "ok"}
+{"kind": "parity", "name": "k_matvec_q4_k_q8_1_4w_512", "M": 3, "K": 512, "add_res": 0, "pass": true, "canary_ok": true, "max_abs": 0, "rel_l2": 0, "reason": "ok"}
+{"kind": "parity", "name": "k_matvec_q4_k_q8_1_512", "M": 3, "K": 512, "add_res": 0, "pass": true, "canary_ok": true, "max_abs": 0, "rel_l2": 0, "reason": "ok"}
+{"kind": "parity", "name": "k_matvec_q4_k_q8_1_4w_addres", "M": 5, "K": 1024, "add_res": 1, "pass": true, "canary_ok": true, "max_abs": 0, "rel_l2": 0, "reason": "ok"}
+{"kind": "parity", "name": "k_matvec_q4_k_q8_1_addres", "M": 5, "K": 1024, "add_res": 1, "pass": true, "canary_ok": true, "max_abs": 0, "rel_l2": 0, "reason": "ok"}
+{"kind": "parity", "name": "k_matvec_q4_k_q8_1_4w_M128_K12288", "M": 128, "K": 12288, "add_res": 0, "pass": true, "canary_ok": true, "max_abs": 1.525878e-05, "rel_l2": 4.903178e-08, "reason": "ok"}
+{"kind": "parity", "name": "k_matvec_q4_k_q8_1_M128_K12288", "M": 128, "K": 12288, "add_res": 0, "pass": true, "canary_ok": true, "max_abs": 4.577636e-05, "rel_l2": 8.764137e-08, "reason": "ok"}
+{"kind": "parity", "name": "k_matvec_q4_k_q8_1_4w_M5120_K17408", "M": 5120, "K": 17408, "add_res": 1, "pass": true, "canary_ok": true, "max_abs": 6.103515e-05, "rel_l2": 2.984155e-08, "reason": "ok"}
+{"kind": "parity", "name": "k_matvec_q4_k_q8_1_M5120_K17408", "M": 5120, "K": 17408, "add_res": 1, "pass": true, "canary_ok": true, "max_abs": 0.0001220703, "rel_l2": 6.358676e-08, "reason": "ok"}
+{"kind": "parity", "name": "k_matvec_q4_k_q8_1_4w_shape", "M": 5120, "K": 25600, "add_res": 0, "pass": true, "canary_ok": true, "max_abs": 0.0001220703, "rel_l2": 5.028203e-08, "reason": "ok"}
+{"kind": "parity", "name": "k_matvec_q4_k_q8_1_shape", "M": 5120, "K": 25600, "add_res": 0, "pass": true, "canary_ok": true, "max_abs": 0.000213623, "rel_l2": 8.225544e-08, "reason": "ok"}
+{"kind": "repeat", "name": "k_matvec_q4_k_q8_1_4w_repeat", "runs": 10, "bit_exact": true, "canary_ok": true}
+{"kind": "repeat", "name": "k_matvec_q4_k_q8_1_repeat", "runs": 10, "bit_exact": true, "canary_ok": true}

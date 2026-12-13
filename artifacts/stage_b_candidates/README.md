@@ -6,7 +6,7 @@
 |---|---|
 | `baseline_w_pp` | parity 3 x 10/10, stress 5000 for both kernels; timed, and within 0.1 % of the stock harness on every cell: the emitter's baseline is the upstream kernel |
 | `x_pp` | parity 3 x 10/10 on seeds 1, 101 and 202, each line equal to the stock harness's (`max_abs` and `rel_l2` included, so the output is bit-equal), repeats bit-exact, stress 5000 for both kernels; timed |
-| `wx_xds_pp` | no return from the first launch: the parity run of seed 1 was killed after 20 s, having written its `init` line. Under a launch of 56 registers it runs; the last section |
+| `wx_xds_pp` | no return from the first launch: the parity run of seed 1 was killed after 20 s, having written its `init` line. Under a launch of 56 registers it runs, and with its header brought in as two 64-bit loads it runs at 48 too; the last two sections |
 | `wx_xds_pp_split` | the same |
 
 ## `x_pp` against the stock harness
@@ -91,3 +91,85 @@ The four columns in the middle are against the stock launched with 56, in the sa
 - So the two are the better pipelines, by 2 points on `4w` at `5120x25600` and by 12 on `1w`, but only with two registers more than the engine's launch gives, and that launch cannot go to 56 for every kernel. The way to have them in the engine's launch is to fit them into `R0` to `R45`. At the baseline genome both kernels of `wx_xds_pp` leave `R22`, `R23`, `R26` and `R27` free under 46: two pairs, enough for the header brought in as two 64-bit loads where the pipeline now brings it as one 128-bit load into `R44:R47`.
 
 `rc56/` holds the records: the stock's parity at the shape, stress and 5 table runs, and per pipeline its source, the same parity and stress runs and `summary.json` with the medians. The candidates' table samples are not kept, and the stress records are without their table lines.
+
+## The two pipelines fitted into the engine's launch
+
+The header does not need four registers in a row. Brought in as two 64-bit loads, into `R44:R45` and `R26:R27`, it leaves `R46` and `R47` alone, and nothing else of the baseline genome uses `R26` or `R27` in either kernel. One load becomes two, per block and buffer. `scripts/split_header_load.py` rewrites an emitted source this way and refuses anything that is not a `wx_xds` pipeline at the baseline genome.
+
+```bash
+python scripts/split_header_load.py artifacts/stage_b_candidates/wx_xds_pp/candidate_kernels.asm wx_xds_pp_refit.asm
+python scripts/split_header_load.py artifacts/stage_b_candidates/wx_xds_pp_split/candidate_kernels.asm wx_xds_pp_split_refit.asm
+python scripts/hw_candidate.py wx_xds_pp_refit.asm wx_xds_pp_split_refit.asm --out artifacts/stage_b_candidates/refit
+python scripts/shape_sweep.py artifacts/stage_b_candidates/refit/wx_xds_pp_refit/q81_bench_cand --shapes <the shapes of stage_b_dispatch/engine_shapes.json> --out artifacts/stage_b_candidates/refit/engine_shapes.json
+```
+
+At the engine's 48 both come back, pass parity on seeds 1, 101 and 202 with every line equal to the stock's, the two cases at `5120x25600` included, and 5000 chained launches on both kernels. `wx_xds_pp_split` gives the time of `wx_xds_pp` within 0.3 % (`refit/`).
+
+Against the stock timed in the same session:
+
+| shape | stock `1w`, us | stock `4w`, us | re-fitted `wx_xds_pp` `1w`, % | re-fitted `wx_xds_pp` `4w`, % |
+|---|---|---|---|---|
+| `2048x2048` | 10.11 | 10.82 | -5.8 | -3.5 |
+| `1024x3072` | 7.38 | 8.17 | -1.3 | -2.8 |
+| `4096x4096` | 33.22 | 32.39 | -3.4 | -1.5 |
+| `12288x4096` | 93.57 | 92.19 | -1.3 | -0.5 |
+| `5120x5120` | 51.41 | 49.88 | -3.9 | -1.5 |
+| `17408x5120` | 165.33 | 161.84 | -2.0 | -0.4 |
+| `4096x12288` | 107.43 | 93.24 | -12.9 | -1.4 |
+| `5120x17408` | 202.83 | 164.18 | -18.5 | -1.4 |
+| `5120x25600` | 292.06 | 261.75 | -14.6 | -8.9 |
+
+- `4w` is faster on every shape of the table: 8.8 % on `5120x25600`, 3.7 % on `2048x2048`, 1.4 to 1.5 % on the shapes of 10 to 56 MB. `x_pp` gave 5.6 % on `5120x25600` and 0 to 0.9 % on the rest.
+- `1w` is faster on every shape too: 14.6 % on `5120x25600`, 18.5 % on `5120x17408`, 12.9 % on `4096x12288`, where `x_pp` gave 6.9, 8.4 and 7.4.
+
+In the cells the engine runs, with its kernel, against the stock sweep of `stage_b_dispatch/`, taken on another day (`refit/engine_shapes.json`):
+
+| shape | the engine's kernel | stock, us | re-fitted `wx_xds_pp` | `x_pp` |
+|---|---|---|---|---|
+| `1024x2048` | `4w` | 6.32 | -0.5 % | +0.4 % |
+| `1024x3072` | `4w` | 8.14 | -2.9 % | -0.1 % |
+| `2048x2048` | `4w` | 10.80 | -3.5 % | +0.0 % |
+| `3072x1024` | `4w` | 11.67 | +3.4 % | +0.7 % |
+| `3072x2048` | `4w` | 14.82 | -1.6 % | +1.1 % |
+| `4096x1024` | `4w` | 15.16 | +2.9 % | +0.5 % |
+| `4096x2048` | `4w` | 18.82 | -0.2 % | +1.5 % |
+| `2560x4096` | `4w` | 21.87 | -3.6 % | -1.0 % |
+| `2048x6144` | `4w` | 26.03 | -3.7 % | -1.0 % |
+| `5120x2560` | `4w` | 28.36 | -0.9 % | +3.3 % |
+| `6144x2560` | `1w` | 30.91 | -2.4 % | -1.1 % |
+| `4096x4096` | `4w` | 32.74 | -1.7 % | -1.0 % |
+| `5120x4096` | `4w` | 40.18 | -2.0 % | -0.7 % |
+| `6144x4096` | `1w` | 48.40 | -2.4 % | -0.7 % |
+| `2560x9728` | `4w` | 48.60 | -2.7 % | -1.3 % |
+| `5120x5120` | `4w` | 49.87 | -1.5 % | -0.8 % |
+| `6144x5120` | `1w` | 61.77 | -4.8 % | -1.8 % |
+| `7168x5120` | `1w` | 70.94 | -3.8 % | -2.4 % |
+| `5120x8192` | `4w` | 77.86 | -1.0 % | -0.1 % |
+| `9216x5120` | `1w` | 90.56 | -3.4 % | -2.0 % |
+| `4096x12288` | `4w` | 93.19 | -1.3 % | -0.4 % |
+| `12288x4096` | `1w` | 93.63 | -1.1 % | -0.4 % |
+| `10240x5120` | `1w` | 100.61 | -3.6 % | -1.9 % |
+| `32768x2560` | `1w` | 153.01 | -0.5 % | -0.2 % |
+| `5120x17408` | `4w` | 164.13 | -1.4 % | -0.6 % |
+| `17408x5120` | `1w` | 165.21 | -1.9 % | -1.1 % |
+| `65536x2048` | `1w` | 243.29 | -0.2 % | -0.1 % |
+| `32768x4096` | `1w` | 243.91 | -0.5 % | -0.2 % |
+| `131072x1024` | `1w` | 244.09 | -0.1 % | -0.1 % |
+| `26214x5120` | `1w` | 246.56 | -1.6 % | -1.0 % |
+| `5120x25600` | `4w` | 261.49 | -8.8 % | -5.6 % |
+
+- Faster on 29 of the 31 shapes: 8.8 % on `5120x25600`, 3.4 to 4.8 % on the cells of 6144 to 10240 rows with `K` of 5120, 0 to 3.7 % on the rest. Slower on two of the small ones: `3072x1024` by 3.4 % and `4096x1024` by 2.9 %.
+- Per model, stock first; the time is the engine's kernel in each cell, in us per launch, and `matvec and lm_head` sums as in the `x_pp` table:
+
+| model | QKV | O | Down | `lm_head` | matvec and `lm_head` per token |
+|---|---|---|---|---|---|
+| 0.6B | 15.16, 15.60 | 6.32, 6.29 | 8.14, 7.91 | -0.1 % | 1112, 1117 (+0.4 %) |
+| 1.7B | 18.82, 18.77 | 10.80, 10.42 | 26.03, 25.06 | -0.2 % | 2122, 2082 (-1.9 %) |
+| 4B | 30.91, 30.18 | 21.87, 21.09 | 48.60, 47.29 | -0.5 % | 4359, 4254 (-2.4 %) |
+| 8B | 48.40, 47.23 | 32.74, 32.16 | 93.19, 91.93 | -0.5 % | 7407, 7293 (-1.5 %) |
+| 14B | 70.94, 68.27 | 49.87, 49.13 | 164.13, 161.80 | -1.6 % | 12827, 12574 (-2.0 %) |
+| 32B | 100.61, 97.04 | 77.86, 77.09 | 261.49, 238.52 | -1.6 % | 29586, 27816 (-6.0 %) |
+
+- Against `x_pp` on the same sums: 32B -6.0 % against -3.6 %, 4B -2.4 % against -1.0 %, 8B -1.5 % against -0.5 %, 14B -2.0 % against -1.1 %, 1.7B -1.9 % against 0.0 %; the 0.6B model gains nothing with either: its QKV, `4096x1024`, is 2.9 % slower, and the 0.1 to 2.9 % the other cells save does not cover it.
+
+`refit/` holds the records in the form of `rc56/`, and `engine_shapes.json` of the sweep.
