@@ -1,0 +1,14 @@
+{
+ "REGISTER_COUNT 48, mov R45": "ok",
+ "REGISTER_COUNT 48, mov R46": "no return",
+ "REGISTER_COUNT 48, mov R47": "no return",
+ "REGISTER_COUNT 48, read R45": "ok",
+ "REGISTER_COUNT 48, read R46": "no return",
+ "REGISTER_COUNT 48, read R47": "no return",
+ "REGISTER_COUNT 56, mov R45": "ok",
+ "REGISTER_COUNT 56, mov R46": "ok",
+ "REGISTER_COUNT 56, mov R47": "ok",
+ "REGISTER_COUNT 56, read R45": "ok",
+ "REGISTER_COUNT 56, read R46": "ok",
+ "REGISTER_COUNT 56, read R47": "ok"
+}

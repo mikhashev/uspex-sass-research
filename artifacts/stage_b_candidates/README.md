@@ -27,12 +27,18 @@ Medians of 5 runs x 6 rounds x 2 samples, all in one session. `x_pp` brings the 
 
 - `1w` gains 7 to 8 % on the three shapes with `K` of 12288 and more, where it was at 77 to 83 % of peak after turnaround, and `4w` 5.6 % on `5120x25600`, where it was at 87.5 %.
 - In the cells the engine runs, that is -5.6 % on `5120x25600` (`4w`) and -0.1 to -1.6 % on the rest. Measured against the records of `stage_b_host_b/`, taken earlier with the stock harness, the same comparison gives -5.7 %.
-- `x_pp` does not move the crossover of `st## The two pipelines that do not return
+- `x_pp` does not move the crossover of `st## The two pipelines that do not return: the last two registers are not the kernel's
 
-- Both pass the static verifier and the emulator of `search/` (its tests cover every pipeline) and neither comes back from its first launch on this GPU: the 4-warp kernel in the parity run, and the 1-warp kernel too, as the warm-up of `--bench-only` hangs as well.
-- A random genome over the whole space takes one of them half the time, and `GpuHarnessBackend.evaluate` stops the run on a timeout (`DeviceFaultError`). So the first random candidate of seed 101 (`ee4d621a4de3`, pipeline `wx_xds_pp`) ends a search run before its first timing.
-- The GPU serves the next run after the hung one is killed; nothing else was left behind.
-- The source of the hang was not found. `barrier_experiments.diff` rules out what looked most likely, the barriers these two pipelines share between loads:
-  - `x_pp` with one barrier carrying six registers of loads (`R30` with `R32`) runs and passes its parity cases.
-  - `x_pp` with a wait left on a barrier nothing writes returns at once with stale data: 6 of 10 parity cases fail, exit 1. A wait never hangs by itself.
-  - The hanging pipeline with the next header load on a barrier of its own, or with the header in use back on one of its own, or both: still no return.
+- Both pass the static verifier and the emulator of `search/` (its tests cover every pipeline) and neither comes back from its first launch on this GPU, the 4-warp kernel in the parity run and the 1-warp kernel in the warm-up of `--bench-only` alike.
+- With half of the pipelines of a random genome being these, `GpuHarnessBackend.evaluate` raising `DeviceFaultError` on a timeout ends a search run at its first random candidate (seed 101, `ee4d621a4de3`, pipeline `wx_xds_pp`). The GPU serves the next run after the hung one is killed.
+- The cause is the registers, not the schedule. Both pipelines carry the next header in `R44:R47`; the two that run stay below `R46`. `scripts/reg_probe.py` adds one instruction to both kernels of `x_pp` and runs the parity (`register_probe.json`):
+
+| | `R45` | `R46` | `R47` |
+|---|---|---|---|
+| `REGISTER_COUNT` 48: `S_MOV_I Rn, 1` in the prologue | 10/10 | no return | no return |
+| `REGISTER_COUNT` 48: `S_IADD3_R R29, R29, Rn, RZ` before the accumulator | 10/10 | no return | no return |
+| `REGISTER_COUNT` 56: both instructions | 10/10 | 10/10 | 10/10 |
+
+- So on this SM86 GPU a kernel launched with `REGISTER_COUNT n` has `R0` to `R(n-3)`: an instruction that so much as reads `R(n-2)` or `R(n-1)`, and the launch never comes back. `nvrm.asm` says the same of SM120 in `gpu_qmd_to_v5`, which adds 2 there ("SM120 keeps two registers per thread for itself ... or its top two registers read as zero"); on SM86 `gpu_fill_qmd_base` writes the count as given, and the symptom is stronger. The engine and the harness launch both matvecs with 48, which leaves 46 registers. A verifier that allows `R<48` lets through a kernel that cannot run.
+- Asking for 56 instead is not free: with the stock kernels on `5120x25600`, `1w` goes from 292 to 314 us and `4w` stays (261.7 against 260.8 us).
+- Along the way, three schedule suspects were ruled out by hand-patching the emitted sources: a barrier shared by loads, six registers under one barrier, and a wait on a barrier nothing writes, which returns at once with stale data (6 of 10 parity cases fail, exit 1).
