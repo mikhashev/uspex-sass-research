@@ -47,9 +47,10 @@ By pipeline, over the nine runs:
 ## The nine winners
 
 All on a `wx_xds` pipeline. The verification is `scripts/hw_candidate.py` on the
-re-fitted sources (`fitted/`, the winners as the search wrote them with the
-header in two loads): parity at `5120x25600` on seeds 1, 101 and 202, the stress
-run, the shape table, next to the stock harness in one session.
+re-fitted sources (the winners as the search wrote them, with the header in two
+loads; each winner's directory holds that source as `candidate_kernels.asm`):
+parity at `5120x25600` on seeds 1, 101 and 202, the stress run, the shape table,
+next to the stock harness in one session.
 
 ```bash
 python3 scripts/split_header_load.py harness/build/search_fitted/<method>_seed<seed>_best.asm <name>.asm
@@ -96,6 +97,35 @@ The stock in that session: 292.13 µs with the 1-warp kernel, 261.85 µs with th
   candidates that reach the GPU to it. None names both bench-scale cases. The
   harness rejects them before timing, at 0.50 s each.
 
+## The 1-warp kernel in an engine cell: `10240x5120`
+
+The same run with `--variant 1w --shape 10240 5120`, the QKV of the 32B model, a cell the engine gives to the 1-warp kernel (`1w_10240x5120/`). 540 evaluations in 4 min 47 s, 0.46 s for a timed one.
+
+| method | seed | evaluations | rejected: registers | rejected: pipeline filter | rejected: verifier | rejected: parity, small case | rejected: parity, bench scale only | rejected: no return | rejected: other | faster than baseline by 2 % or more | best, % | best pipeline |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| local | 101 | 60 | 0 | 0 | 0 | 0 | 5 | 0 | 0 | 46 of 55 | 4.0 | wx_xds_pp_split |
+| local | 202 | 60 | 0 | 0 | 0 | 0 | 3 | 0 | 0 | 35 of 57 | 3.6 | wx_xds_pp |
+| local | 303 | 60 | 0 | 0 | 0 | 0 | 4 | 0 | 0 | 43 of 56 | 3.7 | wx_xds_pp_split |
+| random | 101 | 60 | 0 | 0 | 0 | 0 | 20 | 0 | 0 | 18 of 40 | 3.8 | wx_xds_pp_split |
+| random | 202 | 60 | 0 | 0 | 0 | 0 | 25 | 0 | 0 | 11 of 35 | 3.6 | wx_xds_pp |
+| random | 303 | 60 | 0 | 0 | 0 | 0 | 23 | 0 | 0 | 19 of 37 | 3.8 | wx_xds_pp |
+| uspex | 101 | 60 | 0 | 0 | 0 | 0 | 4 | 0 | 0 | 22 of 56 | 3.7 | wx_xds_pp_split |
+| uspex | 202 | 60 | 0 | 0 | 0 | 0 | 12 | 0 | 0 | 29 of 48 | 3.7 | wx_xds_pp |
+| uspex | 303 | 60 | 0 | 0 | 0 | 0 | 5 | 0 | 0 | 36 of 55 | 3.7 | wx_xds_pp |
+
+540 evaluations, 439 timed; 101 wrong at bench scale only, none rejected for registers, none lost to a run that did not come back. A speedup is against the stock kernel timed by the search at the shape: 101.32 µs.
+
+| pipeline | timed | slowest | median | fastest | wrong at bench scale only |
+|---|---|---|---|---|---|
+| `baseline_w_pp` | 100 | -0.98 % | -0.32 % | +0.20 % | 20 |
+| `x_pp` | 103 | +1.52 % | +1.78 % | +2.31 % | 24 |
+| `wx_xds_pp` | 71 | +3.44 % | +3.64 % | +3.77 % | 22 |
+| `wx_xds_pp_split` | 165 | +3.42 % | +3.62 % | +3.96 % | 35 |
+
+Every winner is on a `wx_xds` pipeline, at +3.6 to +4.0 % against the search's baseline; the medians of the methods are 3.77 %, 3.65 % and 3.68 %. The nine are bit-equal to the stock on three seeds at the shape and pass 5000 chained launches; timed next to the stock in the same session (`shape_10240x5120.json` in each winner's directory), they take 3.3 to 3.6 % off the 1-warp kernel there, where the pipeline at its baseline genome takes 3.6 % (`artifacts/stage_b_candidates/refit/engine_shapes.json`). So on this cell the search adds nothing to the pipeline.
+
+The 4-warp kernel is the faster one on this shape for the stock too, 96.49 µs against 100.58 µs, and for every winner (`stage_b_dispatch/`).
+
 ## Records
 
 | file | how it was made | what it holds |
@@ -103,9 +133,10 @@ The stock in that session: 292.13 µs with the 1-warp kernel, 261.85 µs with th
 | `summary.json` | the search | the baseline, the winner of each run, the aggregates |
 | `<method>_seed<seed>.jsonl` | the search | every evaluation: the genome, the verdict, the time |
 | `<method>_seed<seed>_best.asm`, `_best.json` | the search | the winner as emitted, and its genome |
-| `fitted/<method>_seed<seed>_best.asm` | `split_header_load.py` | the winner with its header in two 64-bit loads, the source that was verified |
 | `winners/stock/` | `hw_candidate.py` | the stock harness: parity at the shape on 3 seeds, stress |
-| `winners/<method>_seed<seed>_best/` | `hw_candidate.py` | the winner: the same parity and stress runs, `summary.json` with the medians of its table and of the stock's |
+| `winners/<method>_seed<seed>_best/` | `hw_candidate.py` | the winner: its source with the header in two 64-bit loads, the same parity and stress runs, `summary.json` with the medians of its table and of the stock's |
 
 Table samples are not kept, the medians are in `summary.json`; the stress
 records are without their table lines.
+
+`1w_10240x5120/` has the same files for the run on the 1-warp kernel, plus `winners/<name>/shape_10240x5120.json`, the winner at the searched shape.

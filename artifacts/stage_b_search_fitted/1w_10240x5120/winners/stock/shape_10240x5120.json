@@ -1,0 +1,23 @@
+{
+ "bench": "q81_bench",
+ "runs": 5,
+ "rounds": 6,
+ "iters": 32,
+ "seed": 1,
+ "threshold": 5120,
+ "peak_gbps": 360.0,
+ "shapes": {
+  "10240x5120": {
+   "M": 10240,
+   "K": 5120,
+   "bytes_160": 32815360,
+   "engine": "1w",
+   "faster": "4w",
+   "ns_per_launch": {
+    "1w": 100580.5625,
+    "4w": 96487.515625
+   },
+   "engine_behind_pct": 4.242048153574274
+  }
+ }
+}
