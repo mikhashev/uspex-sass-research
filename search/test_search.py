@@ -44,7 +44,7 @@ from search.emitter import (  # noqa: E402
     render_candidate_asm,
     verify_ir_static,
 )
-from search.evaluator import BudgetedEvaluator, MockBackend  # noqa: E402
+from search.evaluator import BudgetedEvaluator, DeviceFaultError, GpuHarnessBackend, MockBackend  # noqa: E402
 from search.genome import (  # noqa: E402
     PIPELINE_MODES,
     Genome,
@@ -245,7 +245,35 @@ class SearchOfflineTests(unittest.TestCase):
                 self.assertLessEqual(out.evals_used, budget)
                 self.assertEqual(out.evals_used, len((tmp_dir / f"{name}.jsonl").read_text().splitlines()))
 
+    def test_gpu_parity_gate_fail_closed(self) -> None:
+        backend = GpuHarnessBackend.__new__(GpuHarnessBackend)
+        with self.assertRaises(DeviceFaultError):
+            backend._check_parity_rows([{"kind": "error", "stage": "gpu_init", "code": 5}], 1)
+
+        ok, reason = backend._check_parity_rows([{"kind": "bench"}], 0)
+        self.assertFalse(ok)
+        self.assertEqual(reason, "missing_parity_rows")
+
+        ok, reason = backend._check_parity_rows(
+            [{"kind": "parity", "name": "k_512", "pass": False, "canary_ok": True}], 1
+        )
+        self.assertFalse(ok)
+        self.assertIn("parity_k_512", reason)
+
+        ok, reason = backend._check_parity_rows(
+            [
+                {"kind": "parity", "name": "k_512", "pass": True, "canary_ok": True},
+                {"kind": "repeat", "name": "rep_4w", "bit_exact": True, "canary_ok": True},
+            ],
+            0,
+        )
+        self.assertTrue(ok, reason)
+
     def test_cli_mock_smoke(self) -> None:
+        nasm = find_tool("nasm", "NASM_EXE")
+        dense_dir = LLM_ASM_DIR / "00-engine" / "kernels" / "sm86" / "dense"
+        http_dir = LLM_ASM_DIR / "00-engine" / "runtime" / "http-server"
+        shared_dir = LLM_ASM_DIR / "shared"
         with tempfile.TemporaryDirectory() as tmp:
             out_dir = Path(tmp) / "smoke"
             rc = run_search_main(
@@ -257,6 +285,32 @@ class SearchOfflineTests(unittest.TestCase):
             self.assertEqual(set(summary["aggregates"].keys()), {"random", "local", "uspex"})
             for r in summary["runs"]:
                 self.assertLessEqual(r["evals_used"], 16)
+                best_asm = out_dir / f"{r['method']}_seed{r['seed']}_best.asm"
+                self.assertTrue(best_asm.is_file(), f"Missing {best_asm}")
+            # Verify one emitted winner .asm assembles cleanly with NASM.
+            sample_asm = out_dir / "uspex_seed101_best.asm"
+            sample_obj = out_dir / "uspex_seed101_best.o"
+            nres = subprocess.run(
+                [
+                    str(nasm),
+                    "-Werror",
+                    "-f",
+                    "elf64",
+                    "-I",
+                    f"{dense_dir}/",
+                    "-I",
+                    f"{http_dir}/",
+                    "-I",
+                    f"{shared_dir}/",
+                    "-o",
+                    str(sample_obj),
+                    str(sample_asm),
+                ],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(nres.returncode, 0, nres.stderr)
 
 
 if __name__ == "__main__":

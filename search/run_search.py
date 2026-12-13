@@ -18,6 +18,7 @@ if str(SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPTS_DIR))
 
 from search.algorithms import run_local_search, run_random_search, run_uspex_search  # noqa: E402
+from search.emitter import render_candidate_asm  # noqa: E402
 from search.evaluator import BudgetedEvaluator, GpuHarnessBackend, MockBackend  # noqa: E402
 from search.genome import Genome  # noqa: E402
 
@@ -80,11 +81,17 @@ def main(argv: list[str] | None = None) -> int:
             outcomes.append(out)
             best_path = args.out_dir / f"{method}_seed{seed}_best.json"
             best_path.write_text(json.dumps(out.best_genome.to_dict(), indent=2), encoding="utf-8")
+            best_asm_path = args.out_dir / f"{method}_seed{seed}_best.asm"
+            asm_src, _, _ = render_candidate_asm(out.best_genome, sm120=False)
+            best_asm_path.write_text(asm_src, encoding="utf-8")
 
     summary_rows = []
     by_method: dict[str, list] = {}
     for o in outcomes:
         by_method.setdefault(o.method, []).append(o)
+        ms_ok, ms_reason = True, "mock_skipped"
+        if hasattr(base_backend, "verify_multiseed"):
+            ms_ok, ms_reason = base_backend.verify_multiseed(o.best_genome, seeds=(101, 202, 303))
         summary_rows.append(
             {
                 "method": o.method,
@@ -98,6 +105,8 @@ def main(argv: list[str] | None = None) -> int:
                 "speedup_pct": round(o.speedup_pct, 3),
                 "best_pipeline": o.best_genome.pipeline_mode,
                 "best_reuse": o.best_genome.reuse_mode,
+                "multiseed_parity_ok": ms_ok,
+                "multiseed_reason": ms_reason,
             }
         )
 
