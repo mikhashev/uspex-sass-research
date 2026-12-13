@@ -7,7 +7,9 @@ Usage: search_trace_stats.py <out-dir> [--markdown]
 
 The verdicts of a trace:
   ok                  timed; the parity cases passed
-  rejected: registers the source touches R46 or R47 (scripts/hw_search.py)
+  rejected: registers the source touches R46 or R47, or the header cannot be
+                      brought in as two loads (scripts/hw_search.py)
+  rejected: pipeline filter another pipeline than --pipelines asked for
   rejected: verifier  search/ refused to emit or assemble it
   rejected: parity    wrong on the GPU, in a case up to 5x1024, or only in one
                       at bench scale (128x12288, 5120x17408)
@@ -19,10 +21,11 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 from collections import Counter
 from pathlib import Path
 
-CAUSES = ("ok", "rejected: registers", "rejected: verifier", "rejected: parity, small case",
+CAUSES = ("ok", "rejected: registers", "rejected: pipeline filter", "rejected: verifier", "rejected: parity, small case",
           "rejected: parity, bench scale only", "rejected: no return", "rejected: other")
 
 
@@ -31,7 +34,9 @@ def cause(rec: dict) -> str:
     if status == "ok":
         return "ok"
     if status == "rejected_static":
-        return "rejected: registers" if "R46" in reason else "rejected: verifier"
+        if "outside --pipelines" in reason:
+            return "rejected: pipeline filter"
+        return "rejected: registers" if re.search(r"\bR[24][67]\b", reason) else "rejected: verifier"
     if status == "rejected_parity":
         return "rejected: parity, bench scale only" if "_M" in reason else "rejected: parity, small case"
     if status == "rejected_timeout":

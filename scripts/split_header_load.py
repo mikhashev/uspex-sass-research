@@ -19,7 +19,7 @@ import re
 import sys
 from pathlib import Path
 
-HEADER_LOAD = re.compile(r"^(\s*)S_LDG_E_128(\s+)R44, R12, 0, (CTRL_WR_RD_WAIT\([^)]*\))(.*), PRED_P1\s*$")
+HEADER_LOAD = re.compile(r"^(\s*)S_LDG_E_128(\s+)R44, (R\d+), (\d+), (CTRL_WR_RD_WAIT\([^)]*\))(.*?)(, PRED_P\d+)?\s*$")
 
 
 def split_loads(source: str) -> tuple[str, int, int]:
@@ -28,9 +28,10 @@ def split_loads(source: str) -> tuple[str, int, int]:
     for line in source.split("\n"):
         match = HEADER_LOAD.match(line)
         if match:
-            indent, space, ctrl, tail = match.groups()
-            out.append(f"{indent}S_LDG_E_64{space}R44, R12, 0, {ctrl}{tail}, PRED_P1")
-            out.append(f"{indent}S_LDG_E_64{space}R26, R12, 8, {ctrl}{tail}, PRED_P1")
+            indent, space, addr, offset, ctrl, tail, pred = match.groups()
+            pred = pred or ""
+            out.append(f"{indent}S_LDG_E_64{space}R44, {addr}, {offset}, {ctrl}{tail}{pred}")
+            out.append(f"{indent}S_LDG_E_64{space}R26, {addr}, {int(offset) + 8}, {ctrl}{tail}{pred}")
             loads += 1
             continue
         new = re.sub(r"\bR46\b", "R26", line)

@@ -15,24 +15,25 @@ python3 scripts/search_trace_stats.py harness/build/search_pilot --markdown   # 
 
 540 evaluations in 9 min 27 s, 1.3 s each. The records were taken with the harness
 of commit `3df22fd`; the host side of the harness changed afterwards ("The harness
-since").
+since"). With the two `wx_xds` pipelines runnable, the same pilot is in
+`stage_b_search_fitted/`.
 
 ## What became of the 540 evaluations
 
 A speedup is against the stock kernel timed by the search itself at the shape:
 264.26 µs.
 
-| method | seed | evaluations | rejected: registers | rejected: verifier | rejected: parity, small case | rejected: parity, bench scale only | rejected: no return | rejected: other | faster than baseline by 2 % or more | best, % | best pipeline |
-|---|---|---|---|---|---|---|---|---|---|---|---|
-| local | 101 | 60 | 0 | 0 | 0 | 3 | 0 | 0 | 13 of 57 | 6.6 | x_pp |
-| local | 202 | 60 | 1 | 0 | 0 | 4 | 0 | 0 | 43 of 55 | 6.7 | x_pp |
-| local | 303 | 60 | 1 | 0 | 0 | 2 | 0 | 0 | 22 of 57 | 6.7 | x_pp |
-| random | 101 | 60 | 26 | 0 | 0 | 12 | 0 | 0 | 15 of 22 | 6.4 | x_pp |
-| random | 202 | 60 | 25 | 0 | 0 | 11 | 0 | 0 | 10 of 24 | 6.4 | x_pp |
-| random | 303 | 60 | 35 | 0 | 0 | 7 | 0 | 0 | 7 of 18 | 6.1 | x_pp |
-| uspex | 101 | 60 | 14 | 0 | 0 | 10 | 0 | 0 | 20 of 36 | 6.2 | x_pp |
-| uspex | 202 | 60 | 8 | 0 | 0 | 3 | 0 | 0 | 33 of 49 | 6.3 | x_pp |
-| uspex | 303 | 60 | 12 | 0 | 0 | 6 | 0 | 0 | 29 of 42 | 6.3 | x_pp |
+| method | seed | evaluations | rejected: registers | rejected: pipeline filter | rejected: verifier | rejected: parity, small case | rejected: parity, bench scale only | rejected: no return | rejected: other | faster than baseline by 2 % or more | best, % | best pipeline |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| local | 101 | 60 | 0 | 0 | 0 | 0 | 3 | 0 | 0 | 13 of 57 | 6.6 | x_pp |
+| local | 202 | 60 | 1 | 0 | 0 | 0 | 4 | 0 | 0 | 43 of 55 | 6.7 | x_pp |
+| local | 303 | 60 | 1 | 0 | 0 | 0 | 2 | 0 | 0 | 22 of 57 | 6.7 | x_pp |
+| random | 101 | 60 | 26 | 0 | 0 | 0 | 12 | 0 | 0 | 15 of 22 | 6.4 | x_pp |
+| random | 202 | 60 | 25 | 0 | 0 | 0 | 11 | 0 | 0 | 10 of 24 | 6.4 | x_pp |
+| random | 303 | 60 | 35 | 0 | 0 | 0 | 7 | 0 | 0 | 7 of 18 | 6.1 | x_pp |
+| uspex | 101 | 60 | 14 | 0 | 0 | 0 | 10 | 0 | 0 | 20 of 36 | 6.2 | x_pp |
+| uspex | 202 | 60 | 8 | 0 | 0 | 0 | 3 | 0 | 0 | 33 of 49 | 6.3 | x_pp |
+| uspex | 303 | 60 | 12 | 0 | 0 | 0 | 6 | 0 | 0 | 29 of 42 | 6.3 | x_pp |
 
 540 evaluations, 360 timed; 122 rejected for registers, 58 wrong at bench scale
 only, none wrong in a case up to `5x1024`, none lost to a run that did not come back.
