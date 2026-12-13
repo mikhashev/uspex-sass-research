@@ -1,0 +1,96 @@
+{
+  "sm86": {
+    "arch": "sm86",
+    "sm120": false,
+    "sse2_flag": 1,
+    "has_entry_start": true,
+    "unresolved_symbols": [],
+    "total_beyond_sse2": 0,
+    "objects": {
+      "q81_bench": {
+        "text_bytes": 6599,
+        "defined_globals": 1,
+        "externs": 18,
+        "instructions": 1585,
+        "beyond_sse2_count": 0,
+        "sample_bad": []
+      },
+      "kernels_sm86": {
+        "text_bytes": 0,
+        "defined_globals": 66,
+        "externs": 0
+      },
+      "nvrm": {
+        "text_bytes": 5730,
+        "defined_globals": 11,
+        "externs": 0,
+        "instructions": 1359,
+        "beyond_sse2_count": 0,
+        "sample_bad": []
+      },
+      "syscalls": {
+        "text_bytes": 776,
+        "defined_globals": 18,
+        "externs": 0,
+        "instructions": 253,
+        "beyond_sse2_count": 0,
+        "sample_bad": []
+      },
+      "math": {
+        "text_bytes": 3143,
+        "defined_globals": 14,
+        "externs": 0,
+        "instructions": 783,
+        "beyond_sse2_count": 0,
+        "sample_bad": []
+      }
+    }
+  },
+  "sm120": {
+    "arch": "sm120",
+    "sm120": true,
+    "sse2_flag": 1,
+    "has_entry_start": true,
+    "unresolved_symbols": [],
+    "total_beyond_sse2": 0,
+    "objects": {
+      "q81_bench": {
+        "text_bytes": 6662,
+        "defined_globals": 1,
+        "externs": 19,
+        "instructions": 1598,
+        "beyond_sse2_count": 0,
+        "sample_bad": []
+      },
+      "kernels_sm86": {
+        "text_bytes": 0,
+        "defined_globals": 69,
+        "externs": 0
+      },
+      "nvrm": {
+        "text_bytes": 6505,
+        "defined_globals": 12,
+        "externs": 0,
+        "instructions": 1490,
+        "beyond_sse2_count": 0,
+        "sample_bad": []
+      },
+      "syscalls": {
+        "text_bytes": 776,
+        "defined_globals": 18,
+        "externs": 0,
+        "instructions": 253,
+        "beyond_sse2_count": 0,
+        "sample_bad": []
+      },
+      "math": {
+        "text_bytes": 3143,
+        "defined_globals": 14,
+        "externs": 0,
+        "instructions": 783,
+        "beyond_sse2_count": 0,
+        "sample_bad": []
+      }
+    }
+  }
+}

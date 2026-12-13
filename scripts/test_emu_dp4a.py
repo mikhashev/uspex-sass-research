@@ -106,8 +106,34 @@ class EmuDp4aTests(unittest.TestCase):
                     ARTIFACTS_DIR / f"{kn}_{arch}.dis", kn, 4, 512, w_bytes, xq_bytes, xds_bytes
                 )
                 self.assertTrue(canary_ok)
-                max_abs = float(np.abs(got.astype(np.float64) - ref.astype(np.float64)).max())
+                diff = np.abs(got.astype(np.float64) - ref.astype(np.float64))
+                max_abs = float(diff.max())
+                rel_l2 = float(np.linalg.norm(diff) / max(float(np.linalg.norm(ref.astype(np.float64))), 1e-5))
                 self.assertLessEqual(max_abs, 1e-4, f"{kn} ({arch}) unit-scale max_abs={max_abs}")
+                self.assertLessEqual(rel_l2, 1e-5, f"{kn} ({arch}) unit-scale rel_l2={rel_l2}")
+
+    def test_broken_kernel_rejected(self):
+        import tempfile
+
+        rng = np.random.default_rng(123)
+        blocks, xq, d_x, s_x8 = _make_random_case(rng, M=4, K=512, mode="random")
+        w_bytes = pack_q4_k_planar(4, 512, blocks)
+        xq_bytes, xds_bytes = pack_q8_1_paired(xq, d_x, s_x8)
+        ref = ref_matvec_q4_k_q8_1_fp64(4, 512, blocks, xq, d_x, s_x8)
+        with tempfile.TemporaryDirectory() as tmpdir:
+            for arch in ("sm86", "sm120"):
+                orig = (ARTIFACTS_DIR / f"k_matvec_q4_k_q8_1_4w_{arch}.dis").read_text(encoding="utf-8")
+                self.assertIn("0x7652", orig)
+                broken = orig.replace("0x7652", "0x7653", 1)
+                broken_path = Path(tmpdir) / f"broken_{arch}.dis"
+                broken_path.write_text(broken, encoding="utf-8")
+                got, canary_ok = run_kernel_emu(
+                    broken_path, "k_matvec_q4_k_q8_1_4w", 4, 512, w_bytes, xq_bytes, xds_bytes
+                )
+                self.assertTrue(canary_ok)
+                diff = np.abs(got.astype(np.float64) - ref.astype(np.float64))
+                rel_l2 = float(np.linalg.norm(diff) / max(float(np.linalg.norm(ref.astype(np.float64))), 1e-5))
+                self.assertGreater(rel_l2, 1e-2, f"Mutated PRMT selector was not caught ({arch}): rel_l2={rel_l2}")
 
     def test_4w_partial_warps_and_multi_block(self):
         for K in (256, 512, 1024, 2048):

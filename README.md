@@ -9,10 +9,12 @@ Offline research workspace for USPEX-inspired evolutionary optimization of Q4_K 
 - `scripts/`: Cross-platform offline verification tools and unit tests:
   - `paths.py`: OS-independent root/toolchain resolver (`LLM_ASM_DIR`, `NASM_EXE`, `NDISASM_EXE`, `NVDISASM_EXE`).
   - `inspect_kernel.py`: Assembles `dense/kernels_sm86.asm` (SM86 and SM120), extracts kernel slices, runs `nvdisasm`, `sass.py verify`, and `audit_sass.py`, and generates `artifacts/stage_a_static_audit.json`.
-  - `check_fixed_latency.py` & `test_fixed_latency.py`: Fail-closed CFG fixed-latency GPR RAW checker (SM86/SM120 + `SHFL` + `TENSOR`) and unit tests.
-  - `emu_dp4a.py` & `test_emu_dp4a.py`: `sass_emu.py` extension adding `IDP.4A.S8.S8`, `160 B/block` planar Q4_K + paired Q8_1 packers, FP64 oracle, `256 B` (`0xDEADBEEF`) canary verification, and SM86/SM120 parity tests.
+  - `check_fixed_latency.py` & `test_fixed_latency.py`: Fail-closed CFG fixed-latency GPR RAW + scoreboard wait-before-read checkers (SM86/SM120 + `SHFL` + `TENSOR`) and unit tests.
+  - `emu_dp4a.py` & `test_emu_dp4a.py`: `sass_emu.py` extension adding `IDP.4A.S8.S8`, `160 B/block` planar Q4_K + paired Q8_1 packers, FP64 oracle, `256 B` (`0xDEADBEEF`) canary verification, negative control (`PRMT`), and SM86/SM120 parity tests.
   - `check_bench_sse2.py`: Verifies `SSE2=1` host assembly (`0` instructions beyond SSE2 across all 4 host objects via `ndisasm` + `scripts/check_isa.py`).
-- `artifacts/`: Tracked baseline kernel `.bin`/`.dis` slices and static JSON audit reports (`stage_a_static_audit.json`, `stage_b_sse2_check.json`).
+  - `check_harness_sse2.py`: Offline NASM assembly, `ndisasm` SSE2 gate, and ELF64 symbol-resolution check across all 5 objects for `harness/q81_bench.asm` (SM86 and SM120).
+- `harness/`: Standalone zero-libc Stage B Linux benchmark/parity harness (`q81_bench.asm` + `Makefile`) linking `dense/kernels_sm86.o`, `nvrm.o`, `syscalls.o`, and `math.o` with `SSE2=1`, `160 B/blk` planar Q4_K, rotating L2-bypass buffers, `N=10` bit-exact repeat checks, ABBA rounds, and `--stress N` chained launch mode.
+- `artifacts/`: Tracked baseline kernel `.bin`/`.dis` slices and static JSON audit reports (`stage_a_static_audit.json`, `stage_b_sse2_check.json`, `stage_b_harness_check.json`).
 
 ## Prerequisites
 
@@ -32,4 +34,10 @@ python scripts/inspect_kernel.py
 
 # Run offline SSE2/VEX host ISA audit for test_q4k_bench
 python scripts/check_bench_sse2.py
+
+# Run offline SM86 + SM120 assembly, SSE2, and ELF64 link check for standalone harness
+python scripts/check_harness_sse2.py
+
+# Build and run parity-only self-check on a Linux GPU host
+make -C harness SSE2=1 test
 ```

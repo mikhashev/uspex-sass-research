@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Fixed-latency GPR RAW checker for SM86/SM120 SASS (PORTING_SM120.md §3.2)."""
+"""Fixed-latency GPR RAW and scoreboard wait-before-read checkers for SM86/SM120 SASS."""
 
 from __future__ import annotations
 
@@ -15,7 +15,8 @@ if str(LLM_DENSE_DIR) not in sys.path:
 
 import audit_sass  # type: ignore
 
-FMA_FAMILIES = frozenset({"FFMA", "FMUL", "FADD", "HFMA2", "HADD2", "HMUL2", "IDP"})
+# `IDP` is mapped to `FMA` conservatively pending direct hardware microbenchmarking.
+FMA_FAMILIES = frozenset({"FFMA", "FMUL", "FADD", "HFMA2", "HMUL2", "IDP"})
 ALU_FAMILIES = frozenset(
     {
         "IADD3",
@@ -49,6 +50,8 @@ def _classify_pipe(op: str) -> str:
     family = op.split(".")[0]
     if op.startswith("IMAD.WIDE"):
         return "IMAD_WIDE"
+    if op.startswith("HADD2"):
+        return "HADD2"
     if family == "IMAD" or family in FMA_FAMILIES:
         return "FMA"
     if family in ALU_FAMILIES:
@@ -68,7 +71,11 @@ def _required_latency(prod_pipe: str, cons_pipe: str, sm120: bool) -> int | None
         return None
     cons_eff = "FMA" if cons_pipe == "IMAD_WIDE" else cons_pipe
     if prod_pipe == "IMAD_WIDE":
-        return 5 if sm120 else 4
+        return 5 if sm120 else 6
+    if prod_pipe == "HADD2":
+        if cons_eff == "TENSOR":
+            return 7 if sm120 else 8
+        return 5 if sm120 else 8
     if cons_eff == "TENSOR" and prod_pipe in ("FMA", "ALU"):
         return 7 if sm120 else 6
     if prod_pipe == "FMA" and cons_eff == "FMA":
@@ -78,7 +85,7 @@ def _required_latency(prod_pipe: str, cons_pipe: str, sm120: bool) -> int | None
     if prod_pipe == "ALU" and cons_eff == "ALU":
         return 5 if sm120 else 4
     if prod_pipe in ("FMA", "ALU") and cons_eff in ("MEMORY", "SHFL"):
-        return 5 if sm120 else 4
+        return 5 if sm120 else 6
     return None
 
 
@@ -173,5 +180,85 @@ def check_fixed_latency(
                         if nxt_cyc < best.get(st, max_req):
                             best[st] = nxt_cyc
                             q.append((tgt, nxt_cyc, next_guard_valid))
+
+    return sorted(violations)
+
+
+def check_wait_before_read(
+    instructions: dict[int, str],
+    raw: bytes,
+    start: int,
+    end: int,
+) -> list[tuple[int, int, int, int, str]]:
+    """Verify every scoreboard-tracked GPR write waits before first unmasked read along all CFG paths."""
+    decoded = audit_sass.decode_kernel(instructions, start, end)
+
+    def wr_bar_of(pc: int) -> int:
+        return (int.from_bytes(raw[pc + 8 : pc + 16], "little") >> 46) & 0x7
+
+    def wait_mask_of(pc: int) -> int:
+        return (int.from_bytes(raw[pc + 8 : pc + 16], "little") >> 52) & 0x3F
+
+    def inside_successors(pc: int) -> list[int]:
+        return [t for t in audit_sass.successors(pc, instructions[pc]) if start <= t < end]
+
+    violations: set[tuple[int, int, int, int, str]] = set()
+    for writer in range(start, end, 16):
+        w_text = instructions[writer]
+        if w_text.startswith("@!PT "):
+            continue
+        w_op, w_dests, _, _ = decoded[writer]
+        if not w_dests:
+            continue
+        w_fam = w_op.split(".")[0]
+        wb = wr_bar_of(writer)
+        needs_bar = bool(audit_sass.LATE_READER.match(w_op) or w_fam in SCOREBOARD_SPECIAL)
+        if needs_bar and wb == 7:
+            for reg in set(w_dests):
+                violations.add((writer, writer, reg, -1, f"MISSING_WR_BARRIER:{w_op}"))
+            continue
+        if wb >= 7:
+            continue
+
+        bar_bit = 1 << wb
+        w_guard = _guard_of(w_text)
+        for reg in set(w_dests):
+            visited: set[tuple[int, bool]] = set()
+            q: deque[tuple[int, bool]] = deque()
+            for tgt in inside_successors(writer):
+                st = (tgt, w_guard is not None)
+                visited.add(st)
+                q.append(st)
+
+            while q:
+                pc, guard_valid = q.popleft()
+                c_text = instructions[pc]
+                if c_text.startswith("@!PT "):
+                    for tgt in inside_successors(pc):
+                        st = (tgt, guard_valid)
+                        if st not in visited:
+                            visited.add(st)
+                            q.append(st)
+                    continue
+
+                if wait_mask_of(pc) & bar_bit:
+                    continue
+
+                c_op, c_dests, c_sources, c_written = decoded[pc]
+                c_guard = _guard_of(c_text)
+                exclusive = guard_valid and _exclusive_guards(w_guard, c_guard)
+                if not exclusive and reg in c_sources:
+                    violations.add((writer, pc, reg, wb, f"MISSING_WAIT:B{wb}:{w_op}->{c_op}"))
+                    continue
+
+                if reg in c_dests and c_guard is None:
+                    continue
+
+                next_guard_valid = guard_valid and not (w_guard and w_guard[0] in c_written)
+                for tgt in inside_successors(pc):
+                    st = (tgt, next_guard_valid)
+                    if st not in visited:
+                        visited.add(st)
+                        q.append(st)
 
     return sorted(violations)
