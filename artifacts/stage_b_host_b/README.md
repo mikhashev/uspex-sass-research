@@ -1,6 +1,6 @@
 # Stage B on host B: checks, baseline and sweeps (RTX 3060)
 
-Raw records of the Stage B checks on the Ubuntu node, produced by `harness/q81_bench` built with `SSE2=1` against `llm.asm` at `b7b1cfe`. Environment and exact commands: `env.txt`.
+Raw records of the Stage B checks on the Ubuntu node, produced by `harness/q81_bench` built with `SSE2=1` against `llm.asm` at `b7b1cfe`. `f7b06d2`, the later `origin/main`, assembles the same `q81_bench` (same sha256, `env.txt`), so the records hold for it too. Environment and exact commands: `env.txt`.
 
 | file | command | result |
 |---|---|---|

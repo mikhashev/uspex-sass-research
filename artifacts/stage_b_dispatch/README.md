@@ -1,6 +1,6 @@
 # Stage B: the dispatch axis on host B (RTX 3060)
 
-`bake_decode_matvec` in `llm.asm`'s `gpu_model.asm` (at `b7b1cfe`) gives a Q4_K matvec to the 4-warp kernel while `M <= 5120` and to the 1-warp kernel above that. This is what the choice costs on the shapes the engine reaches for Qwen3, measured with `harness/q81_bench --shape` on the host and with the binary of `stage_b_host_b/`.
+`bake_decode_matvec` in `llm.asm`'s `gpu_model.asm` (the same at `b7b1cfe` and `f7b06d2`) gives a Q4_K matvec to the 4-warp kernel while `M <= 5120` and to the 1-warp kernel above that. This is what the choice costs on the shapes the engine reaches for Qwen3, measured with `harness/q81_bench --shape` on the host and with the binary of `stage_b_host_b/`.
 
 | file | command | content |
 |---|---|---|
