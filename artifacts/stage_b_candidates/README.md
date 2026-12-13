@@ -27,7 +27,26 @@ Medians of 5 runs x 6 rounds x 2 samples, all in one session. `x_pp` brings the 
 
 - `1w` gains 7 to 8 % on the three shapes with `K` of 12288 and more, where it was at 77 to 83 % of peak after turnaround, and `4w` 5.6 % on `5120x25600`, where it was at 87.5 %.
 - In the cells the engine runs, that is -5.6 % on `5120x25600` (`4w`) and -0.1 to -1.6 % on the rest. Measured against the records of `stage_b_host_b/`, taken earlier with the stock harness, the same comparison gives -5.7 %.
-- `x_pp` does not move the crossover of `st## The two pipelines that do not return: the last two registers are not the kernel's
+- `x_pp` does not move the crossover of `st## `x_pp` in the cells the engine runs, per model
+
+`x_pp/engine_shapes.json` is `scripts/shape_sweep.py` on the same shapes as `stage_b_dispatch/engine_shapes.json`, taken about an hour after it. The time is the engine's kernel in each cell, in us per launch; `matvec and lm_head` sums QKV, O and Down over the layers and adds `lm_head`, scaled by rows as in `stage_b_dispatch/`.
+
+| model | QKV | O | Down | `lm_head` | matvec and `lm_head` per token |
+|---|---|---|---|---|---|
+| 0.6B | 15.16, 15.24 | 6.32, 6.35 | 8.14, 8.14 | -0.1 % | 1112, 1115 (+0.2 %) |
+| 1.7B | 18.82, 19.10 | 10.80, 10.80 | 26.03, 25.78 | -0.1 % | 2122, 2122 (0.0 %) |
+| 4B | 30.91, 30.58 | 21.87, 21.65 | 48.60, 47.96 | -0.2 % | 4359, 4315 (-1.0 %) |
+| 8B | 48.40, 48.05 | 32.74, 32.42 | 93.19, 92.79 | -0.2 % | 7407, 7366 (-0.5 %) |
+| 14B | 70.94, 69.24 | 49.87, 49.47 | 164.13, 163.10 | -1.0 % | 12827, 12687 (-1.1 %) |
+| 32B | 100.61, 98.67 | 77.86, 77.78 | 261.49, 246.89 | -1.0 % | 29586, 28508 (-3.6 %) |
+
+Each cell reads stock, `x_pp`.
+
+- Where the engine runs it, `x_pp` is worth 3.6 % of the matvec time of the 32B model, whose Down is `5120x25600`, and 0.5 to 1.1 % on the 4B, 8B and 14B models. On the two smallest it changes nothing outside the run-to-run noise.
+- The 7 to 8 % of `1w` on long rows is on cells the engine gives to `4w`. It is there if the crossover moves, or for a kernel that splits rows another way.
+- The fused SwiGLU kernel is not timed by the harness and is not in these sums.
+
+## The two pipelines that do not return: the last two registers are not the kernel's
 
 - Both pass the static verifier and the emulator of `search/` (its tests cover every pipeline) and neither comes back from its first launch on this GPU, the 4-warp kernel in the parity run and the 1-warp kernel in the warm-up of `--bench-only` alike.
 - With half of the pipelines of a random genome being these, `GpuHarnessBackend.evaluate` raising `DeviceFaultError` on a timeout ends a search run at its first random candidate (seed 101, `ee4d621a4de3`, pipeline `wx_xds_pp`). The GPU serves the next run after the hung one is killed.
