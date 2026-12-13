@@ -6,7 +6,7 @@ its number counts.
 
 Usage: hw_candidate.py <candidate_kernels.asm> [...] [--seeds 1,101,202]
                        [--shape 5120 25600] [--runs 5] [--stress 5000]
-                       [--timeout 20] [--keep-bench-runs]
+                       [--regs 48] [--timeout 20] [--keep-bench-runs]
                        [--out artifacts/stage_b_candidates]
 
 A candidate is the text search/emitter.py renders (`candidate_kernels.asm`).
@@ -16,7 +16,8 @@ bits. The runs carry the ten fixed cases and, through --shape, the shape that
 was searched. Records go to <out>/<candidate file stem>/ and the stock run,
 made once for all the candidates, to <out>/stock/. The candidates' table samples
 stay only as medians in summary.json unless --keep-bench-runs is given; the
-stock run keeps its samples.
+stock run keeps its samples. --regs is the count of registers per thread the
+launch asks for, 48 as the engine does (scripts/hw_pipelines.py).
 """
 
 from __future__ import annotations
@@ -47,11 +48,12 @@ def build(source: Path, work: Path) -> Path:
     return exe
 
 
-def parity_at_shape(exe: Path, out_dir: Path, shape: tuple[int, int], seeds: list[int], timeout: float) -> dict:
+def parity_at_shape(exe: Path, out_dir: Path, shape: tuple[int, int], seeds: list[int], timeout: float,
+                    harness_args: tuple[str, ...] = ()) -> dict:
     """--test-only --shape M K --seed S: the fixed cases and the shape's own, per seed."""
     report: dict = {}
     for seed in seeds:
-        status, rows = run(exe, ["--test-only", "--shape", *map(str, shape), "--seed", str(seed)], timeout)
+        status, rows = run(exe, ["--test-only", "--shape", *map(str, shape), "--seed", str(seed), *harness_args], timeout)
         path = out_dir / f"parity_shape_seed{seed}.jsonl"
         path.write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
         report[str(seed)] = {"status": status, "parity_lines": sum(r.get("kind") == "parity" for r in rows)}
@@ -82,18 +84,20 @@ def main() -> None:
     ap.add_argument("--shape", type=int, nargs=2, default=(5120, 25600), metavar=("M", "K"))
     ap.add_argument("--runs", type=int, default=5)
     ap.add_argument("--stress", type=int, default=5000)
+    ap.add_argument("--regs", type=int, default=48, help="registers per thread the launch asks for")
     ap.add_argument("--timeout", type=float, default=20.0)
     ap.add_argument("--keep-bench-runs", action="store_true", help="keep the candidates' per-run table samples")
     ap.add_argument("--out", type=Path, default=REPO_ROOT / "artifacts" / "stage_b_candidates")
     args = ap.parse_args()
     seeds = [int(v) for v in args.seeds.split(",")]
     subprocess.run(["make", "-C", str(HARNESS_DIR), "SSE2=1", "all"], check=True, capture_output=True)
+    harness_args = ("--regs", str(args.regs)) if args.regs != 48 else ()
 
     stock_dir = args.out / "stock"
     stock_dir.mkdir(parents=True, exist_ok=True)
-    print("stock harness")
-    stock = measure(BUILD_DIR / "q81_bench", stock_dir, seeds, args.runs, args.stress, args.timeout)
-    stock["parity_at_shape"] = parity_at_shape(BUILD_DIR / "q81_bench", stock_dir, args.shape, seeds, args.timeout)
+    print(f"stock harness{'' if args.regs == 48 else f', {args.regs} registers per thread'}")
+    stock = measure(BUILD_DIR / "q81_bench", stock_dir, seeds, args.runs, args.stress, args.timeout, harness_args)
+    stock["parity_at_shape"] = parity_at_shape(BUILD_DIR / "q81_bench", stock_dir, args.shape, seeds, args.timeout, harness_args)
     print(f"stock: {stock['status']}")
 
     for source in args.candidates:
@@ -102,11 +106,11 @@ def main() -> None:
         cand_dir.mkdir(parents=True, exist_ok=True)
         (cand_dir / "candidate_kernels.asm").write_text(source.read_text(encoding="utf-8"), encoding="utf-8")
         exe = build(cand_dir / "candidate_kernels.asm", cand_dir)
-        cand = measure(exe, cand_dir, seeds, args.runs, args.stress, args.timeout)
+        cand = measure(exe, cand_dir, seeds, args.runs, args.stress, args.timeout, harness_args)
         if not args.keep_bench_runs:
             for path in cand_dir.glob("bench_run*.jsonl"):
                 path.unlink()
-        cand["parity_at_shape"] = parity_at_shape(exe, cand_dir, tuple(args.shape), seeds, args.timeout)
+        cand["parity_at_shape"] = parity_at_shape(exe, cand_dir, tuple(args.shape), seeds, args.timeout, harness_args)
         same = all(parity_lines(cand_dir / f"parity_shape_seed{s}.jsonl") == parity_lines(stock_dir / f"parity_shape_seed{s}.jsonl")
                    for s in seeds)
         print(f"{name}: {cand['status']}; parity lines at {args.shape[0]}x{args.shape[1]} equal to the stock harness's on every seed: {same}")
@@ -116,7 +120,7 @@ def main() -> None:
                     if '"pass":false' in line or '"canary_ok":false' in line:
                         print(f"  seed {s}: {line}")
         (cand_dir / "summary.json").write_text(json.dumps({"name": name, "seeds": seeds, "shape": f"{args.shape[0]}x{args.shape[1]}",
-                                                          "runs": args.runs, "stress": args.stress, "timeout_s": args.timeout,
+                                                          "runs": args.runs, "stress": args.stress, "timeout_s": args.timeout, "regs": args.regs,
                                                           "parity_lines_equal_to_stock": same, "stock": stock, "candidate": cand},
                                                          indent=1) + "\n", encoding="utf-8")
         if cand.get("bench_us") and stock.get("bench_us"):

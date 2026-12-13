@@ -8,10 +8,10 @@
     "total_beyond_sse2": 0,
     "objects": {
       "q81_bench": {
-        "text_bytes": 8124,
+        "text_bytes": 8237,
         "defined_globals": 5,
         "externs": 18,
-        "instructions": 1904,
+        "instructions": 1926,
         "beyond_sse2_count": 0,
         "sample_bad": []
       },
@@ -63,10 +63,10 @@
     "total_beyond_sse2": 0,
     "objects": {
       "q81_bench": {
-        "text_bytes": 8187,
+        "text_bytes": 8300,
         "defined_globals": 5,
         "externs": 19,
-        "instructions": 1917,
+        "instructions": 1939,
         "beyond_sse2_count": 0,
         "sample_bad": []
       },

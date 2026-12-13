@@ -6,7 +6,7 @@
 |---|---|
 | `baseline_w_pp` | parity 3 x 10/10, stress 5000 for both kernels; timed, and within 0.1 % of the stock harness on every cell: the emitter's baseline is the upstream kernel |
 | `x_pp` | parity 3 x 10/10 on seeds 1, 101 and 202, each line equal to the stock harness's (`max_abs` and `rel_l2` included, so the output is bit-equal), repeats bit-exact, stress 5000 for both kernels; timed |
-| `wx_xds_pp` | no return from the first launch: the parity run of seed 1 was killed after 20 s, having written its `init` line |
+| `wx_xds_pp` | no return from the first launch: the parity run of seed 1 was killed after 20 s, having written its `init` line. Under a launch of 56 registers it runs; the last section |
 | `wx_xds_pp_split` | the same |
 
 ## `x_pp` against the stock harness
@@ -27,7 +27,7 @@ Medians of 5 runs x 6 rounds x 2 samples, all in one session. `x_pp` brings the 
 
 - `1w` gains 7 to 8 % on the three shapes with `K` of 12288 and more, where it was at 77 to 83 % of peak after turnaround, and `4w` 5.6 % on `5120x25600`, where it was at 87.5 %.
 - In the cells the engine runs, that is -5.6 % on `5120x25600` (`4w`) and -0.1 to -1.6 % on the rest. Measured against the records of `stage_b_host_b/`, taken earlier with the stock harness, the same comparison gives -5.7 %.
-- `x_pp` does not move the crossover of `st## `x_pp` in the cells the engine runs, per model
+## `x_pp` in the cells the engine runs, per model
 
 `x_pp/engine_shapes.json` is `scripts/shape_sweep.py` on the same shapes as `stage_b_dispatch/engine_shapes.json`, taken about an hour after it. The time is the engine's kernel in each cell, in us per launch; `matvec and lm_head` sums QKV, O and Down over the layers and adds `lm_head`, scaled by rows as in `stage_b_dispatch/`.
 
@@ -61,3 +61,33 @@ Each cell reads stock, `x_pp`.
 - So on this SM86 GPU a kernel launched with `REGISTER_COUNT n` has `R0` to `R(n-3)`: an instruction that so much as reads `R(n-2)` or `R(n-1)`, and the launch never comes back. `nvrm.asm` says the same of SM120 in `gpu_qmd_to_v5`, which adds 2 there ("SM120 keeps two registers per thread for itself ... or its top two registers read as zero"); on SM86 `gpu_fill_qmd_base` writes the count as given, and the symptom is stronger. The engine and the harness launch both matvecs with 48, which leaves 46 registers. A verifier that allows `R<48` lets through a kernel that cannot run.
 - Asking for 56 instead is not free: with the stock kernels on `5120x25600`, `1w` goes from 292 to 314 us and `4w` stays (261.7 against 260.8 us).
 - Along the way, three schedule suspects were ruled out by hand-patching the emitted sources: a barrier shared by loads, six registers under one barrier, and a wait on a barrier nothing writes, which returns at once with stale data (6 of 10 parity cases fail, exit 1).
+
+## The two pipelines under a launch of 56 registers
+
+What the two would be worth if `R46` and `R47` were the kernel's. The harness takes `--regs N`, the count of registers per thread the launch asks for (48 as the engine does), and both scripts pass it on; the stock harness is timed under the same count.
+
+```bash
+python scripts/hw_candidate.py <x_pp.asm> <wx_xds_pp.asm> <wx_xds_pp_split.asm> --regs 56 --out artifacts/stage_b_candidates/rc56
+```
+
+The three sources are the `candidate_kernels.asm` of the pipeline directories above, each copied under the pipeline's name. Under 56 all three come back, pass parity on seeds 1, 101 and 202 with every line equal to the stock's, the two cases at `5120x25600` included, and 5000 chained launches on both kernels. `wx_xds_pp_split` gives the time of `wx_xds_pp` within 0.4 %.
+
+The four columns in the middle are against the stock launched with 56, in the same session. The last is against the stock launched with 48, the engine's count, in the session of `stage_b_search_pilot/winners/stock/`, half an hour earlier.
+
+| shape | stock at 48 `1w`/`4w`, us | stock at 56 `1w`/`4w`, us | `x_pp` `1w` | `wx_xds_pp` `1w` | `x_pp` `4w` | `wx_xds_pp` `4w` | `wx_xds_pp` against the stock at 48, `1w` / `4w` |
+|---|---|---|---|---|---|---|---|
+| `2048x2048` | 10.11 / 10.84 | 11.14 / 11.18 | -3.4 % | -7.0 % | -1.3 % | -3.9 % | +2.4 % / -0.8 % |
+| `1024x3072` | 7.39 / 8.18 | 9.34 / 8.41 | -2.7 % | -3.9 % | -1.1 % | -2.6 % | +21.5 % / +0.2 % |
+| `4096x4096` | 33.22 / 32.40 | 35.10 / 32.71 | -2.0 % | -4.1 % | -1.1 % | -1.9 % | +1.3 % / -1.0 % |
+| `12288x4096` | 93.60 / 92.17 | 94.42 / 92.83 | -0.7 % | -1.5 % | -0.4 % | -0.7 % | -0.7 % / +0.0 % |
+| `5120x5120` | 51.41 / 49.90 | 53.88 / 50.39 | -2.1 % | -5.3 % | -1.0 % | -1.7 % | -0.8 % / -0.7 % |
+| `17408x5120` | 165.34 / 161.86 | 165.72 / 162.92 | -1.0 % | -1.8 % | -0.3 % | -0.5 % | -1.6 % / +0.2 % |
+| `4096x12288` | 107.46 / 93.25 | 114.95 / 93.55 | -8.4 % | -14.4 % | -0.7 % | -1.5 % | -8.5 % / -1.2 % |
+| `5120x17408` | 202.85 / 164.23 | 215.60 / 164.23 | -10.2 % | -20.7 % | -0.6 % | -1.4 % | -15.7 % / -1.4 % |
+| `5120x25600` | 292.20 / 261.82 | 313.94 / 261.00 | -7.1 % | -18.9 % | -6.3 % | -8.5 % | -12.9 % / -8.8 % |
+
+- Under the same launch `wx_xds_pp` takes 18.9 % off `1w` on `5120x25600`, 20.7 % on `5120x17408` and 14.4 % on `4096x12288`, where `x_pp` takes 7.1, 10.2 and 8.4; and 8.5 % off `4w` on `5120x25600`, where `x_pp` takes 6.3.
+- The launch at 56 is the price. It costs the stock `1w` 6 to 7.5 % on the three shapes with `K` of 12288 and more, 5 to 10 % on the shapes of 2.6 to 16 MB, and 26 % on `1024x3072`; `4w` 0 to 3 %, the most on the smallest shapes. Against the stock at 48, `wx_xds_pp` is left with 12.9 % on `5120x25600`, 15.7 % on `5120x17408` and 8.5 % on `4096x12288` with `1w` and 8.8 % on `5120x25600` with `4w`, and is a fifth slower on `1024x3072` with `1w`.
+- So the two are the better pipelines, by 2 points on `4w` at `5120x25600` and by 12 on `1w`, but only with two registers more than the engine's launch gives, and that launch cannot go to 56 for every kernel. The way to have them in the engine's launch is to fit them into `R0` to `R45`. At the baseline genome both kernels of `wx_xds_pp` leave `R22`, `R23`, `R26` and `R27` free under 46: two pairs, enough for the header brought in as two 64-bit loads where the pipeline now brings it as one 128-bit load into `R44:R47`.
+
+`rc56/` holds the records: the stock's parity at the shape, stress and 5 table runs, and per pipeline its source, the same parity and stress runs and `summary.json` with the medians. The candidates' table samples are not kept, and the stress records are without their table lines.

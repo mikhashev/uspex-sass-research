@@ -90,6 +90,7 @@ arg_rounds:     db "--rounds", 0
 arg_stress:     db "--stress", 0
 arg_seed:       db "--seed", 0
 arg_shape:      db "--shape", 0
+arg_regs:       db "--regs", 0
 
 str_v_1w:       db "1w", 0
 str_v_4w:       db "4w", 0
@@ -120,6 +121,7 @@ j_init_2:       db ',"sm120":', 0
 j_init_3:       db ',"sass_bytes":', 0
 j_init_4:       db ',"l2_mb":', 0
 j_init_5:       db ',"seed":', 0
+j_init_6:       db ',"regs":', 0
 j_end_obj:      db '}', 10, 0
 
 j_par_1:        db '{"kind":"parity","name":"', 0
@@ -187,6 +189,7 @@ g_gpu_idx:      dq 0
 g_run_tests:    dq 1
 g_run_bench:    dq 1
 g_l2_mb:        dq 3
+g_regs:         dq 48                 ; registers per thread the launch asks for, as the engine does
 g_iters:        dq 32
 g_rounds:       dq 6
 g_stress_n:     dq 0
@@ -1012,7 +1015,7 @@ gpu_launch_chain_rot:
     mov     rdi, rbp
     mov     rsi, [rsp + 16]
     mov     rdx, 0x2000
-    mov     r8d, 48             ; regs
+    mov     r8d, [rel g_regs]    ; regs
     mov     r9d, 0x400          ; shmem
     call    gpu_fill_qmd_base
     mov     eax, [rsp + 0]
@@ -2060,7 +2063,7 @@ _start:
     lea     rsi, [rel arg_seed]
     call    str_eq
     test    eax, eax
-    jz      .chk_shape
+    jz      .chk_regs
     inc     r14
     cmp     r14, r12
     jae     args_bad             ; the value is missing
@@ -2069,6 +2072,23 @@ _start:
     test    rax, rax
     jz      .arg_nxt             ; 0 would leave the generator at 0: keep the default
     mov     [rel g_rng_state], rax
+    jmp     .arg_nxt
+.chk_regs:
+    mov     rdi, rbx
+    lea     rsi, [rel arg_regs]
+    call    str_eq
+    test    eax, eax
+    jz      .chk_shape
+    inc     r14
+    cmp     r14, r12
+    jae     args_bad             ; the value is missing
+    mov     rdi, [r13 + r14*8]
+    call    parse_u64
+    test    rax, rax
+    jz      args_bad
+    cmp     rax, 255
+    ja      args_bad
+    mov     [rel g_regs], rax
     jmp     .arg_nxt
 .chk_shape:
     mov     rdi, rbx
@@ -2217,6 +2237,13 @@ _start:
     call    out_cstr
     mov     rdi, [rel g_rng_state]
     call    out_u64
+    cmp     qword [rel g_regs], 48 ; the engine's count needs no line of its own
+    je      .init_done
+    lea     rdi, [rel j_init_6]
+    call    out_cstr
+    mov     rdi, [rel g_regs]
+    call    out_u64
+.init_done:
     lea     rdi, [rel j_end_obj]
     call    out_cstr
 

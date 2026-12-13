@@ -5,10 +5,10 @@ R(n-2), and the launch never comes back. The engine launches the Q4_K matvecs
 with 48, which leaves R0 to R45.
 
 This adds one such instruction to both kernels of an emitted candidate and runs
-its parity, for each register given, under a register count: the harness's own,
-or one written into a copy of harness/q81_bench.asm.
+its parity, for each register given, under each register count of the launch
+(the harness's --regs).
 
-Usage: reg_probe.py <candidate_kernels.asm> --regs 45,46,47 [--counts 48,56] [--kinds mov,read] [--timeout 12]
+Usage: reg_probe.py <candidate_kernels.asm> --probe 45,46,47 [--counts 48,56] [--kinds mov,read] [--timeout 12]
 The probes are built under harness/build/reg_probe/ (ignored by git); summary.json there is the record.
 
 The candidate must be in the emitter's text form: the instruction goes after
@@ -51,9 +51,10 @@ def link(obj: Path, bench_obj: Path, exe: Path) -> None:
                     *(str(BUILD_DIR / f"{name}.o") for name in SUPPORT)], check=True)
 
 
-def run(exe: Path, timeout: float) -> str:
+def run(exe: Path, timeout: float, count: int) -> str:
+    args = ["--test-only", "--seed", "1"] + (["--regs", str(count)] if count != 48 else [])
     try:
-        res = subprocess.run([str(exe), "--test-only", "--seed", "1"], capture_output=True, text=True, timeout=timeout, check=False)
+        res = subprocess.run([str(exe), *args], capture_output=True, text=True, timeout=timeout, check=False)
     except subprocess.TimeoutExpired:
         return "no return"
     failed = sum(1 for line in res.stdout.splitlines() if line.startswith("{") and json.loads(line).get("pass") is False)
@@ -82,33 +83,25 @@ def patched(source: str, kind: str, reg: int) -> str:
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("candidate", type=Path)
-    ap.add_argument("--regs", default="45,46,47")
-    ap.add_argument("--counts", default="48", help="REGISTER_COUNT values to ask for")
+    ap.add_argument("--probe", default="45,46,47", help="the registers the added instruction touches")
+    ap.add_argument("--counts", default="48", help="register counts of the launch, the harness's --regs")
     ap.add_argument("--kinds", default="mov,read")
     ap.add_argument("--timeout", type=float, default=12.0)
     ap.add_argument("--out", type=Path, default=HARNESS_DIR / "build" / "reg_probe")
     args = ap.parse_args()
     subprocess.run(["make", "-C", str(HARNESS_DIR), "SSE2=1", "all"], check=True, capture_output=True)
     source = args.candidate.read_text(encoding="utf-8")
-    harness_source = (HARNESS_DIR / "q81_bench.asm").read_text(encoding="utf-8")
-    stock = "    mov     r8d, 48             ; regs"
-    if harness_source.count(stock) != 1:
-        raise SystemExit("harness/q81_bench.asm does not set the register count in one place any more")
     args.out.mkdir(parents=True, exist_ok=True)
+    counts = [int(v) for v in args.counts.split(",")]
     table: dict = {}
-    for count in (int(v) for v in args.counts.split(",")):
-        bench_obj = BUILD_DIR / "q81_bench.o"
-        if count != 48:
-            src, bench_obj = args.out / f"q81_bench_rc{count}.asm", args.out / f"q81_bench_rc{count}.o"
-            src.write_text(harness_source.replace(stock, stock.replace("48", str(count))), encoding="utf-8")
-            nasm(src, bench_obj)
-        for kind in args.kinds.split(","):
-            for reg in (int(v) for v in args.regs.split(",")):
-                src, obj, exe = (args.out / f"{kind}_R{reg}_rc{count}{ext}" for ext in (".asm", ".o", ""))
-                src.write_text(patched(source, kind, reg), encoding="utf-8")
-                nasm(src, obj)
-                link(obj, bench_obj, exe)
-                table[f"REGISTER_COUNT {count}, {kind} R{reg}"] = run(exe, args.timeout)
+    for kind in args.kinds.split(","):
+        for reg in (int(v) for v in args.probe.split(",")):
+            src, obj, exe = (args.out / f"{kind}_R{reg}{ext}" for ext in (".asm", ".o", ""))
+            src.write_text(patched(source, kind, reg), encoding="utf-8")
+            nasm(src, obj)
+            link(obj, BUILD_DIR / "q81_bench.o", exe)
+            for count in counts:
+                table[f"REGISTER_COUNT {count}, {kind} R{reg}"] = run(exe, args.timeout, count)
                 print(f"REGISTER_COUNT {count}: {kind:>4} R{reg}: {table[f'REGISTER_COUNT {count}, {kind} R{reg}']}", flush=True)
     (args.out / "summary.json").write_text(json.dumps(table, indent=1) + "\n", encoding="utf-8")
     print(f"wrote {args.out / 'summary.json'}")
