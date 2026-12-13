@@ -61,6 +61,6 @@ python scripts/bench_stats.py artifacts/stage_b_host_b/step5_bench_run*.jsonl
 python scripts/bench_sweeps.py harness/build/q81_bench sweeps.json
 python scripts/shape_sweep.py harness/build/q81_bench --shapes 4096x4096,6144x4096,10240x5120
 python scripts/hw_pipelines.py            # needs the search module: imports search.emitter and search.genome
-python scripts/hw_search.py --mode gpu --methods random,local,uspex --seeds 101,202,303 --budget 60 --shape 5120 25600 --variant 4w --out-dir /tmp/search_pilot
+python scripts/hw_search.py --mode gpu --methods random,local,uspex --seeds 101,202,303 --budget 60 --shape 5120 25600 --variant 4w --out-dir harness/build/search_pilot
 python scripts/reg_probe.py artifacts/stage_b_candidates/x_pp/candidate_kernels.asm --regs 45,46,47 --counts 48,56
 ```
