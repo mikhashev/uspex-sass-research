@@ -1,0 +1,93 @@
+cmd: --engine asm-llm-gpu --models <qwen3-gguf> --out-dir <shakedown_tg512> --runs 10 --bench-tg 512
+utc_start: 2026-12-14T12:42:43Z
+git_head: 453eb35a4ec76d321a0ec970a85a6cbf4b64467d
+git_dirty: True
+llm_asm_head: f7b06d2ef3ce98a09e7fc4d4a598528214cc0bb6
+search_sha256: {"__init__.py": "db7984ee5c00e963", "algorithms.py": "68f13da5ca83b0f5", "dag.py": "9f1a6697b81e612a", "emitter.py": "e3e3cc221980087e", "evaluator.py": "19c6afcc9e0c95c7", "genome.py": "db416c7836038c9b", "run_search.py": "2c447a6add7be116", "test_search.py": "42e9331457479304"}
+--- output ---
+{
+ "purpose": "one engine against itself: the noise of its tokens per second",
+ "gpu": {
+  "source": "nvml",
+  "reading": {
+   "utc": "2026-12-14T12:42:43Z",
+   "sm_clock_mhz": 1777,
+   "mem_clock_mhz": 7501,
+   "temp_c": 34,
+   "power_w": 32.827,
+   "pstate": "P0",
+   "util_pct": 34,
+   "throttle_reasons": "0x0000000000000000"
+  },
+  "nvml": "agrees with nvidia-smi"
+ },
+ "engine": {
+  "file": "asm-llm-gpu",
+  "sha256": "cd4cd508b91653fda03b71d89ced0bb1d08ce5018ca69ac94c26007cde470aa0",
+  "bytes": 324112
+ },
+ "engine_checkout_head": "f7b06d2ef3ce98a09e7fc4d4a598528214cc0bb6",
+ "setting": [
+  "--gpu",
+  "0",
+  "--bench-pp",
+  "512",
+  "--bench-tg",
+  "512"
+ ],
+ "runs": 10,
+ "models": [
+  "Qwen3-0.6B-Q4_K_M.gguf",
+  "Qwen3-1.7B-Q4_K_M.gguf",
+  "Qwen3-4B-Q4_K_M.gguf"
+ ]
+}
+
+== Qwen3-0.6B-Q4_K_M.gguf, 0.40 GB, sha256 ac2d97712095a558
+warm-up: exit -4, 0.865 s, None
+run  1: exit -4, wall   0.819 s, None
+run  2: exit -4, wall   0.844 s, None
+run  3: exit -4, wall   0.824 s, None
+run  4: exit -4, wall   0.811 s, None
+run  5: exit -4, wall   0.852 s, None
+run  6: exit -4, wall   0.810 s, None
+run  7: exit -4, wall   0.827 s, None
+run  8: exit -4, wall   0.804 s, None
+run  9: exit -4, wall   0.856 s, None
+run 10: exit -4, wall   0.818 s, None
+
+== Qwen3-1.7B-Q4_K_M.gguf, 1.11 GB, sha256 b139949c5bd74937
+warm-up: exit -4, 1.119 s, None
+run  1: exit -4, wall   1.114 s, None
+run  2: exit -4, wall   1.158 s, None
+run  3: exit -4, wall   1.141 s, None
+run  4: exit -4, wall   1.125 s, None
+run  5: exit -4, wall   1.111 s, None
+run  6: exit -4, wall   1.122 s, None
+run  7: exit -4, wall   1.126 s, None
+run  8: exit -4, wall   1.113 s, None
+run  9: exit -4, wall   1.146 s, None
+run 10: exit -4, wall   1.162 s, None
+
+== Qwen3-4B-Q4_K_M.gguf, 2.50 GB, sha256 7485fe6f11af2943
+warm-up: exit -4, 1.221 s, None
+run  1: exit -4, wall   1.217 s, None
+run  2: exit -4, wall   1.262 s, None
+run  3: exit -4, wall   1.273 s, None
+run  4: exit -4, wall   1.225 s, None
+run  5: exit -4, wall   1.301 s, None
+run  6: exit -4, wall   1.333 s, None
+run  7: exit -4, wall   1.297 s, None
+run  8: exit -4, wall   1.359 s, None
+run  9: exit -4, wall   1.298 s, None
+run 10: exit -4, wall   1.355 s, None
+
+model                         ok              prefill tok/s               decode tok/s     noise pp, tg  wall s
+Qwen3-0.6B-Q4_K_M.gguf         0 no perf block
+Qwen3-1.7B-Q4_K_M.gguf         0 no perf block
+Qwen3-4B-Q4_K_M.gguf           0 no perf block
+
+neighbours: the difference between two runs of one engine next to each other, in percent of their mean; median, then the greatest
+--- end ---
+utc_end: 2026-12-14T12:43:29Z
+exit_code: 0

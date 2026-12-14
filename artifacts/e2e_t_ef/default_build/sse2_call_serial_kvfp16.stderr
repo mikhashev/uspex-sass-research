@@ -1,0 +1,5 @@
+=== llm.asm Phase 07: Pure x86-64 NASM + Hand-Assembled Ampere SM86 SASS ===
+    Zero libcuda.so | Zero libc | Zero nvcc/ptxas | Direct NVRM+GPFIFO+QMDv03_00
+[OK] Loaded model into VRAM + baked 271-QMD chained GPU graph (1267.10 ms)
+[..] Prompt tokens: 2
+--- Output ---

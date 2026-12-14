@@ -1,0 +1,9 @@
+nasm -Werror -f elf64 -I. -I../../../runtime/http-server -I../../../../shared -DSSE2=1 -o build/sse2/test_hello.o test_hello.asm
+ld -static -nostdlib --gc-sections -s -z noexecstack -o build/sse2/test_hello build/sse2/nvrm.o build/sse2/test_hello.o
+build/sse2/test_hello
+=== llm.asm Phase 07: Pure NASM + Hand-Assembled SM86/SM89 SASS (0 libcuda) ===
+[OK] NVRM/UVM + GPFIFO + Compute(0xC7C0 / SM86) + Copy(0xC7B5) online!
+[..] Launching hand-assembled SASS kernel (256 threads) via QMD + BAR0 doorbell...
+[OK] GPU QMD semaphore signaled! Verifying 256 outputs from GPU VRAM...
+[PASS] DMA Copy Engine VRAM<->Sysmem roundtrip verified!
+[PASS] ALL 256/256 GPU threads matched exact expected values! out[0]=0x0000000000001000 out[255]=0x00000000000012fd
