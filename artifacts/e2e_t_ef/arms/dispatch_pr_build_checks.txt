@@ -25,7 +25,7 @@ In bake_decode_matvec of gpu_model.asm:
     -    cmp     r15d, 5120
     -    ja      .q4k_1w
     +    ; Split K across four warps where the four-warp matvec measured faster: K >= 4096 and
-    +    ; M >= 1536; elsewhere one warp serves four rows.
+    +    ; M >= 1536; elsewhere one warp serves one row.
     +    cmp     dword [rsp + 8], 4096
     +    jb      .q4k_1w
     +    cmp     r15d, 1536

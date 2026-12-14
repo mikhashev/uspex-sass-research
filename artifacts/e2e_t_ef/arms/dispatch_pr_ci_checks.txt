@@ -1,0 +1,125 @@
+Checks of the pull request of the dispatcher rule on its exact diff, on the Linux host, without the GPU
+------------------------------------------------------------------------------------------------
+The diff is the one in the draft of the pull request (the branch pr-dispatch-draft of this repository at
+6b7c905, artifacts/e2e_t_ef/pr_dispatch/dispatch.diff): the branch .sel_q4k of bake_decode_matvec in
+dense/gpu_model.asm, the new rule under %ifdef SASS_SM120 and the old one kept for SM120, and one sentence of
+ENGINEERING.md. Two worktrees of the clone were made at the current main of the engine's repository, 80a76a9,
+each from clean: one left as it is ("main" below), the other with the diff applied to the source, uncommitted
+("the diff"). The diff applied without a word (git apply --check). The same seventeen steps were run in both
+worktrees, and after each step that builds a target every built file was hashed. Nothing was pushed to that
+repository and no GPU was touched; both worktrees were removed afterwards.
+
+Host: Linux x86-64, i5-3570K (AVX and F16C, no AVX2), NASM 2.16.01, GNU ld 2.42, Python 3.12.3. The steps are
+those of the engine job of the repository's CI, in its own words of command, but for what this host cannot
+run: no QEMU, OVMF, xorriso or mtools here, so the steps that boot an image are left out, and two steps run an
+AVX2 build on this CPU and die with SIGILL on main as well as on the diff (the last section).
+
+1. The three checks the draft asks for, on the diff
+--------------------------------------------------
+    make -C 00-engine verify-static verify-sass
+    exit 0. Six binaries checked (asm-llm-gpu, qwen35, multi-arch, asm-llm-server, llm-asm, asm-llm-gpu-os).
+    {'arch': 'SM86', 'images': 2, 'host_objects': 0, 'kernels': 189, 'slots': 42689, 'errors': 0,
+     'warnings': 1348, 'notes': 768}
+    the same summary as on main.
+
+    python3 -B -m unittest discover -s 00-engine/tools/sass-toolchain
+    exit 0. Ran 61 tests, OK (skipped=10).
+
+    the default build, the one with the AVX2 flags: built by the first command, exit 0; it cannot run on
+    this CPU.
+
+    make -C 00-engine TARGET=nvidia-gb20x linux
+    exit 0 on both. The whole SM120 target, 75 files, is the same bytes on the diff as on main: the five
+    binaries (asm-llm-gpu, asm-llm-gpu-os, asm-llm-server, llm-asm, qwen35) and every object of the dense
+    engine, of qwen35-moe and of the legacy boot ISO, gpu_model.o among them (49024 bytes). The object
+    assembled by hand with -DSASS_SM120 is the same bytes on the diff as on main, with SSE2=0 and with
+    SSE2=1.
+
+2. Every built file, main against the diff
+-----------------------------------------
+default target (verify-static verify-sass; 75 files): 69 the same, 6 different, none on one side only.
+    the same: the kernel pack kernels_sm86.o, every object of qwen35-moe and multi-arch, qwen35,
+              multi-arch, asm-llm-server, llm-asm, the CLI and HTTP server objects.
+    different: kernels/sm86/dense/build/gpu_model.o     43248 bytes before and after
+                kernels/sm86/dense/build/asm-llm-gpu    324112 bytes before and after
+                bin/asm-llm-gpu                           324112 bytes before and after
+                baremetal/boot-legacy/boot-iso/build/gpu_model.o       43280 bytes before and after
+                baremetal/boot-legacy/boot-iso/build/asm-llm-gpu-os   336320 bytes before and after
+                bin/asm-llm-gpu-os                        336320 bytes before and after
+
+SM120 (make -C 00-engine TARGET=nvidia-gb20x linux; 75 files): 75 the same.
+SM70 (make -C 00-engine TARGET=nvidia-gv100 TARGET_BIN=bin/nvidia-gv100 verify-static verify-sass, exit 0
+     on both; the binaries of bin/nvidia-gv100 and the objects of kernels/sm70/dense/build; 17 files): 17 the
+     same. That engine has a gpu_model.asm of its own.
+SSE2=1 build (make verify-sse2 of the dense engine; 32 files): 30 the same; gpu_model.o and asm-llm-gpu
+     different, nothing else.
+bare metal (make bmb-audit-all, m3hw-audit and m5hw-audit in 00-engine/baremetal, exit 0 on both; the 64
+     files of its build folder: the BMB images of steps 2 to 9 with the probe and the two audit images, the M3
+     engine blob, built from the dense sources with -DSASS_SM120, and the M5 blob): 64 the same.
+
+In gpu_model.o of the default build, function by function (compare_objects.py): 21 functions before and
+after, 20 the same instruction for instruction; bake_decode_matvec has 94 instructions before and 96 after.
+The instructions that are not merely a branch target moved by the ten bytes the branch grew:
+
+    before                              after
+    cmp    $0x1400,%r15d                cmpl   $0x1000,0x8(%rsp)      ; K against 4096
+                                       jb     .q4k_1w
+    ja     .q4k_1w                     cmp    $0x600,%r15d           ; M against 1536
+                                       jb     .q4k_1w
+
+The same in the SSE2=1 build and in the object of the boot ISO. The instructions that select the kernel for
+Q6_K and for Q8_0 are the same before and after; near them only the distance of a jump to the end of the
+function moved.
+
+    make -C kernels/sm86/dense verify-sse2        (inside the step of section 4)
+    build/verify-sse2/asm-llm-gpu: 9511 instructions, 0 beyond SSE2       (9509 on main)
+
+3. What the diff reaches
+------------------------
+Built without SASS_SM120, the new rule is in: the Linux engine of the default target, asm-llm-gpu, whose
+binary detects Ampere and Ada at run time; the same engine of the target nvidia-ad10x (SM89: RTX 4090, 4080
+Super, 4080, 4070 Ti, L40S, built from the same gpu_model.asm without a SASS define, a target the repository
+marks as verified on L40S and on RTX 4090); and asm-llm-gpu-os of the legacy boot ISO. The rule was measured
+on GA106 only; on Ada, on GA102, and on bare metal it was not measured.
+Built with SASS_SM120, the old rule stays: the SM120 Linux binaries and the M3 engine of bare metal.
+Not built from this file at all: SM70, GK210, qwen35-moe, multi-arch, asm-llm-server, llm-asm.
+
+4. The other steps of the engine job that this host can run, main and the diff alike
+-----------------------------------------------------------------------------------
+All exit 0 on both, and their logs are the same on the diff as on main but for the paths and the timings:
+
+    make -C 00-engine/kernels/sm86/qwen35-moe test-emu              Ran 8 tests, OK
+    make -C 00-engine/kernels/sm86/qwen35-moe test-decode-checks    exit 0 (a compile check of the decode scripts)
+    make -C 00-engine/kernels/sm86/qwen35-moe test-pdl              OK, Ran 3 tests, OK
+    make -C 00-engine/kernels/sm86/qwen35-moe test-prefill-ref      PASS
+    python3 -B scripts/test_merge_safetensors.py                    Ran 14 tests, OK
+    00-engine/baremetal: make build/test_tiny_c build/native_http_sec; python3 tests/test_tiny_c.py
+        build/test_tiny_c; python3 tests/test_http_security.py build/native_http_sec
+                                                                   ALL TINY_C TESTS PASS; Ran 12 tests, OK
+    00-engine/baremetal: make bmb-audit-all; make m3hw-audit; make m5hw-audit   PASS, 0 failures each
+
+The CPU tests of the SSE2=1 build of the dense engine, which this CPU can run, on both trees:
+
+    make -C 00-engine/kernels/sm86/dense SSE2=1 BUILD=build/ci-host test-gguf-cpu test-sampling test-f16-sse2 test-audit
+    exit 0 on both: eight sparse family layouts matched, RoPE through position 32767 with a maximum error of
+    2.97e-08, 14 byte-exact staging comparisons and 3 malformed-input checks; the sampler over 384 PRNG words,
+    11 argument cases and 512 categorical draws; the binary16 conversions against F16C; 23 audit tests and the
+    latency tests of check_sm120.
+
+5. Not run on this host
+-----------------------
+Two steps of the job execute an AVX2 build and die with SIGILL on this CPU, on main and on the diff alike;
+they say nothing about the diff here and the CI of the repository runs them on a CPU that has AVX2:
+
+    make -C 00-engine/kernels/sm70/dense test-gguf-cpu test-sampling
+    make -C 00-engine/kernels/sm86/dense -j2 verify-sse2 test-sse2-parity      (the parity test: its AVX2 side)
+
+The steps that boot an image in QEMU (bmnet, netprobe, bmload, the M5 simulator, the GB202 HAL) and the
+other jobs of the CI were not run: the tools are not on this host. The M3 and M5 images they boot are the
+same bytes on the diff as on main (section 2).
+
+6. Read with it
+---------------
+The checks hold for main at 80a76a9. If main moves before the pull request is opened and the move touches
+dense/gpu_model.asm, the dense Makefile or the targets, they are to be made again: the seventeen steps take
+five minutes on this host, four of them in test-prefill-ref.

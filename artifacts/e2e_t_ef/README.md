@@ -260,6 +260,26 @@ for the second. The reader of the token ids and the criteria are held by `test_t
 to the real records of step 0. The design is fixed by the registration; the first start of the
 run, and the defect it found, are in the next section.
 
+**The dispatcher change on the current main of the engine's repository, without the GPU.** Two
+records in `arms/`. `dispatch_pr_build_checks.txt`: the main of the engine's repository had moved
+nineteen commits past the commit the registered check was made at; for the SM86 dense engine every
+object is the same bytes at both commits, so the measurement holds for a change based on the newer
+one; the change built there, in the form the registered check ran, and what it reaches.
+`dispatch_pr_ci_checks.txt`: the exact diff of the draft of the pull request (the new rule under
+`%ifdef SASS_SM120`, the old one kept for SM120), applied uncommitted in a worktree from clean at
+the main of the engine's repository and put against the same main without it, in the steps of that
+repository's CI that this host can run. The two checks the draft asks for pass
+(`verify-static verify-sass`, errors 0, the summary of main; the tests of the SASS toolchain, 61 OK),
+the whole SM120 target is the same 75 files as main, binaries and objects alike, as are the SM70
+target, the 64 files of bare metal with the M3 engine blob, and everything of the default target
+but `gpu_model.o` and the two binaries linked from it, `asm-llm-gpu` and the `asm-llm-gpu-os` of
+the legacy boot ISO, with the same sizes as on main; in `gpu_model.o` only `bake_decode_matvec`
+differs, 94 instructions before and 96 after. One thing the record adds to the draft's text: built
+without `SASS_SM120`, the new rule is also in the `nvidia-ad10x` target (SM89), which is built from
+the same file, and the Linux binary detects Ada at run time; there the rule was not measured. The
+first record said the one-warp kernel served four rows; it serves one: a block of 128 threads takes
+four rows, one per warp, and the record is corrected.
+
 ## The main run, first start: `main_run_first_start/`
 
 Made on the word for it at 16:37:38Z, with the registration FROZEN at `5e8c9b8` (the commit
