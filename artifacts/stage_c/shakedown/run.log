@@ -1,0 +1,80 @@
+cmd: --shakedown --require-clean --out-dir artifacts/stage_c/shakedown
+utc_start: 2026-12-14T07:27:04Z
+git_head: a8b961e705d9721c0884d575c04710e078ef1095
+git_dirty: False
+llm_asm_head: f7b06d2ef3ce98a09e7fc4d4a598528214cc0bb6
+search_sha256: {"__init__.py": "db7984ee5c00e963", "algorithms.py": "68f13da5ca83b0f5", "dag.py": "9f1a6697b81e612a", "emitter.py": "e3e3cc221980087e", "evaluator.py": "19c6afcc9e0c95c7", "genome.py": "db416c7836038c9b", "run_search.py": "2c447a6add7be116", "test_search.py": "42e9331457479304"}
+--- output ---
+{
+ "registration": {
+  "registered": false,
+  "purpose": "shakedown",
+  "freezing_commit": null
+ },
+ "settings": {
+  "shape": [
+   5120,
+   25600
+  ],
+  "variant": "4w",
+  "l2_mb": 3,
+  "iters": 32,
+  "rounds": 4,
+  "aa_pairs": 5,
+  "aa_rounds": 4,
+  "stock_every": 24,
+  "retimed": 10,
+  "passes": 5,
+  "shuffle_seed": 20261214,
+  "floor_pct": 1.0,
+  "budget": 300,
+  "pipelines": [
+   "wx_xds_pp",
+   "wx_xds_pp_split"
+  ]
+ },
+ "gpu": {
+  "source": "nvml",
+  "reading": {
+   "utc": "2026-12-14T07:27:05Z",
+   "sm_clock_mhz": 210,
+   "mem_clock_mhz": 810,
+   "temp_c": 31,
+   "power_w": 18.326,
+   "pstate": "P5",
+   "util_pct": 0,
+   "throttle_reasons": "0x0000000000000001"
+  },
+  "nvml": "agrees with nvidia-smi"
+ }
+}
+--test-only: {'status': 'ok', 'parity_rows': 10, 'failed': [], 'telemetry': {'before': {'utc': '2026-12-14T07:27:05Z', 'sm_clock_mhz': 210, 'mem_clock_mhz': 810, 'temp_c': 31, 'power_w': 18.326, 'pstate': 'P5', 'util_pct': 0, 'throttle_reasons': '0x0000000000000001'}, 'after': {'utc': '2026-12-14T07:27:05Z', 'sm_clock_mhz': 210, 'mem_clock_mhz': 810, 'temp_c': 31, 'power_w': 18.326, 'pstate': 'P5', 'util_pct': 1, 'throttle_reasons': '0x0000000000000000'}}}
+stock is the upstream kernel: True
+warm-up call before aa_floor: stock 264.15 us, enters nothing
+A/A pair 1: A 261.46 us, B 261.55 us
+A/A pair 2: A 261.44 us, B 261.39 us
+A/A pair 3: A 261.39 us, B 261.46 us
+A/A pair 4: A 261.38 us, B 261.36 us
+A/A pair 5: A 261.37 us, B 261.53 us
+scan: 1 combinations, stock every 24
+warm-up call before scan: stock 261.39 us, enters nothing
+  1/1: stock 261.38 us, fastest so far 238.46 us, 1 timed
+warm-up call before retiming 1: stock 261.33 us, enters nothing
+warm-up call before retiming 2: stock 261.45 us, enters nothing
+warm-up call before retiming 3: stock 261.60 us, enters nothing
+warm-up call before retiming 4: stock 261.36 us, enters nothing
+warm-up call before retiming 5: stock 261.50 us, enters nothing
+T* 238.44 us, T_ref 238.44 us, stock 261.50 us
+
+noise 0.028 %, E 1.000 %
+warm-up calls of stock, entering nothing: A/A 264.15 us, scan 261.39 us, re-timing 261.33, 261.45, 261.60, 261.36, 261.50 us
+scan: 1 of 1 timed, rejected {}
+T* 238.44 us, T_ref 238.44 us, stock 261.50 us
+gate A (signal): G +0.000 % against E 1.000 %: FAIL
+gate B (power): q 1.0000, P 1.0000: FAIL
+verdict: UNINFORMATIVE, decided by gate A and gate B; Phase 1 is not run
+purpose: shakedown, not a registered result
+GPU after each call, read through nvml and recorded, not weighed: SM clock 210-1935 MHz, 31-41 degrees C, 18.3-70.2 W (after 30 of 30 calls); performance states P0, P5; throttle reasons 0x0000000000000000, 0x0000000000000004.
+--- end ---
+utc_end: 2026-12-14T07:27:30Z
+exit_code: 0
