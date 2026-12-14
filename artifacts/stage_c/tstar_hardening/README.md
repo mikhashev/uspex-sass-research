@@ -102,8 +102,9 @@ it gets before anyone proposes it for the engine.
     18.2 % of a token on the 0.6B, whose three matvecs the engine gives to the
     four-warp kernel, 1.2 % on the 1.7B, and 0.3 % or less on the other four.
   - Both tables take every weight of a model as Q4_K. The files of the first model
-    set are not so: in them V, Down and the tied embeddings are Q6_K, and the plain
-    Q4_K matvec is launched for Q and K together and for O only. The sums for the
+    set are not so: in them the head is Q6_K, and V and Down are Q6_K in half of the
+    layers. The plain Q4_K matvec is launched for O in every layer, for Q and K in
+    half of them, and for Q, K, V and Down in the other half. The sums for the
     files as they are: `artifacts/e2e_t_ef/plain_launches.txt`.
 
 ```bash

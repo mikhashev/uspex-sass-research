@@ -113,46 +113,78 @@ timed in the engine (see above).
 
 ## What the engine launches for the three files, and what the plain Q4_K launches sum to
 
-`plain_launches.py` reads the class of every weight from the three model files and derives the
-launches of a decode layer from the source of the engine (`gpu_model.asm`, SM86 build): one
-launch for Q, K and V together when the three classes agree, Q and K together and V apart
-when only Q and K agree; gate and up of the Q4_K class in one launch of
-`k_matvec_swiglu_q4_k_q8_1`; the head in one launch through the same dispatcher. Its output is
-`plain_launches.txt`. Read from the files and from the source; not seen on a GPU.
+`plain_launches.py` reads the class of every weight from the three model files, layer by
+layer, and derives the launches of a decode layer from the source of the engine
+(`gpu_model.asm`, SM86 build): one launch for Q, K and V together when the three classes agree,
+Q and K together and V apart when only Q and K agree; gate and up of the Q4_K class in one
+launch of `k_matvec_swiglu_q4_k_q8_1`; the head in one launch through the same dispatcher. Its
+output is `plain_launches.txt`. Read from the files and from the source; not seen on a GPU.
 
-| model | Q and K | V | O | gate, up, one launch of the fused kernel | Down | the head, the tied embeddings |
-|---|---|---|---|---|---|---|
-| 0.6B, 28 layers | Q4_K `3072x1024` | Q6_K | Q4_K `1024x2048` | Q4_K | Q6_K | Q6_K |
-| 1.7B, 28 layers | Q4_K `3072x2048` | Q6_K | Q4_K `2048x2048` | Q4_K | Q6_K | Q6_K |
-| 4B, 36 layers | Q4_K `5120x2560` | Q6_K | Q4_K `2560x4096` | Q4_K | Q6_K | Q6_K |
+Measured, from the files: Q, K, O, gate and up are Q4_K in every layer of the three files, and
+the head (the tied embeddings) is Q6_K. V and Down are of one class in every layer: Q6_K in
+half of the layers, Q4_K in the other half.
 
-So the plain Q4_K matvec, the kernel the candidate changes, is launched twice a layer, for Q
-and K and for O, and for nothing else in these files. The per-model sums of
-`../stage_c/tstar_hardening/README.md` (QKV, O, Down and the head, every weight taken as
-Q4_K) do not describe these three files. The rule of the engine gives the four-warp kernel to
-all six of these launches; on the kernels of the candidate the one-warp kernel is faster on
-five of them, by 56.7 %, 9.2 %, 7.4 %, 6.7 % and 13.8 % of the one-warp time, and slower on
-`2560x4096`, by 4.4 % (`crossover/`).
+| model | layers with V and Down in Q6_K | count |
+|---|---|---|
+| 0.6B and 1.7B, 28 layers | 0, 1, 2, 5, 8, 11, 14, 17, 20, 23, 24, 25, 26, 27 | 14 of 28 |
+| 4B, 36 layers | 0, 1, 2, 3, 6, 9, 12, 15, 18, 21, 24, 27, 30, 31, 32, 33, 34, 35 | 18 of 36 |
 
-Computed, the sum of these launches per token from the standalone timings, in microseconds;
-the plain Q4_K launches only; by the rule of the engine, then by the rule of Stage B:
+Computed from this and the source: the plain Q4_K matvec, the kernel the candidate changes,
+is launched per token as follows, and not for the head.
 
-| record | model | stock | the candidate |
+| model | a layer with V and Down in Q6_K | a layer with V and Down in Q4_K | a decode step |
 |---|---|---|---|
-| `crossover/`, this session | 0.6B | 501.21, 373.23 | 489.81, 357.72 |
-| | 1.7B | 751.07, 690.37 | 669.28, 624.82 |
-| | 4B | 1846.75, 1739.60 | 1762.78, 1638.28 |
-| `../stage_c/tstar_hardening/run_t_ef/`, earlier | 0.6B | 502.22, 373.19 | 490.14 and 488.76, 357.62 and 357.20 |
-| | 1.7B | 720.03, 678.90 | 632.08 and 631.74, 614.23 and 613.94 |
-| | 4B | 1812.58, 1727.92 | 1723.71 and 1724.50, 1630.17 and 1630.36 |
+| 0.6B | Q and K `3072x1024`; O `1024x2048` | Q, K and V `4096x1024`; O `1024x2048`; Down `1024x3072` | 70 launches: 28 of `1024x2048`; 14 each of `3072x1024`, `4096x1024`, `1024x3072` |
+| 1.7B | Q and K `3072x2048`; O `2048x2048` | Q, K and V `4096x2048`; O `2048x2048`; Down `2048x6144` | 70: 28 of `2048x2048`; 14 each of `3072x2048`, `4096x2048`, `2048x6144` |
+| 4B | Q and K `5120x2560`; O `2560x4096` | Q, K and V `6144x2560`; O `2560x4096`; Down `2560x9728` | 90: 36 of `2560x4096`; 18 each of `5120x2560`, `6144x2560`, `2560x9728` |
+
+The per-model sums of `../stage_c/tstar_hardening/README.md` (QKV, O, Down and the head in
+every layer, every weight taken as Q4_K) do not describe these files: the head is not a plain
+launch, and Down is one in half of the layers.
+
+Measured on these twelve shapes (`../stage_c/tstar_hardening/run_t_ef/`; the four-warp kernel's
+time against the one-warp kernel's, positive meaning the one-warp kernel is faster; two
+readings of the candidate where they differ):
+
+| shape | stock | the candidate | the kernel the rule of the engine gives |
+|---|---|---|---|
+| `3072x1024` | +46.3 % | +56.9 % | four warps |
+| `4096x1024` | +39.5 % | +63.5 %, +56.0 % | four warps |
+| `1024x2048` | +17.3 % | +9.2 % | four warps |
+| `1024x3072` | +10.7 % | +9.6 % | four warps |
+| `3072x2048` | +5.3 % | +3.0 % | four warps |
+| `4096x2048` | +5.7 % | +3.6 % | four warps |
+| `2048x2048` | +7.1 % | +2.8 % | four warps |
+| `2048x6144` | -5.1 % | -1.2 % | four warps |
+| `5120x2560` | +9.0 % | +10.4 % | four warps |
+| `6144x2560` | +8.9 % | +9.9 % | one warp |
+| `2560x4096` | -6.2 % | -4.4 % | four warps |
+| `2560x9728` | -25.2 % | -5.6 % | four warps |
+
+So the rule of the engine gives the slower kernel to 8 of the 12 shapes on the candidate's
+kernels, and the rule of Stage B to none of the 12, on stock and on the candidate.
+
+Computed, the sum of these launches per token from the standalone timings of that record, in
+microseconds; the plain Q4_K launches only; by the rule of the engine, then by the rule of
+Stage B:
+
+| model | stock | the candidate (two readings) | the candidate against stock | the rule of Stage B against the rule of the engine |
+|---|---|---|---|---|
+| 0.6B | 653.89, 508.59 | 646.13 and 632.06, 481.47 and 479.10 | -1.2 % and -3.3 % under the rule of the engine; -5.3 % and -5.8 % under the rule of Stage B | stock -22.2 %; the candidate -25.5 % and -24.2 % |
+| 1.7B | 1135.14, 1090.22 | 1026.46 and 1023.74, 1005.71 and 1003.17 | -9.6 % and -9.8 %; -7.8 % and -8.0 % | stock -4.0 %; the candidate -2.0 % and -2.0 % |
+| 4B | 2731.23, 2688.90 | 2600.03 and 2599.99, 2553.26 and 2552.92 | -4.8 % and -4.8 %; -5.0 % and -5.1 % | stock -1.5 %; the candidate -1.8 % and -1.8 % |
+
+The stock sums of the first session (`../stage_c/tstar_hardening/shapes/`) are within 1.9 % of
+these: 665.96 and 513.28, 1137.88 and 1094.60, 2730.89 and 2689.85. On the 0.6B the two
+readings of the candidate under the rule of the engine differ because `4096x1024` with the
+four-warp kernel is in the sum fourteen times.
 
 These are sums of standalone launches. They are not the time of a decode step and they bound
 nothing; what share of a decode step these launches take was not measured.
 
-Measured, between the two sessions on the six shapes: for one set of kernels the one-warp
-kernel moved by at most 2.1 %; the four-warp kernel moved by 3.7 % to 6.0 % on `3072x2048`,
-`2048x2048` and `5120x2560` (the later session the slower) and by at most 0.7 % on the other
-three. The candidate against stock for one kernel repeats between the sessions within 1.4
-points on these six shapes (the four-warp kernel on `3072x2048`: 9.9 % and 11.2 % faster). Of
-the shapes in both records the worst repeat is the unstable `4096x1024` with the four-warp
-kernel: 0.2 % slower in `crossover/`, 5.5 % slower in `run_t_ef/`.
+Measured, between the grid of this session and the sweep of the earlier one, on the six
+shapes that both hold (`3072x1024`, `1024x2048`, `3072x2048`, `2048x2048`, `5120x2560`,
+`2560x4096`): for one set of kernels the one-warp kernel moved by at most 2.1 %; the four-warp
+kernel by 3.7 % to 6.0 % on `3072x2048`, `2048x2048` and `5120x2560` (the later session the
+slower) and by at most 0.7 % on the other three. The candidate against stock for one kernel
+repeats between the sessions within 1.4 points on these six shapes.
