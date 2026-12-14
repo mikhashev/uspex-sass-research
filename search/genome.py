@@ -218,9 +218,11 @@ def sample_random_genome(
     rng: random.Random,
     *,
     pipeline_mode: str | None = None,
+    allowed_pipelines: tuple[str, ...] = PIPELINE_MODES,
     sm120: bool = False,
 ) -> Genome:
     """Sample a statically legal candidate genome."""
+    pool = allowed_pipelines or PIPELINE_MODES
     order = tuple(sample_topological_order(rng))
     mins = required_compute_stalls(order, sm120=sm120)
     stalls_by_idx = [1] * NUM_COMPUTE_OPS
@@ -234,7 +236,7 @@ def sample_random_genome(
     reg_perm = list(DEFAULT_REG_PERM)
     rng.shuffle(reg_perm)
     g = Genome(
-        pipeline_mode=pipeline_mode or rng.choice(PIPELINE_MODES),
+        pipeline_mode=pipeline_mode or rng.choice(pool),
         load_order=rng.choice(LOAD_ORDERS),
         compute_order=order,
         stall_overrides=tuple(stalls_by_idx),
@@ -246,7 +248,13 @@ def sample_random_genome(
     return repair_stalls(g, sm120=sm120)
 
 
-def mutate_genome(genome: Genome, rng: random.Random, sm120: bool = False) -> Genome:
+def mutate_genome(
+    genome: Genome,
+    rng: random.Random,
+    sm120: bool = False,
+    *,
+    allowed_pipelines: tuple[str, ...] = PIPELINE_MODES,
+) -> Genome:
     """Apply a domain-aware kernel mutation followed by stall-floor repair."""
     mode = genome.pipeline_mode
     load_order = genome.load_order
@@ -256,6 +264,7 @@ def mutate_genome(genome: Genome, rng: random.Random, sm120: bool = False) -> Ge
     yield_mode = genome.yield_mode
     reuse_mode = genome.reuse_mode
     reg_perm = list(genome.reg_perm)
+    pool = allowed_pipelines or PIPELINE_MODES
 
     op_kind = rng.choices(
         ["dag_swap", "stall", "pipeline", "load_order", "load_stall", "flags", "reg_perm"],
@@ -270,8 +279,8 @@ def mutate_genome(genome: Genome, rng: random.Random, sm120: bool = False) -> Ge
             idx = rng.randrange(NUM_COMPUTE_OPS)
             stalls[idx] = max(1, min(11, stalls[idx] + rng.choice((-2, -1, 1, 2))))
     elif op_kind == "pipeline":
-        alts = [p for p in PIPELINE_MODES if p != mode]
-        mode = rng.choice(alts)
+        alts = [p for p in pool if p != mode]
+        mode = rng.choice(alts) if alts else mode
     elif op_kind == "load_order":
         alts = [lo for lo in LOAD_ORDERS if lo != load_order]
         load_order = rng.choice(alts)

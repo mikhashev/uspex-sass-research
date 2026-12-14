@@ -109,7 +109,7 @@ class SearchOfflineTests(unittest.TestCase):
         reg_err = verify_ir_static(
             [
                 IRInsn("k:", "LABEL", "OTHER", label="k"),
-                IRInsn("S_MOV_I R48, 0, CTRL_ALU(1)", "MOV", "ALU", (48,), stall=1),
+                IRInsn("S_MOV_I R46, 0, CTRL_ALU(1)", "MOV", "ALU", (46,), stall=1),
                 IRInsn("S_EXIT PRED_PT, CTRL_ALU(5)", "EXIT", "OTHER", stall=5, is_exit=True),
             ],
             sm120=False,
@@ -164,6 +164,10 @@ class SearchOfflineTests(unittest.TestCase):
                 _, k1, k4 = render_candidate_asm(g, sm120=False)
                 self.assertEqual(verify_ir_static(k1, sm120=False), [])
                 self.assertEqual(verify_ir_static(k4, sm120=False), [])
+                for ins in k1 + k4:
+                    for r in ins.dsts + ins.srcs:
+                        if r != 255:
+                            self.assertLessEqual(r, 43, f"GPR R{r} exceeds R43 on {g.pipeline_mode}")
 
                 ok, _, slices, sha, reason = assemble_candidate(g, tmp_dir, sm120=False)
                 self.assertTrue(ok, f"idx={idx} {g.pipeline_mode}: {reason}")
@@ -269,6 +273,38 @@ class SearchOfflineTests(unittest.TestCase):
         )
         self.assertTrue(ok, reason)
 
+    def test_gpu_timeout_recovery_and_fault(self) -> None:
+        from unittest import mock
+
+        backend = GpuHarnessBackend.__new__(GpuHarnessBackend)
+        backend.M, backend.K, backend.variant = 5120, 25600, "4w"
+        backend.l2_mb, backend.iters, backend.rounds = 3, 32, 4
+        backend.parity_seeds = (101,)
+        backend.bytes_160 = 1
+        backend.harness_dir = REPO_ROOT / "harness"
+        backend.build_dir = backend.harness_dir / "build"
+        backend._has_seed_flag = True
+        backend._has_shape_flag = True
+
+        cand = Genome.baseline()
+        eval_kw = {"prebuilt_obj": Path("dummy.o"), "prebuilt_sha": "deadbeef", "compile_ms_override": 1.0}
+        with (
+            mock.patch.object(backend, "_link_executable", return_value=(True, "", 1.0)),
+            mock.patch("search.evaluator.subprocess.run", side_effect=subprocess.TimeoutExpired("q81_bench", 60)),
+            mock.patch.object(backend, "_check_device_health", return_value=True),
+        ):
+            res = backend.evaluate(cand, **eval_kw)
+            self.assertEqual(res.status, "rejected_timeout")
+            self.assertEqual(res.reason, "gpu_timeout_candidate")
+
+        with (
+            mock.patch.object(backend, "_link_executable", return_value=(True, "", 1.0)),
+            mock.patch("search.evaluator.subprocess.run", side_effect=subprocess.TimeoutExpired("q81_bench", 60)),
+            mock.patch.object(backend, "_check_device_health", return_value=False),
+        ):
+            with self.assertRaises(DeviceFaultError):
+                backend.evaluate(cand, **eval_kw)
+
     def test_cli_mock_smoke(self) -> None:
         nasm = find_tool("nasm", "NASM_EXE")
         dense_dir = LLM_ASM_DIR / "00-engine" / "kernels" / "sm86" / "dense"
@@ -277,13 +313,28 @@ class SearchOfflineTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             out_dir = Path(tmp) / "smoke"
             rc = run_search_main(
-                ["--mode", "mock", "--methods", "random,local,uspex", "--seeds", "101,202", "--budget", "16", "--out-dir", str(out_dir)]
+                [
+                    "--mode",
+                    "mock",
+                    "--methods",
+                    "random,local,uspex",
+                    "--seeds",
+                    "101,202",
+                    "--pipelines",
+                    "baseline_w_pp,x_pp",
+                    "--budget",
+                    "16",
+                    "--out-dir",
+                    str(out_dir),
+                ]
             )
             self.assertEqual(rc, 0)
             summary = json.loads((out_dir / "summary.json").read_text(encoding="utf-8"))
             self.assertEqual(summary["budget"], 16)
+            self.assertEqual(summary["pipelines"], ["baseline_w_pp", "x_pp"])
             self.assertEqual(set(summary["aggregates"].keys()), {"random", "local", "uspex"})
             for r in summary["runs"]:
+                self.assertIn(r["best_pipeline"], ("baseline_w_pp", "x_pp"))
                 self.assertLessEqual(r["evals_used"], 16)
                 best_asm = out_dir / f"{r['method']}_seed{r['seed']}_best.asm"
                 self.assertTrue(best_asm.is_file(), f"Missing {best_asm}")

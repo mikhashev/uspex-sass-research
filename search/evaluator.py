@@ -28,7 +28,7 @@ class EvalResult:
 
     genome_key: str
     binary_sha256: str
-    status: str  # "ok", "rejected_static", "rejected_parity", "rejected_error"
+    status: str  # "ok", "rejected_static", "rejected_parity", "rejected_timeout", "rejected_error"
     reason: str
     elapsed_us: float | None
     gb_s: float | None
@@ -192,6 +192,28 @@ class GpuHarnessBackend:
             return False, "missing_parity_rows"
         return True, "ok"
 
+    def _check_device_health(self) -> bool:
+        """Re-run baseline parity check after a candidate timeout to verify GPU health."""
+        try:
+            with tempfile.TemporaryDirectory() as tmp:
+                tmp_dir = Path(tmp)
+                ok, obj_path, _, _, _ = assemble_candidate(Genome.baseline(), tmp_dir, sm120=False)
+                if not ok or obj_path is None:
+                    return False
+                exe_path = tmp_dir / "q81_bench_health"
+                ld_ok, _, _ = self._link_executable(obj_path, exe_path)
+                if not ld_ok:
+                    return False
+                cmd = [str(exe_path), "--test-only"]
+                if self._has_seed_flag:
+                    cmd.extend(["--seed", str(self.parity_seeds[0])])
+                res = subprocess.run(cmd, capture_output=True, text=True, timeout=15, check=False)
+                rows = self._parse_ndjson(res.stdout)
+                ok_par, _ = self._check_parity_rows(rows, res.returncode)
+                return ok_par
+        except (subprocess.TimeoutExpired, DeviceFaultError, OSError):
+            return False
+
     def evaluate(
         self,
         genome: Genome,
@@ -239,6 +261,9 @@ class GpuHarnessBackend:
                 try:
                     res = subprocess.run(cmd, capture_output=True, text=True, timeout=60, check=False)
                 except subprocess.TimeoutExpired as exc:
+                    eval_ms = (time.perf_counter() - t_ev0) * 1000.0
+                    if self._check_device_health():
+                        return EvalResult(genome.key(), sha, "rejected_timeout", "gpu_timeout_candidate", None, None, False, compile_ms, eval_ms)
                     raise DeviceFaultError(f"GPU eval timeout for {genome.key()[:12]}") from exc
                 eval_ms = (time.perf_counter() - t_ev0) * 1000.0
                 b_rows = self._parse_ndjson(res.stdout)
@@ -254,6 +279,9 @@ class GpuHarnessBackend:
                     try:
                         t_res = subprocess.run(cmd, capture_output=True, text=True, timeout=15, check=False)
                     except subprocess.TimeoutExpired as exc:
+                        eval_ms = (time.perf_counter() - t_ev0) * 1000.0
+                        if self._check_device_health():
+                            return EvalResult(genome.key(), sha, "rejected_timeout", "gpu_timeout_candidate", None, None, False, compile_ms, eval_ms)
                         raise DeviceFaultError(f"Parity timeout on GPU for {genome.key()[:12]}") from exc
                     rows = self._parse_ndjson(t_res.stdout)
                     ok_par, par_reason = self._check_parity_rows(rows, t_res.returncode)
@@ -275,6 +303,9 @@ class GpuHarnessBackend:
                 try:
                     b_res = subprocess.run(b_cmd, capture_output=True, text=True, timeout=30, check=False)
                 except subprocess.TimeoutExpired as exc:
+                    eval_ms = (time.perf_counter() - t_ev0) * 1000.0
+                    if self._check_device_health():
+                        return EvalResult(genome.key(), sha, "rejected_timeout", "gpu_timeout_candidate", None, None, False, compile_ms, eval_ms)
                     raise DeviceFaultError(f"Bench timeout on GPU for {genome.key()[:12]}") from exc
                 eval_ms = (time.perf_counter() - t_ev0) * 1000.0
                 b_rows = self._parse_ndjson(b_res.stdout)

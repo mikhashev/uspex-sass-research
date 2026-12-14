@@ -444,7 +444,7 @@ def _emit_loop(genome: Genome, *, is_4w: bool, tag: str, sm120: bool = False) ->
         cmap_b = _bar_map(2, 2, 4)
 
     regs_a = {"hdr": 16, "qs": 20, "xq": 30, "xds": 32}
-    regs_b = {"hdr": 24, "qs": 28, "xq": 18, "xds": 44}
+    regs_b = {"hdr": 14, "qs": 28, "xq": 18, "xds": 24}
 
     _emit_load_group(("hdr", "qs", "xq", "xds"), regs_a, bars_a)
     insns.extend(_emit_advance(step_mult, is_4w, cnt_reg))
@@ -458,7 +458,7 @@ def _emit_loop(genome: Genome, *, is_4w: bool, tag: str, sm120: bool = False) ->
     insns.extend(_emit_advance(step_mult, is_4w, cnt_reg))
 
     _emit_load_group(("hdr", "qs", "xq", "xds"), regs_a, bars_a, pred="P1")
-    insns.extend(_emit_compute_block(genome, 24, 28, 18, 44, cmap_b, sm120=sm120))
+    insns.extend(_emit_compute_block(genome, 14, 28, 18, 24, cmap_b, sm120=sm120))
     insns.append(
         IRInsn(f"    S_BRA .{tag}_done, PRED_NP1, CTRL_ALU(5)", "BRA", "ALU", pred_guard=("P1", True), stall=5, branch_target=f".{tag}_done", is_bra=True)
     )
@@ -652,10 +652,10 @@ def verify_ir_static(ir_insns: list[IRInsn], *, sm120: bool = False) -> list[str
             out.append(i + 1)
         return out
 
-    # 1. Register ceiling and stall/yield legality.
+    # 1. Register ceiling (<46 leaves SM86's top 2 hardware GPRs free under regs=48) and stall/yield legality.
     for i, ins in enumerate(real):
         for r in ins.dsts + ins.srcs:
-            if r != 255 and not (0 <= r < 48):
+            if r != 255 and not (0 <= r < 46):
                 errors.append(f"REG_CAP:{i}:R{r}")
         if (ins.stall >= 12 or (sm120 and ins.stall == 0)) and ins.noyld == 1:
             errors.append(f"ILLEGAL_STALL_YIELD:{i}:{ins.op}:stall={ins.stall}:noyld={ins.noyld}")

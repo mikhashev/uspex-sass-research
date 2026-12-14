@@ -20,7 +20,7 @@ if str(SCRIPTS_DIR) not in sys.path:
 from search.algorithms import run_local_search, run_random_search, run_uspex_search  # noqa: E402
 from search.emitter import render_candidate_asm  # noqa: E402
 from search.evaluator import BudgetedEvaluator, GpuHarnessBackend, MockBackend  # noqa: E402
-from search.genome import Genome  # noqa: E402
+from search.genome import PIPELINE_MODES, Genome  # noqa: E402
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
@@ -28,6 +28,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     p.add_argument("--mode", choices=("mock", "gpu"), default="mock")
     p.add_argument("--methods", default="random,local,uspex")
     p.add_argument("--seeds", default="101,202,303")
+    p.add_argument("--pipelines", default=",".join(PIPELINE_MODES))
     p.add_argument("--budget", type=int, default=300)
     p.add_argument("--shape", nargs=2, type=int, default=[5120, 25600], metavar=("M", "K"))
     p.add_argument("--variant", choices=("1w", "4w"), default="4w")
@@ -43,6 +44,9 @@ def main(argv: list[str] | None = None) -> int:
     M, K = int(args.shape[0]), int(args.shape[1])
     methods = [m.strip() for m in args.methods.split(",") if m.strip()]
     seeds = [int(s.strip()) for s in args.seeds.split(",") if s.strip()]
+    pipelines = tuple(p.strip() for p in args.pipelines.split(",") if p.strip())
+    if not pipelines or any(p not in PIPELINE_MODES for p in pipelines):
+        raise ValueError(f"Invalid --pipelines: {args.pipelines}; expected subset of {PIPELINE_MODES}")
     args.out_dir.mkdir(parents=True, exist_ok=True)
 
     def _make_backend(seed_offset: int):
@@ -77,7 +81,7 @@ def main(argv: list[str] | None = None) -> int:
                 seed=seed,
                 trace_path=trace_path,
             )
-            out = runners[method](evaluator, random.Random(seed), baseline_res=base_res)
+            out = runners[method](evaluator, random.Random(seed), baseline_res=base_res, allowed_pipelines=pipelines)
             outcomes.append(out)
             best_path = args.out_dir / f"{method}_seed{seed}_best.json"
             best_path.write_text(json.dumps(out.best_genome.to_dict(), indent=2), encoding="utf-8")
@@ -125,6 +129,7 @@ def main(argv: list[str] | None = None) -> int:
         "mode": args.mode,
         "shape": f"{M}x{K}",
         "variant": args.variant,
+        "pipelines": list(pipelines),
         "budget": args.budget,
         "baseline_us": round(base_res.elapsed_us, 4),
         "baseline_gb_s": round(base_res.gb_s or 0.0, 3),
