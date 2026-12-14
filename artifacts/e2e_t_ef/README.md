@@ -50,3 +50,14 @@ the GPUs and drivers 610.x and 595.x as the drivers it was run on.
 So on this host the launch path of the engine works and the model graph does not complete,
 with either prefill path and with each of the three KV cache formats. Not known: which launch
 of the graph stops, and whether the cause is the GPU, the driver or something else.
+
+## The grid of Stage B with the kernels of the candidate: `crossover/`
+
+`crossover_t_ef.py` times the stock harness and a harness with the two kernels of the candidate
+on the 90 cells of `artifacts/stage_b_dispatch/crossover.json`, in one session, and says for
+three rules of choice how far behind the faster kernel each leaves each cell. The driver stops
+on a dirty tree.
+
+`crossover_first_start/` holds the log of the first start of the driver: it stopped in the
+assembler, because the folder for the build had not been created. No timing was taken; the
+driver was corrected and started again.

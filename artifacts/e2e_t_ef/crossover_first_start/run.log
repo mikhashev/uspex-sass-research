@@ -1,0 +1,34 @@
+cmd: --out-dir artifacts/e2e_t_ef/crossover
+utc_start: 2026-12-14T12:53:26Z
+git_head: ab41f2158e856e100e2861fb45460d81581a7e6c
+git_dirty: False
+llm_asm_head: f7b06d2ef3ce98a09e7fc4d4a598528214cc0bb6
+search_sha256: {"__init__.py": "db7984ee5c00e963", "algorithms.py": "68f13da5ca83b0f5", "dag.py": "9f1a6697b81e612a", "emitter.py": "e3e3cc221980087e", "evaluator.py": "19c6afcc9e0c95c7", "genome.py": "db416c7836038c9b", "run_search.py": "2c447a6add7be116", "test_search.py": "42e9331457479304"}
+--- output ---
+{
+ "purpose": "an engineering run outside the registration: it changes nothing of Stage C",
+ "gpu": {
+  "source": "nvml",
+  "reading": {
+   "utc": "2026-12-14T12:53:26Z",
+   "sm_clock_mhz": 210,
+   "mem_clock_mhz": 405,
+   "temp_c": 32,
+   "power_w": 4.197,
+   "pstate": "P8",
+   "util_pct": 0,
+   "throttle_reasons": "0x0000000000000001"
+  },
+  "nvml": "agrees with nvidia-smi"
+ },
+ "cells": 90,
+ "grid": {
+  "runs": 5,
+  "rounds": 6,
+  "iters": 32,
+  "seed": 1
+ }
+}
+--- end ---
+utc_end: 2026-12-14T12:53:26Z
+exit_code: 1

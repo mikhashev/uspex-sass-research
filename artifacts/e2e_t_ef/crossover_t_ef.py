@@ -91,7 +91,9 @@ def main(argv: list[str] | None = None) -> int:
     with open_run_log(args.out_dir, raw_argv, utc_start, provenance), tempfile.TemporaryDirectory(prefix="e2e_crossover_") as tmp:
         print(json.dumps({"purpose": PURPOSE, "gpu": gpu, "cells": len(cells), "grid": {"runs": grid["runs"], "rounds": grid["rounds"],
                           "iters": grid["iters"], "seed": grid["seed"]}}, indent=1))
-        built = {"stock": BUILD_DIR / "q81_bench", "t_ef": build(SOURCE, Path(tmp) / "t_ef")}
+        work = Path(tmp) / "t_ef"
+        work.mkdir()  # the build writes its object and its executable into this folder
+        built = {"stock": BUILD_DIR / "q81_bench", "t_ef": build(SOURCE, work)}
         sweeps = {}
         for name, exe in built.items():
             out = args.out_dir / f"{name}.json"
