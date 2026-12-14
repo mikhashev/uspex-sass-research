@@ -96,6 +96,11 @@ it gets before anyone proposes it for the engine.
     `4096x1024` and 3.3 % with the second. Against `T*` it is 2.8 % faster on the 4B,
     within 0.3 % on the 1.7B, 8B, 14B and 32B, and on the 0.6B 2.9 % slower with the
     first reading and 0.3 % with the second.
+  - The second table of `per_model.txt` sums `T_ef` once more on the faster kernel of
+    each matvec: the most that a perfect choice between the two kernels would be worth
+    on the shapes of the table. Against `T_ef` on the kernel the engine gives each it is
+    18.2 % of a token on the 0.6B, whose three matvecs the engine gives to the
+    four-warp kernel, 1.2 % on the 1.7B, and 0.3 % or less on the other four.
 
 ```bash
 python3 artifacts/stage_c/tstar_hardening/harden.py --out-dir artifacts/stage_c/tstar_hardening/run
