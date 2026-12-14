@@ -240,7 +240,7 @@ three calls exited normally, with no Xid line; 10.4 s of wall time in all.
   continuation has been compared with llama.cpp's here; the 1.7B answer is judged by sense only.
 
 The generated ids are in `sanity_arm_a/calls.jsonl`; the same call on the other arms is to give
-theirs for the comparison with these.
+theirs, and `sanity_compare.py` sets them against these, call by call and model by model.
 
 ## The stock engine against itself: `shakedown_a_tg128/`, `shakedown_a_tg512/`
 
