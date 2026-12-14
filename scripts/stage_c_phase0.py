@@ -3,13 +3,16 @@
 (PREREG_STAGE_C.md, section 4).
 
 Usage: stage_c_phase0.py --out-dir <dir> [--shape 5120 25600] [--variant 4w]
-                         [--l2-mb 3 --iters 32 --rounds 4] [--aa-pairs 5 --aa-rounds 6]
+                         [--l2-mb 3 --iters 32 --rounds 4] [--aa-pairs 5 --aa-rounds 4]
                          [--stock-every 24 --retimed 10 --passes 5] [--shuffle-seed 20261214]
                          [--floor 1.0 --budget 300] [--require-clean] [--mode gpu|mock]
                          [--limit N] [--shakedown]
 
-1. --test-only passes. The A/A floor: stock against stock, interleaved, 5 pairs
-   of runs of 6 rounds; noise is the median absolute paired difference, in percent.
+1. --test-only passes, and stock is the upstream kernel: the baseline genome's
+   kernel images are the bytes of the upstream set, as the harness builds it
+   and as they are tracked. The A/A floor: stock against stock, interleaved, 5
+   pairs of runs of 4 rounds; noise is the median absolute paired difference,
+   in percent.
 2. Exhaustive macro scan: all 864 macro combinations, micro genes at baseline,
    each timed once, in an order shuffled with the seed; stock is timed after
    every 24 candidates.
@@ -36,11 +39,13 @@ from __future__ import annotations
 
 import argparse
 from dataclasses import replace
+import hashlib
 import json
 import random
 import statistics
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 from stage_c_common import open_run_log, registration_for, stage_provenance, _utc_now
@@ -50,16 +55,21 @@ if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
 from hw_pipelines import BUILD_DIR, HARNESS_DIR, run, tests_failed  # noqa: E402
+from paths import DENSE_DIR  # noqa: E402
 from search.algorithms import default_start_genome  # noqa: E402
+from search.emitter import assemble_candidate  # noqa: E402
 from search.evaluator import GpuHarnessBackend, MockBackend  # noqa: E402
 from search.genome import (  # noqa: E402
     LOAD_PLACEMENTS, UNROLL_PTR_STRIDES, W_CACHE_POLICIES, X_CACHE_POLICIES, Genome,
 )
+from stage_c_common import kernel_images  # noqa: E402
+
+KERNELS = ("k_matvec_q4_k_q8_1", "k_matvec_q4_k_q8_1_4w")
 
 STAGE_C_PIPELINES = ("wx_xds_pp", "wx_xds_pp_split")
 REGISTERED = {
     "shape": (5120, 25600), "variant": "4w", "l2_mb": 3, "iters": 32, "rounds": 4,
-    "aa_pairs": 5, "aa_rounds": 6, "stock_every": 24, "retimed": 10, "passes": 5,
+    "aa_pairs": 5, "aa_rounds": 4, "stock_every": 24, "retimed": 10, "passes": 5,
     "shuffle_seed": 20261214, "floor_pct": 1.0, "budget": 300,
 }
 
@@ -151,6 +161,31 @@ def retimed_items(scan_rows: list[dict], t_ref: Genome, count: int) -> list[dict
 
 def pass_times(retiming_rows: list[dict], item: str) -> list[float]:
     return [r["elapsed_us"] for r in retiming_rows if r["item"] == item]
+
+
+def upstream_images(work: Path) -> dict[str, bytes]:
+    """The kernel images of the upstream set, assembled from the sibling checkout as the
+    harness assembles it."""
+    from check_harness_sse2 import assemble_obj  # noqa: E402  (needs nasm)
+
+    obj = work / "kernels_sm86.o"
+    assemble_obj(DENSE_DIR / "kernels_sm86.asm", obj, False)
+    return kernel_images(obj)
+
+
+def stock_check(work: Path) -> dict:
+    """Stock is the upstream kernel, not a word: the baseline genome's two kernel images are
+    the bytes of the upstream set, and the tracked ones."""
+    ok, obj, _, _, reason = assemble_candidate(Genome.baseline(), work, sm120=False)
+    if not ok or obj is None:
+        raise RuntimeError(f"the baseline genome does not assemble: {reason}")
+    built, upstream = kernel_images(obj), upstream_images(work)
+    kernels = {}
+    for name in KERNELS:
+        tracked = (REPO_ROOT / "artifacts" / f"{name}_sm86.bin").read_bytes()
+        digests = {label: hashlib.sha256(image).hexdigest() for label, image in (("baseline", built[name]), ("upstream", upstream[name]), ("tracked", tracked))}
+        kernels[name] = {"bytes": len(tracked), "sha256": digests, "equal": len(set(digests.values())) == 1}
+    return {"ok": all(k["equal"] for k in kernels.values()), "kernels": kernels}
 
 
 def instrument_check(timeout: float = 120.0) -> dict:
@@ -260,6 +295,11 @@ def run_phase0(args: argparse.Namespace, registration: dict, provenance: dict, u
     # 1. The instrument and the A/A floor.
     checks = instrument_check() if instrument else {"status": "skipped", "reason": "no GPU in this mode"}
     print(f"--test-only: {checks}", flush=True)
+    with tempfile.TemporaryDirectory(prefix="stage_c_stock_") as tmp:
+        is_stock = stock_check(Path(tmp))
+    print(f"stock is the upstream kernel: {is_stock['ok']}", flush=True)
+    if not is_stock["ok"]:
+        raise RuntimeError(f"the baseline genome is not the upstream kernel: {json.dumps(is_stock['kernels'], indent=1)}")
     aa_backend = make_backend(args, args.aa_rounds)
     aa_rows, pairs = [], []
     for i in range(args.aa_pairs):
@@ -337,6 +377,7 @@ def run_phase0(args: argparse.Namespace, registration: dict, provenance: dict, u
         "registration": registration,
         "settings": settings_of(args),
         "instrument_check": checks,
+        "stock_check": is_stock,
         "aa_floor": {"pairs_us": pairs, "diff_pct": [abs(x - y) / ((x + y) / 2) * 100 for x, y in pairs], "noise_pct": noise},
         "scan": {"scanned": scanned, "timed": len(scan_times), "rejected": rejected, "stock_us": stock_us,
                  "min_us": min(scan_times), "median_us": statistics.median(scan_times), "max_us": max(scan_times)},

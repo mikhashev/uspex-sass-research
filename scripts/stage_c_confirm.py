@@ -11,8 +11,10 @@ Usage: stage_c_confirm.py --phase0 <dir> --phase1 <dir> --out-dir <dir>
 The endpoint of a run is its winner's confirmation median T_w, never its
 search-time minimum. Every timing is one evaluation through the evaluator of
 search/, as Phase 0 and Phase 1 time a genome, so stock is the search's baseline
-genome. Winners that assemble to one binary are timed once; a winner whose
-parity fails is recorded, excluded, and counted.
+genome. Winners that assemble to one binary are timed once. A winner that fails
+parity has found nothing correct faster than the common start: its run takes the
+T_ref of the same pass as its endpoint and stays in the sample, and the count of
+such runs per method is on record.
 
 The inputs must be registered runs of one freezing commit, and Phase 0 must
 have passed both gates. The output folder gets run.log, confirmation.jsonl, the
@@ -54,14 +56,15 @@ def load_summary(folder: Path) -> dict:
 
 def phase1_settings(phase1: dict, folder: Path | None = None) -> dict:
     """l2_mb, iters and rounds of Phase 1: from its summary where the search records
-    them, else from the command line its run.log starts with."""
+    them, and what it leaves out from the command line its run.log starts with."""
     settings = {k: phase1[k] for k in ("l2_mb", "iters", "rounds") if k in phase1}
     log = folder / "run.log" if folder is not None else None
     if len(settings) < 3 and log is not None and log.is_file():
         parts = next((line.split() for line in log.read_text(encoding="utf-8").splitlines() if line.startswith("cmd:")), [])
         for key in ("--l2-mb", "--iters", "--rounds"):
-            if key in parts and parts.index(key) + 1 < len(parts):
-                settings[key.lstrip("-").replace("-", "_")] = int(parts[parts.index(key) + 1])
+            name = key.lstrip("-").replace("-", "_")
+            if name not in settings and key in parts and parts.index(key) + 1 < len(parts):
+                settings[name] = int(parts[parts.index(key) + 1])
     return settings
 
 
@@ -154,6 +157,21 @@ def winner_parity(items: list[dict], out_dir: Path, shape: tuple[int, int], seed
         it["parity"]["ok"] = same and all(v == "ok" for v in it["parity"]["status"].values())
 
 
+def endpoints(items: list[dict]) -> tuple[list[dict], int]:
+    """The endpoint of every run: its winner's confirmation median. A winner that failed
+    parity has found nothing correct faster than the common start, so its run takes the
+    T_ref of the same pass and stays in the sample. Returns the runs and how many did."""
+    t_ref = next(it for it in items if it["item"] == "t_ref")["median_us"]
+    runs, failures = [], 0
+    for it in items:
+        for entry in it["runs"]:
+            failed = it["parity"]["ok"] is False
+            failures += failed
+            runs.append({**entry, "item": it["item"], "T_w": t_ref if failed else it["median_us"],
+                         "parity_ok": it["parity"]["ok"], "endpoint": "t_ref" if failed else "winner"})
+    return runs, failures
+
+
 def stress_best(best: dict, out_dir: Path, launches: int, timeout: float) -> dict:
     d = out_dir / "stress"
     d.mkdir()
@@ -244,13 +262,8 @@ def run_confirmation(args: argparse.Namespace, seeds: tuple[int, ...], phase0: d
         it["passes_us"] = [r["elapsed_us"] for r in rows if r["item"] == it["item"]]
         it["median_us"] = statistics.median(it["passes_us"])
 
-    # The endpoint of every run; a winner that failed parity is excluded and counted.
-    runs, excluded = [], []
-    for it in items:
-        for entry in it["runs"]:
-            record = {**entry, "item": it["item"], "T_w": it["median_us"], "parity_ok": it["parity"]["ok"]}
-            (runs if it["parity"]["ok"] is not False else excluded).append(record)
     by_item = {it["item"]: it for it in items}
+    runs, failures = endpoints(items)
     winners = [it for it in items if it["runs"] and it["parity"]["ok"] is not False]
     best = min(winners, key=lambda it: (it["median_us"], it["item"])) if winners else None
     out = {
@@ -266,7 +279,7 @@ def run_confirmation(args: argparse.Namespace, seeds: tuple[int, ...], phase0: d
         "items": [{k: it.get(k) for k in ("item", "sha256", "median_us", "passes_us", "runs", "parity")} for it in items],
         "genomes": {it["item"]: it["genome"] for it in items},
         "runs": runs,
-        "excluded_runs": excluded,
+        "parity_failures": failures,
         "stock_median_us": by_item["stock"]["median_us"],
         "t_ref_median_us": by_item["t_ref"]["median_us"],
         "t_star_median_us": by_item["t_star"]["median_us"],
@@ -296,7 +309,7 @@ def print_report(summary: dict) -> None:
     best = summary["best_winner"]
     if best:
         print(f"best confirmed winner {best['item']}: {best['median_us']:.2f} us, {best['vs_stock_pct']:+.2f} % against stock")
-    print(f"runs with an endpoint: {len(summary['runs'])}, excluded: {len(summary['excluded_runs'])}")
+    print(f"runs with an endpoint: {len(summary['runs'])}, of which at T_ref for a parity failure: {summary['parity_failures']}")
     if summary["stress"] is not None:
         print(f"stress: {summary['stress']['status']}, {summary['stress']['failed'] or 'all passed'}")
     if not summary["registration"]["registered"]:

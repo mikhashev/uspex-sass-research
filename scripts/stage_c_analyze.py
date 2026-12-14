@@ -11,6 +11,8 @@ retiming.jsonl next to the summary; a difference stops the analysis. With
 Phase 1 and the confirmation pass the primary test follows: USPEX against
 random on the ten confirmation medians per method, exact one-sided
 Mann-Whitney, alternative "USPEX is faster", p < 0.05, and the primary rule.
+A winner that failed parity takes the T_ref of its pass as its endpoint; with
+fewer than 8 runs with an endpoint in a compared method there is no verdict.
 Then the secondary readouts, reported and not part of the verdict: local
 against random, the regret against T* per run, the curve of best-so-far against
 billed evaluations per method, and the kernel goal, a verdict of its own.
@@ -41,6 +43,7 @@ if str(REPO_ROOT) not in sys.path:
 EXPECTED_SEEDS = (101, 202, 303, 404, 505, 606, 707, 808, 909, 1010)
 METHODS = ("random", "local", "uspex")
 ALPHA = 0.05
+MIN_RUNS = 8  # fewer runs with an endpoint in a compared method, and the exact test cannot reach alpha
 KERNEL_GOAL_FLOOR_PCT = 2.0
 
 # Section 5 of PREREG_STAGE_C.md, from its "Primary test" to the line on random.
@@ -111,6 +114,8 @@ def registered_settings_problems(phase0: dict, phase1: dict | None, confirm: dic
     for key, value in REGISTERED.items():
         if s0[key] != (list(value) if isinstance(value, tuple) else value):
             problems.append(f"phase0: {key} {s0[key]} against the registered {value}")
+    if phase0.get("stock_check", {}).get("ok") is not True:
+        problems.append("phase0: did not check that the baseline genome is the upstream kernel")
     if phase1 is None:
         return problems
     if phase1["budget"] != REGISTERED["budget"]:
@@ -119,13 +124,18 @@ def registered_settings_problems(phase0: dict, phase1: dict | None, confirm: dic
         problems.append(f"phase1: pipelines {phase1['pipelines']} against the registered {list(STAGE_C_PIPELINES)}")
     if [int(x) for x in phase1["shape"].split("x")] != list(REGISTERED["shape"]) or phase1["variant"] != REGISTERED["variant"]:
         problems.append("phase1: not run at the registered shape and kernel")
+    for key in ("l2_mb", "iters", "rounds"):
+        if key in phase1 and phase1[key] != REGISTERED[key]:
+            problems.append(f"phase1: {key} {phase1[key]} against the registered {REGISTERED[key]}")
     if confirm is not None:
-        seeds = {}
-        for r in confirm["runs"]:
-            seeds.setdefault(r["method"], []).append(r["seed"])
+        # Every registered seed was started. Whether enough runs survived is the rule on the
+        # minimum sample, not a question of registration.
+        started: dict[str, set[int]] = {}
+        for r in confirm["runs"] + list(confirm["inputs"].get("phase1_excluded_runs", [])):
+            started.setdefault(r["method"], set()).add(r["seed"])
         for m in METHODS:
-            if sorted(seeds.get(m, [])) != list(EXPECTED_SEEDS):
-                problems.append(f"confirmation: `{m}` has seeds {sorted(seeds.get(m, []))}, not the ten registered")
+            if sorted(started.get(m, ())) != list(EXPECTED_SEEDS):
+                problems.append(f"confirmation: `{m}` was started on seeds {sorted(started.get(m, ()))}, not the ten registered")
         from stage_c_confirm import REGISTERED as CONFIRMED
 
         c = confirm["settings"]
@@ -302,25 +312,29 @@ def analyze(args: argparse.Namespace) -> tuple[str, int]:
     out.append("## Phase 1 and the confirmation pass\n")
     out.append("The rule, `PREREG_STAGE_C.md` section 5 as the registration has it:\n")
     out.append("```text\n" + "\n".join(RULE_TEXT) + "\n```\n")
-    runs = [r for r in confirm["runs"] if r["parity_ok"] is not False]
-    excluded = list(confirm.get("excluded_runs", [])) + list(confirm["inputs"].get("phase1_excluded_runs", []))
+    runs = confirm["runs"]
+    excluded = list(confirm["inputs"].get("phase1_excluded_runs", []))
     by_method: dict[str, list[float]] = {}
+    failed: dict[str, int] = {}
     for r in runs:
         by_method.setdefault(r["method"], []).append(r["T_w"])
-    out.append(f"Runs with an endpoint: {len(runs)}; excluded and counted: {len(excluded)}.\n")
-    out.append("| method | runs | median T_w, us | min | max | median regret (T_w - T*) / T* |\n|---|---|---|---|---|---|")
+        failed[r["method"]] = failed.get(r["method"], 0) + (r["endpoint"] == "t_ref")
+    out.append(f"Runs with an endpoint: {len(runs)}; excluded by a second device fault: {len(excluded)}; "
+               f"at T_ref for a winner that failed parity: {sum(failed.values())}.\n")
+    out.append("| method | runs | at T_ref for a parity failure | median T_w, us | min | max | median regret (T_w - T*) / T* |\n|---|---|---|---|---|---|---|")
     t_star = phase0["retiming"]["t_star"]["median_us"]
     for m in METHODS:
         v = by_method.get(m, [])
         if v:
             regret = statistics.median((x - t_star) / t_star * 100 for x in v)
-            out.append(f"| `{m}` | {len(v)} | {statistics.median(v):.2f} | {min(v):.2f} | {max(v):.2f} | {regret:+.2f} % |")
+            out.append(f"| `{m}` | {len(v)} | {failed.get(m, 0)} | {statistics.median(v):.2f} | {min(v):.2f} | {max(v):.2f} | {regret:+.2f} % |")
         else:
-            out.append(f"| `{m}` | 0 | - | - | - | - |")
+            out.append(f"| `{m}` | 0 | 0 | - | - | - | - |")
     out.append("")
-    if not by_method.get("uspex") or not by_method.get("random"):
-        out.append("**No verdict: a method has no run left with an endpoint.**\n")
-        return "\n".join(out) + "\n", 1
+    if min(len(by_method.get("uspex", [])), len(by_method.get("random", []))) < MIN_RUNS:
+        out.append(f"**UNINFORMATIVE: fewer than {MIN_RUNS} runs with an endpoint in a compared method.** "
+                   "The exact test cannot reach its threshold on a sample that small; there is no verdict.\n")
+        return "\n".join(out) + "\n", 0 if reg["ok"] else 2
     e_pct, t_ref = phase0["E_pct"], phase0["retiming"]["t_ref"]["median_us"]
     p = primary_rule(by_method["uspex"], by_method["random"], e_pct, t_ref)
     out.append("### Primary test: USPEX against random\n")

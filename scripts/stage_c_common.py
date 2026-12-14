@@ -16,6 +16,7 @@ import hashlib
 import itertools
 import math
 import platform
+import struct
 import subprocess
 import sys
 from pathlib import Path
@@ -143,3 +144,32 @@ def mann_whitney_exact(faster: list[float], other: list[float]) -> dict[str, flo
     u_obs = u_of(range(n1))
     at_least = sum(1 for indices in itertools.combinations(range(n1 + n2), n1) if u_of(indices) >= u_obs - 1e-9)
     return {"U": u_obs, "p": at_least / labelings, "labelings": labelings}
+
+
+def kernel_images(obj_path: Path) -> dict[str, bytes]:
+    """The image of every kernel of an assembled SASS object, the ELF section from
+    `sass_kernels_start` to `sass_kernels_end`, each kernel from its symbol to the next."""
+    data = obj_path.read_bytes()
+    shoff = struct.unpack_from("<Q", data, 40)[0]
+    shentsize, shnum, _ = struct.unpack_from("<HHH", data, 58)
+    headers = [struct.unpack_from("<IIQQQQIIQQ", data, shoff + i * shentsize) for i in range(shnum)]
+    sections = [data[h[4]: h[4] + h[5]] for h in headers]
+    symbols: dict[str, tuple[int, int]] = {}
+    for h in headers:
+        if h[1] != 2:  # SHT_SYMTAB
+            continue
+        strtab = sections[h[6]]
+        step = h[9] or 24
+        for i in range(h[5] // step):
+            name, info, _, shndx, value, _ = struct.unpack_from("<IBBHQQ", data, h[4] + i * step)
+            if name and shndx and (info >> 4) in (1, 2):
+                end = strtab.find(b"\x00", name)
+                symbols[strtab[name:end].decode("utf-8", "replace")] = (value, shndx)
+    start, index = symbols["sass_kernels_start"]
+    end, end_index = symbols["sass_kernels_end"]
+    if end_index != index or not 0 <= start < end <= len(sections[index]):
+        raise RuntimeError(f"{obj_path.name}: sass_kernels_start and sass_kernels_end do not bound one section")
+    image = sections[index][start:end]
+    kernels = sorted((value - start, name) for name, (value, shndx) in symbols.items()
+                     if shndx == index and name.startswith("k_") and start <= value < end)
+    return {name: image[off: kernels[i + 1][0] if i + 1 < len(kernels) else len(image)] for i, (off, name) in enumerate(kernels)}

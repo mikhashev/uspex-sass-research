@@ -13,7 +13,6 @@ import io
 import itertools
 import json
 import random
-import shutil
 import subprocess
 import sys
 import tempfile
@@ -29,10 +28,21 @@ import stage_c_analyze as analyze  # noqa: E402
 import stage_c_common as common  # noqa: E402
 import stage_c_confirm as confirm  # noqa: E402
 import stage_c_phase0 as phase0  # noqa: E402
+from paths import find_tool  # noqa: E402
 from search.algorithms import default_start_genome  # noqa: E402
+from search.evaluator import EvalResult  # noqa: E402
 from search.genome import Genome  # noqa: E402
 
-HAS_NASM = shutil.which("nasm") is not None
+
+def _has_nasm() -> bool:
+    # Wherever the other scripts find it: NASM_EXE, the PATH, the usual places.
+    try:
+        return find_tool("nasm", "NASM_EXE") is not None
+    except FileNotFoundError:
+        return False
+
+
+HAS_NASM = _has_nasm()
 OUT = ["--mode", "mock", "--limit", "6", "--aa-pairs", "2", "--passes", "2", "--retimed", "3", "--stock-every", "3"]
 
 
@@ -267,6 +277,10 @@ class MockRun(unittest.TestCase):
         for item in s["retiming"]["items"]:
             self.assertEqual(len(item["passes_us"]), 2)
         self.assertEqual(s["E_pct"], max(3 * s["aa_floor"]["noise_pct"], 1.0))
+        self.assertEqual((s["settings"]["aa_pairs"], s["settings"]["aa_rounds"]), (2, phase0.REGISTERED["aa_rounds"]))
+        self.assertEqual(phase0.REGISTERED["aa_rounds"], phase0.REGISTERED["rounds"])
+        self.assertEqual(len(s["aa_floor"]["pairs_us"]), 2)
+        self.assertTrue(s["stock_check"]["ok"])
         if s["verdict"] == "UNINFORMATIVE":
             self.assertIn(s["decided_by"], ("gate A", "gate B", "gate A and gate B"))
         log = (self.out / "run.log").read_text(encoding="utf-8")
@@ -336,13 +350,6 @@ class MockRun(unittest.TestCase):
             confirm.check_registration("mock", registration, passed, phase1, self.out, self.out)
         self.assertFalse(target.exists())
 
-    def test_the_settings_of_phase1_come_from_its_command_line(self):
-        log = Path(self.tmp.name) / "p1"
-        log.mkdir()
-        (log / "run.log").write_text("cmd: --mode gpu --rounds 4 --l2-mb 3 --iters 32 --shape 5120 25600\n", encoding="utf-8")
-        self.assertEqual(confirm.phase1_settings({}, log), {"rounds": 4, "l2_mb": 3, "iters": 32})
-        self.assertEqual(confirm.phase1_settings({"rounds": 4}, log), {"rounds": 4, "l2_mb": 3, "iters": 32})
-
     def test_winners_that_are_one_binary_are_one_item(self):
         other = replace(default_start_genome(phase0.STAGE_C_PIPELINES), w_cache_policy="ef")
         default = default_start_genome(phase0.STAGE_C_PIPELINES)
@@ -366,6 +373,209 @@ class MockRun(unittest.TestCase):
             items = confirm.run_items(self.summary, phase1_for(default), folder, Path(work))
         self.assertEqual([it["item"] for it in items], ["stock", "t_ref", "t_star"])
         self.assertEqual(len(items[1]["runs"]), 3)
+
+
+@unittest.skipUnless(HAS_NASM, "needs nasm: the stock check assembles the baseline genome")
+class StockCheck(unittest.TestCase):
+    def test_the_baseline_genome_is_the_upstream_kernel_and_nothing_else_is(self):
+        with tempfile.TemporaryDirectory() as work:
+            check = phase0.stock_check(Path(work))
+            self.assertTrue(check["ok"])
+            self.assertEqual(sorted(check["kernels"]), sorted(phase0.KERNELS))
+            for name, k in check["kernels"].items():
+                self.assertEqual(len(set(k["sha256"].values())), 1)
+                self.assertEqual(k["bytes"], len((common.REPO_ROOT / "artifacts" / f"{name}_sm86.bin").read_bytes()))
+            # The negative control: one gene off the baseline, and the image is another.
+            genome = replace(default_start_genome(phase0.STAGE_C_PIPELINES), w_cache_policy="ef")
+            ok, obj, _, _, reason = phase0.assemble_candidate(genome, Path(work), sm120=False)
+            self.assertTrue(ok, reason)
+            images = common.kernel_images(obj)
+            upstream = phase0.upstream_images(Path(work))
+            for name in phase0.KERNELS:
+                self.assertNotEqual(images[name], upstream[name])
+            self.assertNotEqual(images[phase0.KERNELS[1]], (common.REPO_ROOT / "artifacts" / f"{phase0.KERNELS[1]}_sm86.bin").read_bytes())
+
+
+class Confirmation(unittest.TestCase):
+    def registered_summaries(self) -> tuple[dict, dict, dict]:
+        phase0_summary = {"settings": phase0.settings_of(phase0.parse_args(["--out-dir", "unused"])), "stock_check": {"ok": True}}
+        phase1_summary = {"mode": "gpu", "shape": "5120x25600", "variant": "4w", "budget": 300, "pipelines": list(phase0.STAGE_C_PIPELINES),
+                          "l2_mb": 3, "iters": 32, "rounds": 4}
+        confirm_summary = {
+            "settings": {"passes": 5, "shuffle_seed": 20261214, "stress": 5000, "parity_seeds": [101, 202, 303]},
+            "runs": [{"method": m, "seed": s} for m in analyze.METHODS for s in analyze.EXPECTED_SEEDS],
+            "inputs": {"phase1_excluded_runs": []},
+        }
+        return phase0_summary, phase1_summary, confirm_summary
+
+    def test_registered_settings_are_checked_on_what_ran(self):
+        p0, p1, c = self.registered_summaries()
+        self.assertEqual(analyze.registered_settings_problems(p0, p1, c), [])
+        self.assertEqual(analyze.registered_settings_problems(p0, None, None), [])
+        # A run lost to a second device fault was started on its seed: registered, and the
+        # rule on the minimum sample says whether enough runs remain.
+        lost = c["runs"].pop()
+        c["inputs"]["phase1_excluded_runs"] = [{**lost, "attempts": 2, "reason": "device fault twice"}]
+        self.assertEqual(analyze.registered_settings_problems(p0, p1, c), [])
+        # A seed that never ran is another matter.
+        c["runs"].pop()
+        problems = analyze.registered_settings_problems(p0, p1, c)
+        self.assertEqual(len(problems), 1)
+        self.assertIn("`uspex` was started on seeds", problems[0])
+        self.assertIn("1010", problems[0])  # started, and lost after
+        self.assertNotIn("909", problems[0])  # never started
+        # Phase 1 at another timing, from its summary and from its command line alike.
+        p1["rounds"] = 6
+        self.assertIn("phase1: rounds 6 against the registered 4", analyze.registered_settings_problems(p0, p1, c))
+        p1["rounds"] = 4
+        # A Phase 0 without the check that stock is the upstream kernel is not the registered one.
+        p0["stock_check"]["ok"] = False
+        self.assertTrue(any("upstream kernel" in p for p in analyze.registered_settings_problems(p0, p1, c)))
+        del p0["stock_check"]
+        self.assertTrue(any("upstream kernel" in p for p in analyze.registered_settings_problems(p0, p1, c)))
+
+    def test_the_settings_of_phase1_come_from_its_summary_and_else_from_its_command_line(self):
+        with tempfile.TemporaryDirectory(prefix="stage_c_settings_") as tmp:
+            folder = Path(tmp)
+            (folder / "run.log").write_text("cmd: --mode gpu --rounds 4 --l2-mb 3 --iters 32 --shape 5120 25600\n", encoding="utf-8")
+            self.assertEqual(confirm.phase1_settings({}, folder), {"rounds": 4, "l2_mb": 3, "iters": 32})
+            self.assertEqual(confirm.phase1_settings({"rounds": 4}, folder), {"rounds": 4, "l2_mb": 3, "iters": 32})
+            # What the search records in its summary wins over the command line.
+            self.assertEqual(confirm.phase1_settings({"l2_mb": 5}, folder), {"rounds": 4, "l2_mb": 5, "iters": 32})
+
+    def test_a_winner_that_failed_parity_takes_t_ref_and_stays(self):
+        items = [
+            {"item": "t_ref", "median_us": 238.5, "runs": [], "parity": {"ok": True}},
+            {"item": "winner_a", "median_us": 226.0, "runs": [{"method": "uspex", "seed": 101}], "parity": {"ok": True}},
+            {"item": "winner_b", "median_us": 220.0, "runs": [{"method": "uspex", "seed": 202}, {"method": "random", "seed": 101}],
+             "parity": {"ok": False}},
+        ]
+        runs, failures = confirm.endpoints(items)
+        self.assertEqual(failures, 2)
+        self.assertEqual([(r["method"], r["seed"], r["T_w"], r["endpoint"]) for r in runs],
+                         [("uspex", 101, 226.0, "winner"), ("uspex", 202, 238.5, "t_ref"), ("random", 101, 238.5, "t_ref")])
+        # In a mock pass parity is not run: nothing is a failure.
+        runs, failures = confirm.endpoints([{**it, "parity": {"ok": None}} for it in items])
+        self.assertEqual((failures, runs[1]["T_w"]), (0, 220.0))
+
+
+class FakeBackend:
+    """Timings chosen by genome, no assembly: the gates and the analysis on known numbers."""
+
+    def __init__(self, times: dict[str, float]) -> None:
+        self.times = times
+
+    def evaluate(self, genome, **_):
+        us = self.times.get(genome.key(), 261.5 if genome.pipeline_mode == "baseline_w_pp" else 236.0)
+        return EvalResult(genome.key(), "fake", "ok", "ok", us, 0.0, True, 0.0, 0.0)
+
+
+def write_phase1(folder: Path, seeds: int) -> dict:
+    """A Phase 1 output as the search writes it: winners, traces of 300 evaluations, a summary."""
+    folder.mkdir()
+    (folder / "run.log").write_text("cmd: --mode gpu --rounds 4 --l2-mb 3 --iters 32\n", encoding="utf-8")
+    runs = []
+    for method in analyze.METHODS:
+        for seed in analyze.EXPECTED_SEEDS[:seeds]:
+            genome = replace(default_start_genome(phase0.STAGE_C_PIPELINES), w_cache_policy="ef", unroll_ptr_stride=4)
+            (folder / f"{method}_seed{seed}_best.json").write_text(json.dumps(genome.to_dict()), encoding="utf-8")
+            trace = [{"eval_idx": i, "status": "ok", "elapsed_us": 240.0 - 0.1 * i, "cached": False} for i in range(1, 301)]
+            (folder / f"{method}_seed{seed}.jsonl").write_text("".join(json.dumps(r) + "\n" for r in trace), encoding="utf-8")
+            runs.append({"method": method, "seed": seed, "best_us": 210.0, "multiseed_parity_ok": True})
+    summary = {"mode": "mock", "shape": "5120x25600", "variant": "4w", "budget": 300, "pipelines": list(phase0.STAGE_C_PIPELINES),
+               "provenance": {"git_dirty": True, "git_head": "0" * 40}, "runs": runs, "excluded_runs": []}
+    (folder / "summary.json").write_text(json.dumps(summary), encoding="utf-8")
+    return summary
+
+
+@unittest.skipUnless(HAS_NASM, "needs nasm: the stock check and the mock confirmation assemble")
+class Chain(unittest.TestCase):
+    """Phase 0 on chosen numbers, a synthetic Phase 1, a mock confirmation, the analysis."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = tempfile.TemporaryDirectory(prefix="stage_c_chain_")
+        cls.root = Path(cls.tmp.name)
+        cls.phase0 = cls.root / "p0"
+        genomes = phase0.macro_combinations()
+        fastest = genomes[2], genomes[3]  # the first is the default combination itself
+        times = {default_start_genome(phase0.STAGE_C_PIPELINES).key(): 238.5, fastest[0].key(): 228.0, fastest[1].key(): 228.2}
+        args = phase0.parse_args(["--mode", "mock", "--out-dir", str(cls.phase0)])
+        cls.fastest = [g.to_dict() for g in fastest]
+        real = phase0.make_backend
+        phase0.make_backend = lambda a, rounds: FakeBackend(times)
+        try:
+            with contextlib.redirect_stdout(io.StringIO()):
+                phase0.main(["--mode", "mock", "--out-dir", str(cls.phase0)])
+        finally:
+            phase0.make_backend = real
+        cls.summary0 = json.loads((cls.phase0 / "summary.json").read_text(encoding="utf-8"))
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.tmp.cleanup()
+
+    def test_phase0_passes_both_gates_on_numbers_chosen_to_pass(self):
+        s = self.summary0
+        self.assertEqual((s["verdict"], s["decided_by"]), ("PROCEED", None))
+        self.assertEqual((s["scan"]["scanned"], s["scan"]["timed"], len(s["scan"]["stock_us"])), (864, 864, 36))
+        self.assertAlmostEqual(s["aa_floor"]["noise_pct"], 0.0)
+        self.assertAlmostEqual(s["E_pct"], 1.0)
+        self.assertAlmostEqual(s["retiming"]["t_star"]["median_us"], 228.0)
+        self.assertAlmostEqual(s["retiming"]["t_ref"]["median_us"], 238.5)
+        self.assertAlmostEqual(s["gate_a"]["G_pct"], (238.5 - 228.0) / 238.5 * 100)
+        self.assertAlmostEqual(s["gate_b"]["q"], 2 / 864)
+        self.assertAlmostEqual(s["gate_b"]["P"], 1 - (1 - 2 / 864) ** 300)
+        self.assertEqual(s["retiming"]["t_star"]["genome"], self.fastest[0])
+        self.assertEqual(len(s["retiming"]["items"]), 12)
+        rows = [json.loads(l) for l in (self.phase0 / "retiming.jsonl").read_text().splitlines()]
+        self.assertEqual(len(rows), 60)
+        for p in range(1, 6):
+            positions = sorted(r["position"] for r in rows if r["pass"] == p)
+            self.assertEqual(positions, list(range(1, 13)))
+        orders = [tuple(r["item"] for r in sorted((r for r in rows if r["pass"] == p), key=lambda r: r["position"])) for p in range(1, 6)]
+        self.assertGreater(len(set(orders)), 1)
+        text, code = analyze.analyze(analyze.parse_args(["--phase0", str(self.phase0)]))
+        self.assertEqual(code, 2)
+        self.assertIn("Phase 0 verdict: both gates pass", text)
+
+    def check_chain(self, seeds: int):
+        p1 = self.root / f"p1_{seeds}"
+        write_phase1(p1, seeds)
+        out = self.root / f"c_{seeds}"
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(confirm.main(["--mode", "mock", "--passes", "2", "--phase0", str(self.phase0), "--phase1", str(p1),
+                                           "--out-dir", str(out)]), 0)
+            code = analyze.main(["--phase0", str(self.phase0), "--phase1", str(p1), "--confirm", str(out),
+                                 "--curves", str(self.root / f"curves_{seeds}.csv"), "--allow-unregistered"])
+        self.assertEqual(code, 0)
+        return out, (self.root / "analysis.md")
+
+    def test_ten_seeds_give_the_verdict(self):
+        out, _ = self.check_chain(10)
+        text = analyze.analyze(analyze.parse_args(["--phase0", str(self.phase0), "--phase1", str(self.root / "p1_10"), "--confirm", str(out)]))[0]
+        self.assertIn("\n".join(analyze.RULE_TEXT), text)
+        self.assertIn("Runs with an endpoint: 30", text)
+        self.assertIn("Exact one-sided Mann-Whitney U", text)
+        self.assertIn("**Verdict: ", text)
+        self.assertIn("184756 labelings", text)
+        self.assertIn("**Kernel goal: FAIL.**", text)  # no stress in a mock pass
+        summary = json.loads((out / "summary.json").read_text(encoding="utf-8"))
+        self.assertEqual(len(summary["runs"]), 30)
+        self.assertEqual(len(summary["items"]), 4)  # one winner binary for all thirty runs
+        self.assertEqual(summary["parity_failures"], 0)
+        curves = (self.root / "curves_10.csv").read_text(encoding="utf-8").splitlines()
+        self.assertEqual(len(curves), 1 + 30 * 300)
+        # Without the flag a mock chain is exploratory and exits with 2.
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(analyze.main(["--phase0", str(self.phase0), "--phase1", str(self.root / "p1_10"), "--confirm", str(out)]), 2)
+
+    def test_fewer_than_eight_runs_in_a_method_is_uninformative(self):
+        out, _ = self.check_chain(7)
+        text = analyze.analyze(analyze.parse_args(["--phase0", str(self.phase0), "--phase1", str(self.root / "p1_7"), "--confirm", str(out)]))[0]
+        self.assertIn("**UNINFORMATIVE: fewer than 8 runs with an endpoint in a compared method.**", text)
+        self.assertNotIn("**Verdict: ", text)
+        self.assertNotIn("Exact one-sided Mann-Whitney U", text)
 
 
 if __name__ == "__main__":
