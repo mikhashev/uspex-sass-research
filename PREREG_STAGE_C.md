@@ -45,9 +45,12 @@ method runs.
   the measured A/A floor).
 - Stock is `Genome.baseline()`, built and timed through the same evaluator as every candidate.
   The upstream-built harness is used only for `--test-only`.
-- GPU telemetry (temperature, power, SM clock) is read from sysfs before and after each harness
-  call, outside the timed regions, and recorded. It is not used to exclude, repeat or weight any
-  timing.
+- GPU state (SM and memory clock, temperature, power, performance state, throttle reasons) is
+  read through NVML or `nvidia-smi` before and after each harness call, outside every timed
+  region, and recorded. (The open kernel module on host B exposes no GPU sensors in sysfs.) It
+  is recorded only, never used to exclude, repeat or weigh a timing. The reads happen the same
+  way in every phase, the A/A floor and the shakedown included, so the pause they add between
+  harness calls is the same for every timing that is compared.
 - Method hyperparameters as in `search/algorithms.py` at the freezing commit (USPEX: population
   8, elites 2, relaxation steps 2, niching distance 0.12; local: 8 neighbours + 4 mutations).
   They are not tuned after any Stage C data exist.
