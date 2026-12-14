@@ -1,0 +1,147 @@
+
+== Qwen3-0.6B-Q4_K_M.gguf
+    A: 2550 us a decode step, embedding to the last kernel (profiled; by call [2567.8, 2532.7]); 271 kernels a step, 254 steps read in 2 call(s)
+    C: 2364 us a decode step, embedding to the last kernel (profiled; by call [2363.9, 2364.9]); 271 kernels a step, 254 steps read in 2 call(s)
+    A, by stage
+                                                          us/step   share
+    RMSNorm                                                141.60   5.55 %
+    Q, K and V                                             445.87  17.48 %
+    Attention and RoPE                                     602.28  23.62 %
+    Activation packing                                      88.87   3.48 %
+    O projection                                           207.36   8.13 %
+    Gate, Up and SwiGLU                                    392.83  15.40 %
+    Down projection                                        284.47  11.15 %
+    LM head                                                380.87  14.93 %
+    Select token                                             6.07   0.24 %
+    C, by stage
+                                                          us/step   share
+    RMSNorm                                                139.75   5.91 %
+    Q, K and V                                             328.08  13.88 %
+    Attention and RoPE                                     598.25  25.30 %
+    Activation packing                                      87.65   3.71 %
+    O projection                                           167.49   7.08 %
+    Gate, Up and SwiGLU                                    391.08  16.54 %
+    Down projection                                        265.53  11.23 %
+    LM head                                                380.57  16.10 %
+    Select token                                             6.02   0.25 %
+    A, by kernel
+                                                          us/step   share launches
+    k_rmsnorm_q8_1                                         141.60   5.55 %     57.0
+    k_matvec_q4_k_q8_1_4w                                  701.76  27.52 %     70.0
+    k_matvec_q6_k_q8_1_4w                                  235.94   9.25 %     28.0
+    k_fused_qk_rope_gqa                                    602.28  23.62 %     28.0
+    k_quant_q8_1_vec                                        88.87   3.48 %     56.0
+    k_matvec_swiglu_q4_k_q8_1                              392.83  15.40 %     28.0
+    k_matvec_q6_k_q8_1                                     380.87  14.93 %      1.0
+    k_argmax_p1                                              3.79   0.15 %      1.0
+    k_argmax_p2                                              2.29   0.09 %      1.0
+    C, by kernel
+                                                          us/step   share launches
+    k_rmsnorm_q8_1                                         139.75   5.91 %     57.0
+    k_matvec_q4_k_q8_1                                     526.71  22.28 %     70.0
+    k_matvec_q6_k_q8_1_4w                                  234.39   9.91 %     28.0
+    k_fused_qk_rope_gqa                                    598.25  25.30 %     28.0
+    k_quant_q8_1_vec                                        87.65   3.71 %     56.0
+    k_matvec_swiglu_q4_k_q8_1                              391.08  16.54 %     28.0
+    k_matvec_q6_k_q8_1                                     380.57  16.10 %      1.0
+    k_argmax_p1                                              3.71   0.16 %      1.0
+    k_argmax_p2                                              2.31   0.10 %      1.0
+
+== Qwen3-1.7B-Q4_K_M.gguf
+    A: 4716 us a decode step, embedding to the last kernel (profiled; by call [4719.7, 4711.8]); 271 kernels a step, 254 steps read in 2 call(s)
+    C: 4626 us a decode step, embedding to the last kernel (profiled; by call [4630.5, 4621.6]); 271 kernels a step, 254 steps read in 2 call(s)
+    A, by stage
+                                                          us/step   share
+    RMSNorm                                                151.93   3.22 %
+    Q, K and V                                             578.34  12.26 %
+    Attention and RoPE                                     603.43  12.80 %
+    Activation packing                                      91.37   1.94 %
+    O projection                                           349.97   7.42 %
+    Gate, Up and SwiGLU                                   1351.19  28.65 %
+    Down projection                                        841.85  17.85 %
+    LM head                                                741.61  15.73 %
+    Select token                                             6.08   0.13 %
+    C, by stage
+                                                          us/step   share
+    RMSNorm                                                151.85   3.28 %
+    Q, K and V                                             551.14  11.91 %
+    Attention and RoPE                                     603.34  13.04 %
+    Activation packing                                      91.29   1.97 %
+    O projection                                           289.32   6.25 %
+    Gate, Up and SwiGLU                                   1351.24  29.21 %
+    Down projection                                        840.64  18.17 %
+    LM head                                                741.68  16.03 %
+    Select token                                             5.56   0.12 %
+    A, by kernel
+                                                          us/step   share launches
+    k_rmsnorm_q8_1                                         151.93   3.22 %     57.0
+    k_matvec_q4_k_q8_1_4w                                 1189.75  25.23 %     70.0
+    k_matvec_q6_k_q8_1_4w                                  580.40  12.31 %     28.0
+    k_fused_qk_rope_gqa                                    603.43  12.80 %     28.0
+    k_quant_q8_1_vec                                        91.37   1.94 %     56.0
+    k_matvec_swiglu_q4_k_q8_1                             1351.19  28.65 %     28.0
+    k_matvec_q6_k_q8_1                                     741.61  15.73 %      1.0
+    k_argmax_p1                                              3.77   0.08 %      1.0
+    k_argmax_p2                                              2.31   0.05 %      1.0
+    C, by kernel
+                                                          us/step   share launches
+    k_rmsnorm_q8_1                                         151.85   3.28 %     57.0
+    k_matvec_q4_k_q8_1                                     728.80  15.75 %     56.0
+    k_matvec_q6_k_q8_1_4w                                  579.89  12.54 %     28.0
+    k_fused_qk_rope_gqa                                    603.34  13.04 %     28.0
+    k_quant_q8_1_vec                                        91.29   1.97 %     56.0
+    k_matvec_swiglu_q4_k_q8_1                             1351.24  29.21 %     28.0
+    k_matvec_q4_k_q8_1_4w                                  372.41   8.05 %     14.0
+    k_matvec_q6_k_q8_1                                     741.68  16.03 %      1.0
+    k_argmax_p1                                              3.48   0.08 %      1.0
+    k_argmax_p2                                              2.08   0.04 %      1.0
+
+== Qwen3-4B-Q4_K_M.gguf
+    A: 9587 us a decode step, embedding to the last kernel (profiled; by call [9586.9, 9587.0]); 347 kernels a step, 254 steps read in 2 call(s)
+    C: 9533 us a decode step, embedding to the last kernel (profiled; by call [9529.7, 9536.5]); 347 kernels a step, 254 steps read in 2 call(s)
+    A, by stage
+                                                          us/step   share
+    RMSNorm                                                201.44   2.10 %
+    Q, K and V                                            1234.16  12.87 %
+    Attention and RoPE                                     930.23   9.70 %
+    Activation packing                                     120.58   1.26 %
+    O projection                                           840.31   8.77 %
+    Gate, Up and SwiGLU                                   3310.71  34.53 %
+    Down projection                                       2018.80  21.06 %
+    LM head                                                924.58   9.64 %
+    Select token                                             6.16   0.06 %
+    C, by stage
+                                                          us/step   share
+    RMSNorm                                                200.80   2.11 %
+    Q, K and V                                            1185.30  12.43 %
+    Attention and RoPE                                     928.11   9.74 %
+    Activation packing                                     120.17   1.26 %
+    O projection                                           839.21   8.80 %
+    Gate, Up and SwiGLU                                   3311.33  34.74 %
+    Down projection                                       2017.61  21.16 %
+    LM head                                                924.43   9.70 %
+    Select token                                             6.13   0.06 %
+    A, by kernel
+                                                          us/step   share launches
+    k_rmsnorm_q8_1                                         201.44   2.10 %     73.0
+    k_matvec_q4_k_q8_1_4w                                 2243.86  23.41 %     72.0
+    k_matvec_q6_k_q8_1_4w                                 1295.37  13.51 %     36.0
+    k_fused_qk_rope_gqa                                    930.23   9.70 %     36.0
+    k_quant_q8_1_vec                                       120.58   1.26 %     72.0
+    k_matvec_swiglu_q4_k_q8_1                             3310.71  34.53 %     36.0
+    k_matvec_q4_k_q8_1                                     554.04   5.78 %     18.0
+    k_matvec_q6_k_q8_1                                     924.58   9.64 %      1.0
+    k_argmax_p1                                              3.83   0.04 %      1.0
+    k_argmax_p2                                              2.33   0.02 %      1.0
+    C, by kernel
+                                                          us/step   share launches
+    k_rmsnorm_q8_1                                         200.80   2.11 %     73.0
+    k_matvec_q4_k_q8_1                                    1021.51  10.72 %     36.0
+    k_matvec_q6_k_q8_1_4w                                 1293.32  13.57 %     36.0
+    k_fused_qk_rope_gqa                                    928.11   9.74 %     36.0
+    k_quant_q8_1_vec                                       120.17   1.26 %     72.0
+    k_matvec_q4_k_q8_1_4w                                 1727.29  18.12 %     54.0
+    k_matvec_swiglu_q4_k_q8_1                             3311.33  34.74 %     36.0
+    k_matvec_q6_k_q8_1                                     924.43   9.70 %      1.0
+    k_argmax_p1                                              3.80   0.04 %      1.0
+    k_argmax_p2                                              2.33   0.02 %      1.0

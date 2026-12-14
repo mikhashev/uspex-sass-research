@@ -12,7 +12,7 @@ run; each is described in its section. `stand_in_engine.py` is a stand-in for th
 prints on the streams the engine prints on, for dry-runs; `test_three_arms.py` and
 `test_e2e_analyze.py` hold the reader of the driver, its criteria and the analysis to the real
 records of step 0 and to dry-runs. `profile_decode.py` drives the decode profile on a profiling
-build of the engine (not run yet; its section is the last one), `stand_in_profile_engine.py` is
+build of the engine (made once; its section is the last one), `stand_in_profile_engine.py` is
 its stand-in and `test_profile_decode.py` holds it to the record format of the engine and to
 dry-runs.
 The main run (`main_run/`) is the registered end-to-end check, completed; the rest is not registered.
@@ -759,7 +759,7 @@ kernel by 3.7 % to 6.0 % on `3072x2048`, `2048x2048` and `5120x2560` (the later 
 slower) and by at most 0.7 % on the other three. The candidate against stock for one kernel
 repeats between the sessions within 1.4 points on these six shapes.
 
-## The decode profile: `profile_decode.py` (not run yet)
+## The decode profile: `profile_decode.py`, `profile_decode/`
 
 To see where the time of a decode step goes before the next target is chosen. The engine has a
 profiling build, `make -C 00-engine/kernels/sm86/dense BUILD=build/profile
@@ -782,17 +782,123 @@ where the time goes and are not the speed of the engine.
 
 It is dry-run on a stand-in that writes the records in the format the engine's source has, with
 a kernel pack the test assembles, so that the names are read with `nm` as in a run; the reader
-is held to figures worked out by hand. The reader has not seen a trace of the engine yet: the
-format is met at the first call of the run, and a mismatch stops the run there, after one call,
-with the trace kept.
+is held to figures worked out by hand.
 
-No call has been made. The run waits for the word for it, after the pull request of the
-dispatcher rule is opened, and its command is then:
+**The run**, on the word for it: started at 18:01:18Z, over at 18:02:24Z, the tree clean at
+`de0d57d` with `--require-clean`, the exit code 0, no stop. Twelve calls, two engines, three
+files, two rounds, the order of the engines turned between the rounds; every call exited 0;
+308 lines in the kernel log, none with Xid; the card 29 to 51 C, up to 162 W. The reader met the
+format of the engine at the first call: every trace holds one chain of the prefill (272 records,
+348 on the 4B file) and 127 chains of the decode steps, 271 kernels each (347 on the 4B file),
+254 steps read per engine and file. The two descriptors of every call are in the folder with the
+engine's stderr, the calls in `calls.jsonl`, the summary in `summary.json`, the tables in
+`profile.txt`; the descriptor 4 stayed empty (the host writes to it on the sampled path only).
 
-    python3 artifacts/e2e_t_ef/profile_decode.py --arm A=<checkout of arm A>/build/profile/asm-llm-gpu \
-        --arm C=<checkout of arm C>/build/profile/asm-llm-gpu --models <models> \
-        --names Qwen3-0.6B-Q4_K_M.gguf,Qwen3-1.7B-Q4_K_M.gguf,Qwen3-4B-Q4_K_M.gguf --layers 28,28,36 \
-        --rounds 2 --bench-pp 512 --tokens 128 --seed 42 --gpu 0 --require-clean \
-        --out-dir artifacts/e2e_t_ef/profile_decode
+Per decode step, embedding to the last kernel, on the profiling builds (so a little more than
+the plain build's step, and not its speed): by stage and by kernel, with the launches a step.
 
-twelve calls, about a minute of the card.
+
+**Qwen3-0.6B-Q4_K_M** (28 layers, 271 kernels a step; a step 2550 us on A, 2364 us on C, by call [2567.8, 2532.7] and [2363.9, 2364.9])
+
+| stage | A: us | A: share | C: us | C: share |
+|---|---:|---:|---:|---:|
+| RMSNorm | 141.6 | 5.55 % | 139.7 | 5.91 % |
+| Q, K and V | 445.9 | 17.48 % | 328.1 | 13.88 % |
+| Attention and RoPE | 602.3 | 23.62 % | 598.2 | 25.30 % |
+| Activation packing | 88.9 | 3.48 % | 87.6 | 3.71 % |
+| O projection | 207.4 | 8.13 % | 167.5 | 7.08 % |
+| Gate, Up and SwiGLU | 392.8 | 15.40 % | 391.1 | 16.54 % |
+| Down projection | 284.5 | 11.15 % | 265.5 | 11.23 % |
+| LM head | 380.9 | 14.93 % | 380.6 | 16.10 % |
+| Select token | 6.1 | 0.24 % | 6.0 | 0.25 % |
+
+| kernel | A: launches | A: us | A: share | C: launches | C: us | C: share |
+|---|---:|---:|---:|---:|---:|---:|
+| `k_fused_qk_rope_gqa` | 28 | 602.3 | 23.62 % | 28 | 598.2 | 25.30 % |
+| `k_matvec_swiglu_q4_k_q8_1` | 28 | 392.8 | 15.40 % | 28 | 391.1 | 16.54 % |
+| `k_matvec_q6_k_q8_1` | 1 | 380.9 | 14.93 % | 1 | 380.6 | 16.10 % |
+| `k_matvec_q4_k_q8_1_4w` | 70 | 701.8 | 27.52 % | - | - | - |
+| `k_matvec_q4_k_q8_1` | - | - | - | 70 | 526.7 | 22.28 % |
+| `k_matvec_q6_k_q8_1_4w` | 28 | 235.9 | 9.25 % | 28 | 234.4 | 9.91 % |
+| `k_rmsnorm_q8_1` | 57 | 141.6 | 5.55 % | 57 | 139.7 | 5.91 % |
+| `k_quant_q8_1_vec` | 56 | 88.9 | 3.48 % | 56 | 87.6 | 3.71 % |
+| `k_argmax_p1` | 1 | 3.8 | 0.15 % | 1 | 3.7 | 0.16 % |
+| `k_argmax_p2` | 1 | 2.3 | 0.09 % | 1 | 2.3 | 0.10 % |
+
+**Qwen3-1.7B-Q4_K_M** (28 layers, 271 kernels a step; a step 4716 us on A, 4626 us on C, by call [4719.7, 4711.8] and [4630.5, 4621.6])
+
+| stage | A: us | A: share | C: us | C: share |
+|---|---:|---:|---:|---:|
+| RMSNorm | 151.9 | 3.22 % | 151.8 | 3.28 % |
+| Q, K and V | 578.3 | 12.26 % | 551.1 | 11.91 % |
+| Attention and RoPE | 603.4 | 12.80 % | 603.3 | 13.04 % |
+| Activation packing | 91.4 | 1.94 % | 91.3 | 1.97 % |
+| O projection | 350.0 | 7.42 % | 289.3 | 6.25 % |
+| Gate, Up and SwiGLU | 1351.2 | 28.65 % | 1351.2 | 29.21 % |
+| Down projection | 841.8 | 17.85 % | 840.6 | 18.17 % |
+| LM head | 741.6 | 15.73 % | 741.7 | 16.03 % |
+| Select token | 6.1 | 0.13 % | 5.6 | 0.12 % |
+
+| kernel | A: launches | A: us | A: share | C: launches | C: us | C: share |
+|---|---:|---:|---:|---:|---:|---:|
+| `k_matvec_swiglu_q4_k_q8_1` | 28 | 1351.2 | 28.65 % | 28 | 1351.2 | 29.21 % |
+| `k_matvec_q4_k_q8_1_4w` | 70 | 1189.8 | 25.23 % | 14 | 372.4 | 8.05 % |
+| `k_matvec_q6_k_q8_1` | 1 | 741.6 | 15.73 % | 1 | 741.7 | 16.03 % |
+| `k_fused_qk_rope_gqa` | 28 | 603.4 | 12.80 % | 28 | 603.3 | 13.04 % |
+| `k_matvec_q6_k_q8_1_4w` | 28 | 580.4 | 12.31 % | 28 | 579.9 | 12.54 % |
+| `k_matvec_q4_k_q8_1` | - | - | - | 56 | 728.8 | 15.75 % |
+| `k_rmsnorm_q8_1` | 57 | 151.9 | 3.22 % | 57 | 151.8 | 3.28 % |
+| `k_quant_q8_1_vec` | 56 | 91.4 | 1.94 % | 56 | 91.3 | 1.97 % |
+| `k_argmax_p1` | 1 | 3.8 | 0.08 % | 1 | 3.5 | 0.08 % |
+| `k_argmax_p2` | 1 | 2.3 | 0.05 % | 1 | 2.1 | 0.04 % |
+
+**Qwen3-4B-Q4_K_M** (36 layers, 347 kernels a step; a step 9587 us on A, 9533 us on C, by call [9586.9, 9587.0] and [9529.7, 9536.5])
+
+| stage | A: us | A: share | C: us | C: share |
+|---|---:|---:|---:|---:|
+| RMSNorm | 201.4 | 2.10 % | 200.8 | 2.11 % |
+| Q, K and V | 1234.2 | 12.87 % | 1185.3 | 12.43 % |
+| Attention and RoPE | 930.2 | 9.70 % | 928.1 | 9.74 % |
+| Activation packing | 120.6 | 1.26 % | 120.2 | 1.26 % |
+| O projection | 840.3 | 8.77 % | 839.2 | 8.80 % |
+| Gate, Up and SwiGLU | 3310.7 | 34.53 % | 3311.3 | 34.74 % |
+| Down projection | 2018.8 | 21.06 % | 2017.6 | 21.16 % |
+| LM head | 924.6 | 9.64 % | 924.4 | 9.70 % |
+| Select token | 6.2 | 0.06 % | 6.1 | 0.06 % |
+
+| kernel | A: launches | A: us | A: share | C: launches | C: us | C: share |
+|---|---:|---:|---:|---:|---:|---:|
+| `k_matvec_swiglu_q4_k_q8_1` | 36 | 3310.7 | 34.53 % | 36 | 3311.3 | 34.74 % |
+| `k_matvec_q4_k_q8_1_4w` | 72 | 2243.9 | 23.41 % | 54 | 1727.3 | 18.12 % |
+| `k_matvec_q6_k_q8_1_4w` | 36 | 1295.4 | 13.51 % | 36 | 1293.3 | 13.57 % |
+| `k_fused_qk_rope_gqa` | 36 | 930.2 | 9.70 % | 36 | 928.1 | 9.74 % |
+| `k_matvec_q6_k_q8_1` | 1 | 924.6 | 9.64 % | 1 | 924.4 | 9.70 % |
+| `k_matvec_q4_k_q8_1` | 18 | 554.0 | 5.78 % | 36 | 1021.5 | 10.72 % |
+| `k_rmsnorm_q8_1` | 73 | 201.4 | 2.10 % | 73 | 200.8 | 2.11 % |
+| `k_quant_q8_1_vec` | 72 | 120.6 | 1.26 % | 72 | 120.2 | 1.26 % |
+| `k_argmax_p1` | 1 | 3.8 | 0.04 % | 1 | 3.8 | 0.04 % |
+| `k_argmax_p2` | 1 | 2.3 | 0.02 % | 1 | 2.3 | 0.02 % |
+Read from it:
+
+- **What the rule took off, and where.** The plain Q4_K matvecs are 70 launches on the 0.6B and
+  1.7B files and 90 on the 4B file. On A all of them but eighteen on the 4B file are the
+  four-warp kernel; on C they are 70, 56 and 36 launches of the one-warp kernel. Their time went
+  from 701.8 to 526.7 us (25 % of it, 6.9 % of the step) on the 0.6B file, from 1189.8 to 1101.2 us
+  (7.4 %, 1.9 % of the step) on the 1.7B file, and from 2797.9 to 2748.8 us (1.8 %, 0.5 % of
+  the step) on the 4B file: the pattern of the verdicts of the main run, in the profile.
+- **What is left, by share.** The fused Gate and Up projection with SwiGLU, one launch a layer
+  (`k_matvec_swiglu_q4_k_q8_1`, a one-warp Q4_K kernel over twice the intermediate width), is
+  16.5 % of a step on the 0.6B file, 29.2 % on the 1.7B and 34.7 % on the 4B file, the largest
+  kernel on the two larger files and on all three together. Then, on C: attention
+  (`k_fused_qk_rope_gqa`) 25.3 / 13.0 / 9.7 %, the LM head (`k_matvec_q6_k_q8_1`, one launch,
+  Q6_K) 16.1 / 16.0 / 9.7 %, the Q6_K four-warp matvec (28 or 36 launches) 9.9 / 12.5 / 13.6 %,
+  and the plain Q4_K matvecs that remain 22.3 / 23.8 / 28.8 %.
+- **The floor of a chained launch.** The least of the kernels take 1.6 us (`k_quant_q8_1_vec`,
+  56 or 72 launches) and 2.3 us (`k_argmax_p2`) a launch: that is about what one QMD after
+  another costs at this length, and it is in every kernel's time here. With 271 or 347 kernels a
+  step it is of the order of 400 us of a 0.6B step and 500 us of a 4B step; the shares of the
+  small kernels are mostly that, and a kernel's share is an upper bound on what making it free
+  would gain.
+- **Outside the graph.** The step as read here is 2550 us on A for the 0.6B file, where the plain
+  build takes 2708 us a token; the rest is the host between two chains, and the profiled build's
+  own work among it. Nothing here says how that part splits.

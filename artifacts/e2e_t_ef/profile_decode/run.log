@@ -1,0 +1,86 @@
+cmd: --arm A=asm-llm-gpu --arm C=asm-llm-gpu --models <qwen3-gguf> --names Qwen3-0.6B-Q4_K_M.gguf,Qwen3-1.7B-Q4_K_M.gguf,Qwen3-4B-Q4_K_M.gguf --layers 28,28,36 --rounds 2 --bench-pp 512 --tokens 128 --seed 42 --gpu 0 --require-clean --out-dir artifacts/e2e_t_ef/profile_decode
+utc_start: 2026-12-14T18:01:18Z
+git_head: de0d57d0658d22a18919013aae8843e7dd26b4d0
+git_dirty: False
+llm_asm_head: f7b06d2ef3ce98a09e7fc4d4a598528214cc0bb6
+search_sha256: {"__init__.py": "db7984ee5c00e963", "algorithms.py": "68f13da5ca83b0f5", "dag.py": "9f1a6697b81e612a", "emitter.py": "e3e3cc221980087e", "evaluator.py": "19c6afcc9e0c95c7", "genome.py": "db416c7836038c9b", "run_search.py": "2c447a6add7be116", "test_search.py": "42e9331457479304"}
+--- output ---
+{
+ "purpose": "where the time of a decode step goes, kernel by kernel, on profiling builds of the engine; not the speed of the engine",
+ "gpu": {
+  "source": "nvml",
+  "reading": {
+   "utc": "2026-12-14T18:01:18Z",
+   "sm_clock_mhz": 210,
+   "mem_clock_mhz": 405,
+   "temp_c": 29,
+   "power_w": 4.028,
+   "pstate": "P8",
+   "util_pct": 0,
+   "throttle_reasons": "0x0000000000000001"
+  },
+  "nvml": "agrees with nvidia-smi"
+ },
+ "engines": {
+  "A": {
+   "file": "asm-llm-gpu",
+   "sha256": "ce5c58d7f02caec52e2568828191cbe1d5a1654c28c169e7e67e9a5c5126ab8d",
+   "bytes": 328208,
+   "pack_sha256": "8e954896c39cdac3af247f01992bf07d87e08145a1680afca8e89fcb3737988a",
+   "checkout_head": "7bf08c0c0b248beb92035af84e86d1f6c74c13fb",
+   "checkout_status": "",
+   "kernels_in_pack": 62
+  },
+  "C": {
+   "file": "asm-llm-gpu",
+   "sha256": "22a0f2342ac0776db6521806d31d9ca022c06e6622db4253ba0e7d2ce5be36bf",
+   "bytes": 328208,
+   "pack_sha256": "8e954896c39cdac3af247f01992bf07d87e08145a1680afca8e89fcb3737988a",
+   "checkout_head": "9d44fe064e03e23bb9765e846f43a491c60beef0",
+   "checkout_status": "",
+   "kernels_in_pack": 62
+  }
+ },
+ "setting": {
+  "gpu": 0,
+  "bench_pp": 512,
+  "tokens": 128,
+  "seed": 42,
+  "rounds": 2
+ },
+ "models": [
+  {
+   "file": "Qwen3-0.6B-Q4_K_M.gguf",
+   "layers": 28
+  },
+  {
+   "file": "Qwen3-1.7B-Q4_K_M.gguf",
+   "layers": 28
+  },
+  {
+   "file": "Qwen3-4B-Q4_K_M.gguf",
+   "layers": 36
+  }
+ ]
+}
+
+== Qwen3-0.6B-Q4_K_M.gguf, 0.40 GB, sha256 ac2d97712095a558, 28 layers
+   A round 1: exit 0, 1.649 s; 127 decode steps of 271 kernels, 2568 us a step, embedding to the last kernel (profiled)
+   C round 1: exit 0, 1.667 s; 127 decode steps of 271 kernels, 2364 us a step, embedding to the last kernel (profiled)
+   C round 2: exit 0, 1.59 s; 127 decode steps of 271 kernels, 2365 us a step, embedding to the last kernel (profiled)
+   A round 2: exit 0, 1.617 s; 127 decode steps of 271 kernels, 2533 us a step, embedding to the last kernel (profiled)
+
+== Qwen3-1.7B-Q4_K_M.gguf, 1.11 GB, sha256 b139949c5bd74937, 28 layers
+   A round 1: exit 0, 3.555 s; 127 decode steps of 271 kernels, 4720 us a step, embedding to the last kernel (profiled)
+   C round 1: exit 0, 3.534 s; 127 decode steps of 271 kernels, 4631 us a step, embedding to the last kernel (profiled)
+   C round 2: exit 0, 3.708 s; 127 decode steps of 271 kernels, 4622 us a step, embedding to the last kernel (profiled)
+   A round 2: exit 0, 3.722 s; 127 decode steps of 271 kernels, 4712 us a step, embedding to the last kernel (profiled)
+
+== Qwen3-4B-Q4_K_M.gguf, 2.50 GB, sha256 7485fe6f11af2943, 36 layers
+   A round 1: exit 0, 7.842 s; 127 decode steps of 347 kernels, 9587 us a step, embedding to the last kernel (profiled)
+   C round 1: exit 0, 7.838 s; 127 decode steps of 347 kernels, 9530 us a step, embedding to the last kernel (profiled)
+   C round 2: exit 0, 7.665 s; 127 decode steps of 347 kernels, 9537 us a step, embedding to the last kernel (profiled)
+   A round 2: exit 0, 7.42 s; 127 decode steps of 347 kernels, 9587 us a step, embedding to the last kernel (profiled)
+--- end ---
+utc_end: 2026-12-14T18:02:24Z
+exit_code: 0
