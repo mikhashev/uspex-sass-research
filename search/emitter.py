@@ -343,12 +343,21 @@ def _emit_loop(genome: Genome, *, is_4w: bool, tag: str, sm120: bool = False) ->
             "XDS0": bxds, "XDS1": bxds, "XDS2": bxds, "XDS3": bxds,
         }
 
-    def _emit_load_group(kinds: Sequence[str], regs: dict[str, int], bars: dict[str, int], pred: str | None = None, stall_map: dict[str, int] | None = None) -> None:
+    def _emit_load_group(
+        kinds: Sequence[str],
+        regs: dict[str, int],
+        bars: dict[str, int],
+        pred: str | None = None,
+        stall_map: dict[str, int] | None = None,
+        *,
+        ensure_bar_ready: bool = False,
+    ) -> None:
         idx_map = {k: i for i, k in enumerate(("hdr", "qs", "xq", "xds"))}
-        for k in genome.load_order:
-            if k not in kinds:
-                continue
+        active = [k for k in genome.load_order if k in kinds]
+        for pos, k in enumerate(active):
             st = stall_map[k] if stall_map else l_stalls[idx_map[k]]
+            if ensure_bar_ready and pos == len(active) - 1:
+                st = max(2, st)
             insns.append(_emit_ldg_slot(k, regs[k], bars[k], st, pred=pred, genome=genome))
 
     if pm == "baseline_w_pp":
@@ -357,6 +366,7 @@ def _emit_loop(genome: Genome, *, is_4w: bool, tag: str, sm120: bool = False) ->
             ("hdr", "qs", "xq", "xds"),
             {"hdr": 16, "qs": 20, "xq": 30, "xds": 32},
             {"hdr": 1, "qs": 1, "xq": 3, "xds": 4},
+            ensure_bar_ready=True,
         )
         insns.extend(_emit_advance(step_mult, is_4w, cnt_reg))
         insns.append(IRInsn(f".{tag}_lp:", "LABEL", "OTHER", label=f".{tag}_lp"))
@@ -372,7 +382,7 @@ def _emit_loop(genome: Genome, *, is_4w: bool, tag: str, sm120: bool = False) ->
         insns.append(
             IRInsn(f"    S_BRA .{tag}_done, PRED_NP1, CTRL_ALU(5)", "BRA", "ALU", pred_guard=("P1", True), stall=5, branch_target=f".{tag}_done", is_bra=True)
         )
-        _emit_load_group(("xq", "xds"), {"xq": 30, "xds": 32}, {"xq": 3, "xds": 4})
+        _emit_load_group(("xq", "xds"), {"xq": 30, "xds": 32}, {"xq": 3, "xds": 4}, ensure_bar_ready=True)
         insns.extend(_emit_advance(step_mult, is_4w, cnt_reg))
 
         _emit_load_group(
@@ -386,7 +396,7 @@ def _emit_loop(genome: Genome, *, is_4w: bool, tag: str, sm120: bool = False) ->
         insns.append(
             IRInsn(f"    S_BRA .{tag}_done, PRED_NP1, CTRL_ALU(5)", "BRA", "ALU", pred_guard=("P1", True), stall=5, branch_target=f".{tag}_done", is_bra=True)
         )
-        _emit_load_group(("xq", "xds"), {"xq": 30, "xds": 32}, {"xq": 3, "xds": 4})
+        _emit_load_group(("xq", "xds"), {"xq": 30, "xds": 32}, {"xq": 3, "xds": 4}, ensure_bar_ready=True)
         insns.extend(_emit_advance(step_mult, is_4w, cnt_reg))
         insns.append(IRInsn(f"    S_BRA .{tag}_lp, PRED_PT, CTRL_ALU(5)", "BRA", "ALU", stall=5, branch_target=f".{tag}_lp", is_bra=True))
         insns.append(IRInsn(f".{tag}_done:", "LABEL", "OTHER", label=f".{tag}_done"))
@@ -398,6 +408,7 @@ def _emit_loop(genome: Genome, *, is_4w: bool, tag: str, sm120: bool = False) ->
             ("hdr", "qs", "xq", "xds"),
             {"hdr": 16, "qs": 20, "xq": 30, "xds": 32},
             {"hdr": 1, "qs": 1, "xq": 3, "xds": 4},
+            ensure_bar_ready=True,
         )
         insns.extend(_emit_advance(step_mult, is_4w, cnt_reg))
         insns.append(IRInsn(f".{tag}_lp:", "LABEL", "OTHER", label=f".{tag}_lp"))
@@ -412,7 +423,7 @@ def _emit_loop(genome: Genome, *, is_4w: bool, tag: str, sm120: bool = False) ->
         insns.append(
             IRInsn(f"    S_BRA .{tag}_done, PRED_NP1, CTRL_ALU(5)", "BRA", "ALU", pred_guard=("P1", True), stall=5, branch_target=f".{tag}_done", is_bra=True)
         )
-        _emit_load_group(("xds",), {"xds": 32}, {"xds": 4})
+        _emit_load_group(("xds",), {"xds": 32}, {"xds": 4}, ensure_bar_ready=True)
         insns.extend(_emit_advance(step_mult, is_4w, cnt_reg))
 
         _emit_load_group(
@@ -425,7 +436,7 @@ def _emit_loop(genome: Genome, *, is_4w: bool, tag: str, sm120: bool = False) ->
         insns.append(
             IRInsn(f"    S_BRA .{tag}_done, PRED_NP1, CTRL_ALU(5)", "BRA", "ALU", pred_guard=("P1", True), stall=5, branch_target=f".{tag}_done", is_bra=True)
         )
-        _emit_load_group(("xds",), {"xds": 32}, {"xds": 4})
+        _emit_load_group(("xds",), {"xds": 32}, {"xds": 4}, ensure_bar_ready=True)
         insns.extend(_emit_advance(step_mult, is_4w, cnt_reg))
         insns.append(IRInsn(f"    S_BRA .{tag}_lp, PRED_PT, CTRL_ALU(5)", "BRA", "ALU", stall=5, branch_target=f".{tag}_lp", is_bra=True))
         insns.append(IRInsn(f".{tag}_done:", "LABEL", "OTHER", label=f".{tag}_done"))
@@ -446,7 +457,7 @@ def _emit_loop(genome: Genome, *, is_4w: bool, tag: str, sm120: bool = False) ->
     regs_a = {"hdr": 16, "qs": 20, "xq": 30, "xds": 32}
     regs_b = {"hdr": 14, "qs": 28, "xq": 18, "xds": 24}
 
-    _emit_load_group(("hdr", "qs", "xq", "xds"), regs_a, bars_a)
+    _emit_load_group(("hdr", "qs", "xq", "xds"), regs_a, bars_a, ensure_bar_ready=True)
     insns.extend(_emit_advance(step_mult, is_4w, cnt_reg))
     insns.append(IRInsn(f".{tag}_lp:", "LABEL", "OTHER", label=f".{tag}_lp"))
 
@@ -661,6 +672,11 @@ def verify_ir_static(ir_insns: list[IRInsn], *, sm120: bool = False) -> list[str
             errors.append(f"ILLEGAL_STALL_YIELD:{i}:{ins.op}:stall={ins.stall}:noyld={ins.noyld}")
         if ins.is_var_latency and ins.wr_bar >= 7:
             errors.append(f"MISSING_WR_BAR:{i}:{ins.op}")
+        bmask = (1 << ins.wr_bar if ins.wr_bar < 7 else 0) | (1 << ins.rd_bar if ins.rd_bar < 7 else 0)
+        if bmask and ins.stall < 2:
+            for t in succs(i):
+                if real[t].wait_mask & bmask:
+                    errors.append(f"BAR_VISIBILITY:{i}->{t}:stall={ins.stall}<2")
 
     # 2. Fixed-latency RAW & ISETP->@P guard distance.
     max_req = 13

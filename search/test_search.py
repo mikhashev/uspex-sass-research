@@ -116,6 +116,17 @@ class SearchOfflineTests(unittest.TestCase):
         )
         self.assertTrue(any(e.startswith("REG_CAP:") for e in reg_err), reg_err)
 
+        bar_err = verify_ir_static(
+            [
+                IRInsn("k:", "LABEL", "OTHER", label="k"),
+                IRInsn("S_LDG_E_128 R32, R12, 0, CTRL_WR_RD_WAIT(4, 0, 0, 1)", "LDG.E.128", "MEMORY", (32, 33, 34, 35), (12, 13), stall=1, wr_bar=4, rd_bar=0, is_var_latency=True),
+                IRInsn("S_IMAD_WIDE_U32_I R6, R21, 32, R6, CTRL_WAIT(1, 1)", "IMAD.WIDE.U32", "IMAD_WIDE", (6, 7), (21, 6, 7), stall=1, wait_mask=1),
+                IRInsn("S_EXIT PRED_PT, CTRL_ALU(5)", "EXIT", "OTHER", stall=5, is_exit=True),
+            ],
+            sm120=False,
+        )
+        self.assertTrue(any(e.startswith("BAR_VISIBILITY:") for e in bar_err), bar_err)
+
     def test_all_pipelines_and_transforms_pass_static_and_emu_parity(self) -> None:
         rng = random.Random(77)
         nvdisasm = _has_nvdisasm()
