@@ -25,8 +25,11 @@ Usage: stage_c_phase0.py --out-dir <dir> [--shape 5120 25600] [--variant 4w]
 
 Stock is the search's baseline genome through the search's evaluator, the object
 Phase 1 calls its baseline; a timing of any genome is one evaluation through that
-evaluator, as Phase 1 bills it. The output folder gets run.log, aa_floor.jsonl,
-scan.jsonl, retiming.jsonl and summary.json, which states which gate decided.
+evaluator, as Phase 1 bills it. Around every call of the harness the state of
+the GPU is read, before and after, outside the harness (gpu_telemetry.py), and
+written with the timing; it decides nothing. The output folder gets run.log,
+aa_floor.jsonl, scan.jsonl, retiming.jsonl and summary.json, which states
+which gate decided.
 
 On the GPU the script takes the registered settings only. A registered run also
 needs PREREG_STAGE_C.md to be FROZEN at the recorded commit and a clean tree.
@@ -42,10 +45,12 @@ from dataclasses import replace
 import hashlib
 import json
 import random
+import shutil
 import statistics
 import subprocess
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 from stage_c_common import open_run_log, registration_for, stage_provenance, _utc_now
@@ -54,6 +59,7 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
+import gpu_telemetry  # noqa: E402
 from hw_pipelines import BUILD_DIR, HARNESS_DIR, run, tests_failed  # noqa: E402
 from paths import DENSE_DIR  # noqa: E402
 from search.algorithms import default_start_genome  # noqa: E402
@@ -102,17 +108,56 @@ def pass_seeds(seed: int, passes: int) -> list[int]:
     return [rng.randrange(2 ** 32) for _ in range(passes)]
 
 
-def timed(backend, genome: Genome) -> dict:
-    """One timing as the search bills it, or the rejection."""
-    res = backend.evaluate(genome)
-    return {
-        "genome_key": genome.key(),
-        "status": res.status,
-        "reason": res.reason,
-        "elapsed_us": round(res.elapsed_us, 4) if res.elapsed_us is not None else None,
-        "binary_sha256": res.binary_sha256,
-        "eval_ms": round(res.eval_ms, 1),
-    }
+def prebuilt_of(genome: Genome, work: Path) -> dict:
+    """The genome's object, for the evaluator to take as built. A timing with telemetry
+    assembles first, so that the reading before the call is taken before the call and not
+    before the assembly. What does not assemble is left to the evaluator to reject."""
+    t0 = time.perf_counter()
+    ok, obj, _, sha, _ = assemble_candidate(genome, work, sm120=False)
+    if not ok or obj is None:
+        return {}
+    return {"prebuilt_obj": obj, "prebuilt_sha": sha, "compile_ms_override": (time.perf_counter() - t0) * 1000.0}
+
+
+def timed(backend, genome: Genome, telemetry: bool = False) -> dict:
+    """One timing as the search bills it, or the rejection. With telemetry, the state of the
+    GPU before and after the call, read outside the harness."""
+    work = tempfile.mkdtemp(prefix="stage_c_obj_") if telemetry else None
+    try:
+        prebuilt = prebuilt_of(genome, Path(work)) if telemetry else {}
+        before = gpu_telemetry.sample() if telemetry else None
+        res = backend.evaluate(genome, **prebuilt)
+        row = {
+            "genome_key": genome.key(),
+            "status": res.status,
+            "reason": res.reason,
+            "elapsed_us": round(res.elapsed_us, 4) if res.elapsed_us is not None else None,
+            "binary_sha256": res.binary_sha256,
+            "eval_ms": round(res.eval_ms, 1),
+        }
+        if telemetry:
+            row["telemetry"] = {"before": before, "after": gpu_telemetry.sample()}
+        return row
+    finally:
+        if work is not None:
+            shutil.rmtree(work, ignore_errors=True)
+
+
+def telemetry_of(row: dict) -> dict:
+    """The readings around a timing, where there are any."""
+    return {"telemetry": row["telemetry"]} if "telemetry" in row else {}
+
+
+def telemetry_summary(groups: dict[str, list[dict]]) -> dict:
+    """The readings of a run by stage, and all together: described, never a verdict's input."""
+    out = {"command": gpu_telemetry.COMMAND, "fields": list(gpu_telemetry.FIELDS)}
+    everything: list[dict] = []
+    for name, rows in groups.items():
+        readings = gpu_telemetry.all_readings(rows)
+        everything += readings
+        out[name] = gpu_telemetry.summarize(readings)
+    out["all"] = gpu_telemetry.summarize(everything)
+    return out
 
 
 def paired_noise(pairs: list[tuple[float, float]]) -> float:
@@ -188,14 +233,18 @@ def stock_check(work: Path) -> dict:
     return {"ok": all(k["equal"] for k in kernels.values()), "kernels": kernels}
 
 
-def instrument_check(timeout: float = 120.0) -> dict:
+def instrument_check(timeout: float = 120.0, telemetry: bool = False) -> dict:
     """The upstream-built harness passes --test-only: the fixed cases and one per table shape."""
     subprocess.run(["make", "-C", str(HARNESS_DIR), "SSE2=1", "all"], check=True, capture_output=True)
+    before = gpu_telemetry.sample() if telemetry else None
     status, rows = run(BUILD_DIR / "q81_bench", ["--test-only"], timeout)
+    if telemetry:
+        around = {"before": before, "after": gpu_telemetry.sample()}
     failed = tests_failed(rows)
     if status != "ok" or failed:
         raise RuntimeError(f"--test-only failed: {status} {failed[:3]}")
-    return {"status": status, "parity_rows": sum(r.get("kind") == "parity" for r in rows), "failed": failed}
+    return {"status": status, "parity_rows": sum(r.get("kind") == "parity" for r in rows), "failed": failed,
+            **({"telemetry": around} if telemetry else {})}
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
@@ -272,6 +321,8 @@ def main(argv: list[str] | None = None) -> int:
     check_settings(args)
     if args.out_dir.exists():
         raise FileExistsError(f"Output directory already exists: {args.out_dir}")
+    if args.mode == "gpu":
+        gpu_telemetry.require()
     provenance = stage_provenance()
     registration = registration_for(args.mode, args.shakedown, provenance, args.require_clean)
 
@@ -293,7 +344,8 @@ def run_phase0(args: argparse.Namespace, registration: dict, provenance: dict, u
         raise RuntimeError("the default combination is not on a Stage C pipeline")
 
     # 1. The instrument and the A/A floor.
-    checks = instrument_check() if instrument else {"status": "skipped", "reason": "no GPU in this mode"}
+    telemetry = args.mode == "gpu"
+    checks = instrument_check(telemetry=telemetry) if instrument else {"status": "skipped", "reason": "no GPU in this mode"}
     print(f"--test-only: {checks}", flush=True)
     with tempfile.TemporaryDirectory(prefix="stage_c_stock_") as tmp:
         is_stock = stock_check(Path(tmp))
@@ -309,7 +361,8 @@ def run_phase0(args: argparse.Namespace, registration: dict, provenance: dict, u
             if row["status"] != "ok":
                 raise RuntimeError(f"the stock did not time in the A/A floor: {row['reason']}")
             sides[side] = row["elapsed_us"]
-            aa_rows.append({"kind": "aa", "pair": i + 1, "side": side, "rounds": args.aa_rounds, "elapsed_us": row["elapsed_us"]})
+            aa_rows.append({"kind": "aa", "pair": i + 1, "side": side, "rounds": args.aa_rounds, "elapsed_us": row["elapsed_us"],
+                            **telemetry_of(row)})
         pairs.append((sides["A"], sides["B"]))
         print(f"A/A pair {i + 1}: A {sides['A']:.2f} us, B {sides['B']:.2f} us", flush=True)
     append_jsonl(args.out_dir / "aa_floor.jsonl", aa_rows)
@@ -326,15 +379,15 @@ def run_phase0(args: argparse.Namespace, registration: dict, provenance: dict, u
     scan_rows: list[dict] = []
     stock_us: list[float] = []
     for i, genome in enumerate(order, 1):
-        record = {"kind": "candidate", "scan_index": i, "genome": genome.to_dict(), **timed(backend, genome)}
+        record = {"kind": "candidate", "scan_index": i, "genome": genome.to_dict(), **timed(backend, genome, telemetry)}
         scan_rows.append(record)
         append_jsonl(args.out_dir / "scan.jsonl", [record])
         if i % args.stock_every == 0 or i == scanned:
-            s = timed(backend, stock)
+            s = timed(backend, stock, telemetry)
             if s["status"] != "ok":
                 raise RuntimeError(f"the stock did not time in the scan: {s['reason']}")
             stock_us.append(s["elapsed_us"])
-            append_jsonl(args.out_dir / "scan.jsonl", [{"kind": "stock", "after": i, "elapsed_us": s["elapsed_us"]}])
+            append_jsonl(args.out_dir / "scan.jsonl", [{"kind": "stock", "after": i, "elapsed_us": s["elapsed_us"], **telemetry_of(s)}])
             timed_so_far = [r["elapsed_us"] for r in scan_rows if r["status"] == "ok"]
             print(f"  {i}/{scanned}: stock {s['elapsed_us']:.2f} us, fastest so far "
                   f"{min(timed_so_far) if timed_so_far else float('nan'):.2f} us, {len(timed_so_far)} timed", flush=True)
@@ -355,11 +408,11 @@ def run_phase0(args: argparse.Namespace, registration: dict, provenance: dict, u
         random.Random(seed).shuffle(passes_order)
         for position, item in enumerate(passes_order, 1):
             genome = stock if item["item"] == "stock" else Genome.from_dict(item["genome"])
-            row = timed(backend, genome)
+            row = timed(backend, genome, telemetry)
             if row["status"] != "ok":
                 raise RuntimeError(f"a re-timed item did not time: {item['item'][:12]} {row['reason']}")
             retiming_rows.append({"pass": p, "position": position, "item": item["item"], "genome": item["genome"],
-                                  "seed": seed, "elapsed_us": row["elapsed_us"]})
+                                  "seed": seed, "elapsed_us": row["elapsed_us"], **telemetry_of(row)})
         append_jsonl(args.out_dir / "retiming.jsonl", [r for r in retiming_rows if r["pass"] == p])
     medians = {item["item"]: statistics.median(pass_times(retiming_rows, item["item"])) for item in items}
     candidates = [item for item in items if item["item"] != "stock"]
@@ -378,6 +431,8 @@ def run_phase0(args: argparse.Namespace, registration: dict, provenance: dict, u
         "settings": settings_of(args),
         "instrument_check": checks,
         "stock_check": is_stock,
+        "telemetry": telemetry_summary({"instrument_check": [checks], "aa_floor": aa_rows, "scan": scan_rows,
+                                        "retiming": retiming_rows}) if telemetry else None,
         "aa_floor": {"pairs_us": pairs, "diff_pct": [abs(x - y) / ((x + y) / 2) * 100 for x, y in pairs], "noise_pct": noise},
         "scan": {"scanned": scanned, "timed": len(scan_times), "rejected": rejected, "stock_us": stock_us,
                  "min_us": min(scan_times), "median_us": statistics.median(scan_times), "max_us": max(scan_times)},
@@ -412,6 +467,7 @@ def print_report(summary: dict) -> None:
         print(f"verdict: {summary['verdict']}, decided by {summary['decided_by']}; Phase 1 is not run")
     if not summary["registration"]["registered"]:
         print(f"purpose: {summary['registration']['purpose']}, not a registered result")
+    print(gpu_telemetry.describe(summary["telemetry"]))
 
 
 if __name__ == "__main__":

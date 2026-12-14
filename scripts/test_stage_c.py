@@ -28,6 +28,7 @@ import stage_c_analyze as analyze  # noqa: E402
 import stage_c_common as common  # noqa: E402
 import stage_c_confirm as confirm  # noqa: E402
 import stage_c_phase0 as phase0  # noqa: E402
+import gpu_telemetry  # noqa: E402
 from paths import find_tool  # noqa: E402
 from search.algorithms import default_start_genome  # noqa: E402
 from search.evaluator import EvalResult  # noqa: E402
@@ -245,6 +246,10 @@ class Registration(unittest.TestCase):
 
     def test_the_quoted_rule_is_the_one_in_the_registration(self):
         self.assertEqual(analyze.rule_text_at("HEAD"), analyze.RULE_TEXT)
+        # The rule's numbers are the script's.
+        rule = " ".join(analyze.RULE_TEXT)
+        self.assertIn(f"fewer than {analyze.MIN_RUNS} runs with an", rule)
+        self.assertIn(f"`p < {analyze.ALPHA}`", rule)
 
 
 @unittest.skipUnless(HAS_NASM, "needs nasm: the mock backend assembles every candidate")
@@ -281,6 +286,11 @@ class MockRun(unittest.TestCase):
         self.assertEqual(phase0.REGISTERED["aa_rounds"], phase0.REGISTERED["rounds"])
         self.assertEqual(len(s["aa_floor"]["pairs_us"]), 2)
         self.assertTrue(s["stock_check"]["ok"])
+        # No GPU, so no readings of one.
+        self.assertIsNone(s["telemetry"])
+        for name in ("aa_floor.jsonl", "scan.jsonl", "retiming.jsonl"):
+            rows = [json.loads(l) for l in (self.out / name).read_text(encoding="utf-8").splitlines()]
+            self.assertFalse(any("telemetry" in r for r in rows), name)
         if s["verdict"] == "UNINFORMATIVE":
             self.assertIn(s["decided_by"], ("gate A", "gate B", "gate A and gate B"))
         log = (self.out / "run.log").read_text(encoding="utf-8")
@@ -394,6 +404,91 @@ class StockCheck(unittest.TestCase):
             for name in phase0.KERNELS:
                 self.assertNotEqual(images[name], upstream[name])
             self.assertNotEqual(images[phase0.KERNELS[1]], (common.REPO_ROOT / "artifacts" / f"{phase0.KERNELS[1]}_sm86.bin").read_bytes())
+
+
+class Telemetry(unittest.TestCase):
+    """The readings of the GPU around a call of the harness: parsed, refused, kept apart."""
+
+    LINE = "210, 405, 29, 4.11, P8, 0, 0x0000000000000001\n"
+
+    def test_a_line_of_the_query_is_a_reading_and_anything_else_is_an_error(self):
+        reading = gpu_telemetry.parse(self.LINE)
+        self.assertEqual({k: reading[k] for k in gpu_telemetry.FIELDS},
+                         {"sm_clock_mhz": 210, "mem_clock_mhz": 405, "temp_c": 29, "power_w": 4.11, "pstate": "P8",
+                          "util_pct": 0, "throttle_reasons": "0x0000000000000001"})
+        self.assertIn("utc", reading)
+        for line in ("", "210, 405\n", "hot, 405, 29, 4.11, P8, 0, 0x0\n", "\n"):
+            self.assertIn("error", gpu_telemetry.parse(line), line)
+
+    def test_what_cannot_be_read_says_so_and_stops_a_run_before_it_starts(self):
+        real = gpu_telemetry.COMMAND
+        gpu_telemetry.COMMAND = ["nvidia-smi-where-there-is-none"]
+        try:
+            self.assertIn("error", gpu_telemetry.sample())
+            with self.assertRaises(RuntimeError):
+                gpu_telemetry.require()
+        finally:
+            gpu_telemetry.COMMAND = real
+
+    def test_a_timing_carries_the_readings_only_when_asked(self):
+        order = []
+        readings = iter([{"utc": "a", "sm_clock_mhz": 210}, {"utc": "b", "sm_clock_mhz": 1920}])
+        real_sample, real_assemble = gpu_telemetry.sample, phase0.assemble_candidate
+
+        def sample(timeout=10.0):
+            order.append("read")
+            return dict(next(readings))
+
+        def assemble(genome, work, sm120=False):
+            order.append("assemble")
+            return True, work / "candidate_kernels.o", None, "sha", "ok"
+
+        backend = FakeBackend({})
+        evaluate = backend.evaluate
+
+        def called(genome, **kwargs):
+            order.append(kwargs)
+            return evaluate(genome)
+
+        gpu_telemetry.sample, phase0.assemble_candidate, backend.evaluate = sample, assemble, called
+        try:
+            row = phase0.timed(backend, default_start_genome(phase0.STAGE_C_PIPELINES), True)
+            t = row["telemetry"]
+            # Assembled first, so that the reading before the call comes before the call.
+            self.assertEqual([o if isinstance(o, str) else "call" for o in order], ["assemble", "read", "call", "read"])
+            kwargs = order[2]
+            self.assertEqual(sorted(kwargs), ["compile_ms_override", "prebuilt_obj", "prebuilt_sha"])
+            self.assertEqual(kwargs["prebuilt_sha"], "sha")
+            self.assertFalse(Path(kwargs["prebuilt_obj"]).exists())  # the object's folder is gone afterwards
+            self.assertEqual((t["before"]["utc"], t["after"]["utc"]), ("a", "b"))
+            self.assertEqual(phase0.telemetry_of(row)["telemetry"]["after"]["sm_clock_mhz"], 1920)
+            # Without telemetry the evaluator is given the genome alone, as the search gives it.
+            order.clear()
+            row = phase0.timed(backend, default_start_genome(phase0.STAGE_C_PIPELINES))
+            self.assertEqual(order, [{}])
+            self.assertNotIn("telemetry", row)
+            self.assertEqual(phase0.telemetry_of(row), {})
+        finally:
+            gpu_telemetry.sample, phase0.assemble_candidate, backend.evaluate = real_sample, real_assemble, evaluate
+
+    def test_the_summary_of_the_readings_describes_and_decides_nothing(self):
+        quiet = {"utc": "a", "sm_clock_mhz": 210, "temp_c": 29, "power_w": 4.0, "pstate": "P8", "throttle_reasons": "0x1"}
+        busy = {"utc": "b", "sm_clock_mhz": 1920, "temp_c": 41, "power_w": 150.0, "pstate": "P2", "throttle_reasons": "0x0"}
+
+        def pair(after, before=quiet):
+            return {"before": before, "after": after}
+
+        s = gpu_telemetry.summarize([pair(busy), pair({**busy, "temp_c": 43, "sm_clock_mhz": 1890}), pair({"utc": "c", "error": "gone"}, {"error": "gone"})])
+        self.assertEqual((s["calls"], s["readings"]), (3, {"before": 2, "after": 2}))
+        self.assertEqual((s["temp_c"]["min"], s["temp_c"]["median"], s["temp_c"]["max"]), (41, 42, 43))
+        self.assertEqual((s["sm_clock_mhz"]["min"], s["sm_clock_mhz"]["max"]), (1890, 1920))
+        self.assertEqual((s["pstates_after"], s["throttle_reasons_after"]), (["P2"], ["0x0"]))
+        self.assertIsNone(gpu_telemetry.summarize([]))
+        unread = gpu_telemetry.summarize([pair({"error": "gone"}, {"error": "gone"})])
+        self.assertEqual((unread["calls"], unread["readings"]), (1, {"before": 0, "after": 0}))
+        self.assertIn("not read in this mode", gpu_telemetry.describe(None))
+        self.assertIn("SM clock 1890-1920 MHz", gpu_telemetry.describe({"all": s}))
+        self.assertIn("not read in this run", gpu_telemetry.describe({"all": unread}))
 
 
 class Confirmation(unittest.TestCase):

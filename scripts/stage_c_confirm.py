@@ -14,7 +14,9 @@ search/, as Phase 0 and Phase 1 time a genome, so stock is the search's baseline
 genome. Winners that assemble to one binary are timed once. A winner that fails
 parity has found nothing correct faster than the common start: its run takes the
 T_ref of the same pass as its endpoint and stays in the sample, and the count of
-such runs per method is on record.
+such runs per method is on record. Around every call of the harness the
+state of the GPU is read, before and after, outside the harness, and written
+with the timing or in parity/<item>/telemetry.jsonl; it decides nothing.
 
 The inputs must be registered runs of one freezing commit, and Phase 0 must
 have passed both gates. The output folder gets run.log, confirmation.jsonl, the
@@ -37,12 +39,13 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
+import gpu_telemetry  # noqa: E402
 from hw_candidate import build, parity_at_shape, parity_lines  # noqa: E402
 from hw_pipelines import run, tests_failed  # noqa: E402
 from search.emitter import assemble_candidate, render_candidate_asm  # noqa: E402
 from search.evaluator import GpuHarnessBackend, MockBackend  # noqa: E402
 from search.genome import Genome  # noqa: E402
-from stage_c_phase0 import append_jsonl, pass_seeds, timed  # noqa: E402
+from stage_c_phase0 import append_jsonl, pass_seeds, telemetry_of, timed  # noqa: E402
 
 REGISTERED = {"passes": 5, "shuffle_seed": 20261214, "stress": 5000, "parity_seeds": (101, 202, 303)}
 
@@ -79,6 +82,7 @@ def check_registration(mode: str, registration: dict, phase0: dict, phase1: dict
         raise FileExistsError(f"Output directory already exists: {out_dir}")
     if mode != "gpu":
         return
+    gpu_telemetry.require()
     inputs = (("phase0", phase0, bool(phase0.get("registration", {}).get("registered"))),
               ("phase1", phase1, phase1.get("mode") == "gpu"))
     for name, summary, registered in inputs:
@@ -133,9 +137,11 @@ def run_items(phase0: dict, phase1: dict, folder: Path, work: Path) -> list[dict
     return items
 
 
-def winner_parity(items: list[dict], out_dir: Path, shape: tuple[int, int], seeds: list[int], timeout: float) -> None:
+def winner_parity(items: list[dict], out_dir: Path, shape: tuple[int, int], seeds: list[int], timeout: float,
+                  telemetry: bool = False) -> None:
     """Each item passes --test-only --shape M K on the data seeds, and its parity lines
-    are compared with the stock's; sources and parity runs stay in the output folder."""
+    are compared with the stock's; sources and parity runs stay in the output folder, and
+    with telemetry so do the readings of the GPU around each call."""
     parity_dir = out_dir / "parity"
     (parity_dir / "sources").mkdir(parents=True)
     for it in items:
@@ -145,10 +151,14 @@ def winner_parity(items: list[dict], out_dir: Path, shape: tuple[int, int], seed
         d = parity_dir / it["item"]
         d.mkdir()
         exe = build(src, d)
-        report = parity_at_shape(exe, d, shape, seeds, timeout)
+        readings: list[dict] = []
+        report = parity_at_shape(exe, d, shape, seeds, timeout, readings=readings if telemetry else None)
         exe.unlink(missing_ok=True)
         (d / "candidate_kernels.o").unlink(missing_ok=True)
         it["parity"] = {"status": {k: v["status"] for k, v in report.items()}}
+        if telemetry:
+            (d / "telemetry.jsonl").write_text("".join(json.dumps(r) + "\n" for r in readings), encoding="utf-8")
+            it["telemetry_readings"] = readings
     stock_dir = parity_dir / "stock"
     for it in items:
         same = all(parity_lines(parity_dir / it["item"] / f"parity_shape_seed{s}.jsonl")
@@ -172,18 +182,23 @@ def endpoints(items: list[dict]) -> tuple[list[dict], int]:
     return runs, failures
 
 
-def stress_best(best: dict, out_dir: Path, launches: int, timeout: float) -> dict:
+def stress_best(best: dict, out_dir: Path, launches: int, timeout: float, telemetry: bool = False) -> dict:
     d = out_dir / "stress"
     d.mkdir()
     src = d / "candidate_kernels.asm"
     src.write_text(render_candidate_asm(Genome.from_dict(best["genome"]), sm120=False)[0], encoding="utf-8")
     exe = build(src, d)
+    before = gpu_telemetry.sample() if telemetry else None
     status, rows = run(exe, ["--stress", str(launches)], timeout * 20)
+    around = {"before": before, "after": gpu_telemetry.sample()} if telemetry else None
     exe.unlink(missing_ok=True)
     (d / "candidate_kernels.o").unlink(missing_ok=True)
     (d / "stress.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows if r.get("kind") != "bench"), encoding="utf-8")
+    if around:
+        (d / "telemetry.jsonl").write_text(json.dumps({"call": "stress", "launches": launches, **around}) + "\n", encoding="utf-8")
     return {"status": status, "failed": tests_failed(rows),
-            "runs": [{"variant": r.get("variant"), "launches": r.get("launches"), "pass": r.get("pass")} for r in rows if r.get("kind") == "stress"]}
+            "runs": [{"variant": r.get("variant"), "launches": r.get("launches"), "pass": r.get("pass")} for r in rows if r.get("kind") == "stress"],
+            "telemetry": around}
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
@@ -239,8 +254,9 @@ def run_confirmation(args: argparse.Namespace, seeds: tuple[int, ...], phase0: d
                                     iters=settings["iters"], rounds=settings["rounds"])
     with tempfile.TemporaryDirectory(prefix="stage_c_confirm_") as tmp:
         items = run_items(phase0, phase1, args.phase1, Path(tmp))
+    telemetry = args.mode == "gpu"
     if args.mode == "gpu":
-        winner_parity(items, args.out_dir, shape, list(seeds), args.timeout)
+        winner_parity(items, args.out_dir, shape, list(seeds), args.timeout, telemetry)
     else:
         for it in items:
             it["parity"] = {"ok": None, "reason": "mock"}
@@ -252,10 +268,11 @@ def run_confirmation(args: argparse.Namespace, seeds: tuple[int, ...], phase0: d
         order = list(items)
         random.Random(seed).shuffle(order)
         for position, it in enumerate(order):
-            row = timed(backend, Genome.from_dict(it["genome"]))
+            row = timed(backend, Genome.from_dict(it["genome"]), telemetry)
             if row["status"] != "ok":
                 raise RuntimeError(f"{it['item']} did not time: {row['reason']}")
-            rows.append({"pass": p, "position": position, "item": it["item"], "seed": seed, "elapsed_us": row["elapsed_us"]})
+            rows.append({"pass": p, "position": position, "item": it["item"], "seed": seed, "elapsed_us": row["elapsed_us"],
+                         **telemetry_of(row)})
         append_jsonl(args.out_dir / "confirmation.jsonl", [r for r in rows if r["pass"] == p])
         print(f"pass {p}/{args.passes}", flush=True)
     for it in items:
@@ -280,6 +297,11 @@ def run_confirmation(args: argparse.Namespace, seeds: tuple[int, ...], phase0: d
         "genomes": {it["item"]: it["genome"] for it in items},
         "runs": runs,
         "parity_failures": failures,
+        "telemetry": {
+            "command": gpu_telemetry.COMMAND, "fields": list(gpu_telemetry.FIELDS),
+            "passes": gpu_telemetry.summarize(gpu_telemetry.all_readings(rows)),
+            "parity": {it["item"]: gpu_telemetry.summarize(it["telemetry_readings"]) for it in items},
+        } if telemetry else None,
         "stock_median_us": by_item["stock"]["median_us"],
         "t_ref_median_us": by_item["t_ref"]["median_us"],
         "t_star_median_us": by_item["t_star"]["median_us"],
@@ -297,7 +319,7 @@ def run_confirmation(args: argparse.Namespace, seeds: tuple[int, ...], phase0: d
             "runs": best["runs"], "vs_stock_pct": (best["median_us"] / by_item["stock"]["median_us"] - 1) * 100,
         }
         if args.mode == "gpu" and args.stress:
-            out["stress"] = stress_best(best, args.out_dir, args.stress, args.timeout)
+            out["stress"] = stress_best(best, args.out_dir, args.stress, args.timeout, telemetry)
     return out
 
 
@@ -310,6 +332,8 @@ def print_report(summary: dict) -> None:
     if best:
         print(f"best confirmed winner {best['item']}: {best['median_us']:.2f} us, {best['vs_stock_pct']:+.2f} % against stock")
     print(f"runs with an endpoint: {len(summary['runs'])}, of which at T_ref for a parity failure: {summary['parity_failures']}")
+    if summary.get("telemetry"):
+        print("passes: " + gpu_telemetry.describe({"all": summary["telemetry"]["passes"]}))
     if summary["stress"] is not None:
         print(f"stress: {summary['stress']['status']}, {summary['stress']['failed'] or 'all passed'}")
     if not summary["registration"]["registered"]:

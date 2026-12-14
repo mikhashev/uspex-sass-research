@@ -31,6 +31,7 @@ import subprocess
 import sys
 from pathlib import Path
 
+import gpu_telemetry
 from stage_c_common import FROZEN, mann_whitney_exact, prereg_status
 from stage_c_phase0 import (
     REGISTERED, STAGE_C_PIPELINES, effect_threshold, gate_a, gate_b, paired_noise, verdict as phase0_verdict,
@@ -55,6 +56,9 @@ RULE_TEXT = [
     "  - **SUPPORTED** if `p < 0.05` and `median(T_w random) - median(T_w uspex) >= E x T_ref`",
     "    (the same base as gate A).",
     "  - **NOT SUPPORTED** otherwise, with both gates passed.",
+    "  - **UNINFORMATIVE** if either of the two compared methods has fewer than 8 runs with an",
+    "    endpoint (the exact test cannot reach `p < 0.05` on very small samples; only a second device",
+    "    fault under section 6 removes a run).",
     "  - If random is faster by the same rule, report it as such.",
 ]
 
@@ -293,6 +297,7 @@ def analyze(args: argparse.Namespace) -> tuple[str, int]:
     out.append(f"| gate A (signal): G = (T_ref - T*) / T_ref against E | {a['G_pct']:+.3f} % against {a['E_pct']:.3f} %: {'pass' if a['pass'] else 'FAIL'} |")
     out.append(f"| gate B (power): q, P = 1 - (1 - q)^{s['budget']} against 0.95 | {b['q']:.4f}, {b['P']:.4f}: {'pass' if b['pass'] else 'FAIL'} |")
     out.append("")
+    out.append(gpu_telemetry.describe(phase0.get("telemetry")) + "\n")
     if differences:
         out.append("**STOP: the summary of Phase 0 and its raw files disagree.**\n")
         out.extend(f"- {d}" for d in differences)
@@ -375,6 +380,8 @@ def analyze(args: argparse.Namespace) -> tuple[str, int]:
                     lines.extend(f"{m},{r['seed']},{k},{v}" for k, v in enumerate(best_so_far(trace, phase1["budget"]), 1) if v is not None)
         args.curves.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
+    if confirm.get("telemetry"):
+        out.append(gpu_telemetry.describe({"all": confirm["telemetry"]["passes"]}) + "\n")
     goal = kernel_goal(confirm, phase0["aa_floor"]["noise_pct"])
     out.append("### Kernel goal, a verdict of its own\n")
     out.append(f"The best confirmed winner against stock in the same pass: {goal['median_us']:.2f} us against {goal['stock_us']:.2f} us, "

@@ -31,6 +31,7 @@ from pathlib import Path
 SCRIPTS_DIR = Path(__file__).resolve().parent
 sys.path.insert(0, str(SCRIPTS_DIR))
 
+import gpu_telemetry  # noqa: E402
 from hw_pipelines import BUILD_DIR, HARNESS_DIR, SUPPORT_OBJECTS, measure, run  # noqa: E402
 from paths import DENSE_DIR, HTTP_SERVER_DIR, REPO_ROOT, SHARED_DIR  # noqa: E402
 
@@ -49,14 +50,18 @@ def build(source: Path, work: Path) -> Path:
 
 
 def parity_at_shape(exe: Path, out_dir: Path, shape: tuple[int, int], seeds: list[int], timeout: float,
-                    harness_args: tuple[str, ...] = ()) -> dict:
-    """--test-only --shape M K --seed S: the fixed cases and the shape's own, per seed."""
+                    harness_args: tuple[str, ...] = (), readings: list[dict] | None = None) -> dict:
+    """--test-only --shape M K --seed S: the fixed cases and the shape's own, per seed. With
+    `readings`, what the GPU was doing before and after each call is appended to it."""
     report: dict = {}
     for seed in seeds:
+        before = gpu_telemetry.sample() if readings is not None else None
         status, rows = run(exe, ["--test-only", "--shape", *map(str, shape), "--seed", str(seed), *harness_args], timeout)
         path = out_dir / f"parity_shape_seed{seed}.jsonl"
         path.write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
         report[str(seed)] = {"status": status, "parity_lines": sum(r.get("kind") == "parity" for r in rows)}
+        if readings is not None:
+            readings.append({"seed": seed, "before": before, "after": gpu_telemetry.sample()})
     return report
 
 
