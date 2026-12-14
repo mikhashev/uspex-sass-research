@@ -236,9 +236,18 @@ anything but 0, prints no perf block or does not end in time, on a strict pair t
 hold, and on a line with Xid in the kernel log; the log is kept in `kernel_log.txt` without the
 journal's prefix, and no call is dropped for its value. With `--require-clean` the run is
 refused, before its folder exists, unless the tree is clean, the registration of the end-to-end
-check reads FROZEN at the commit, and the checkout of every engine is clean. It has been
-dry-run on fake engines only, with three and with four; its design is to be fixed by the
-registration before it runs on the GPU.
+check reads FROZEN at the commit, the checkout of every engine is clean, and the sha256 of every
+engine's binary, and of the kernel pack next to it, begins as the table of the registration
+says (a build of another hash is not the registration). The models run smallest first, in
+whatever order they are named.
+It has been dry-run on fake engines only, with three and with four; and in a copy of the
+repository with the registration set to FROZEN by hand: `--require-clean` accepts four engines
+that stand in the registration's table and refuses a dirty tree, a dirty checkout of an engine,
+a registration that is not FROZEN, a registration without the table, and two engines given in
+each other's place, each before the folder exists. The records of a complete dry-run and of a
+stopped one were read by the analysis script of the registration's draft (`e2e_analyze.py`)
+without a change: a report and the exit code 0 for the first, the exit code 2 and the reasons
+for the second. The design is fixed by the registration, and the run itself is not made.
 
 ## Does arm A compute correctly on this host: `sanity_arm_a/`
 

@@ -33,9 +33,12 @@ Every call gets a reading of the GPU before and after it. What the engine prints
 from its perf block on stderr: prefill and decode, tokens, milliseconds and tokens per second.
 
 With `--require-clean` the run is refused, before its folder exists, unless the tree of this
-repository is clean, the registration reads FROZEN at the commit, and the checkout of every
-engine is a clean one (CHECKLIST.md, rules 1 and 2). The provenance holds the commit, the state
-of the tree and the hashes of the drivers as they were at the start.
+repository is clean, the registration reads FROZEN at the commit, the checkout of every engine
+is a clean one (CHECKLIST.md, rules 1 and 2), and the sha256 of every engine's binary and of the
+kernel pack next to it begins as the table of the registration says: a build of another hash is
+not the registration. The provenance holds the commit, the state of the tree and the hashes of
+the drivers as they were at the start. The models run smallest first, in whatever order they
+are named.
 
 Usage: three_arms.py --arm A=<asm-llm-gpu> --arm B=<asm-llm-gpu> --arm C=<asm-llm-gpu>
                      [--arm D=<asm-llm-gpu>] [--parity-prompt "..."] [--require-clean]
@@ -84,6 +87,9 @@ STRICT = {3: (("B", "A"),), 4: (("B", "A"), ("D", "C"))}
 RECORDED = {3: (("C", "A"),), 4: (("C", "A"), ("D", "B"))}
 STOPPED = 3
 PREREG = "PREREG_E2E_T_EF.md"
+# A row of the table of the arms in the registration: the arm, then how the sha256 of its
+# binary and of its kernel pack begin.
+ARM_ROW = re.compile(r"^\|\s*([A-Z])\s*\|[^|\n]*\|[^|\n]*\|\s*`([0-9a-f]+)\u2026`\s*\|\s*`([0-9a-f]+)\u2026`\s*\|", re.M)
 
 
 class Stop(Exception):
@@ -101,6 +107,12 @@ def prereg_status(commit: str) -> str:
         if line.startswith("**Status:**"):
             return line.split("**Status:**", 1)[1].strip().split()[0].strip(",").upper()
     return "MISSING"
+
+
+def registered_engines(commit: str) -> dict[str, tuple[str, str]]:
+    """Arm -> how the sha256 of its binary and of its kernel pack begin, from the table of the arms as the registration at the commit has it; empty when there is none."""
+    res = subprocess.run(["git", "-C", str(REPO_ROOT), "show", f"{commit}:{PREREG}"], capture_output=True, text=True, check=False)
+    return {m[1]: (m[2], m[3]) for m in ARM_ROW.finditer(res.stdout)} if res.returncode == 0 else {}
 
 
 def utc(stamp: float) -> str:
@@ -241,6 +253,8 @@ def engines_record(arms: dict[str, Path]) -> dict:
             raise FileNotFoundError(str(engine))
         folder = engine.parent.parent  # 00-engine of a checkout
         record = {"file": engine.name, "sha256": sha256_of(engine), "bytes": engine.stat().st_size}
+        pack = engine.with_name("kernels_sm86.o")     # the kernel pack the binary was linked from, in the folder of the build
+        record["pack_sha256"] = sha256_of(pack) if pack.is_file() else None
         for key, git_args in (("checkout_head", ["rev-parse", "HEAD"]), ("checkout_status", ["status", "--porcelain"])):
             res = subprocess.run(["git", "-C", str(folder), *git_args], capture_output=True, text=True)
             record[key] = res.stdout.strip() if res.returncode == 0 else "not a git checkout"
@@ -356,8 +370,8 @@ def main(argv: list[str] | None = None) -> int:
         raise ValueError("the orders are not balanced")
     if args.blocks % len(orders):
         raise ValueError(f"--blocks must be a multiple of {len(orders)} for the orders to balance; got {args.blocks}")
-    models = sorted((args.models.resolve() / n for n in args.names.split(",") if n), key=lambda p: p.name) if args.names \
-        else sorted(args.models.resolve().glob("*.gguf"), key=lambda p: (p.stat().st_size, p.name))
+    given = [args.models.resolve() / n for n in args.names.split(",") if n]
+    models = sorted(given or args.models.resolve().glob("*.gguf"), key=lambda p: (p.stat().st_size, p.name))
     missing = [str(m) for m in models if not m.is_file()]
     if missing:
         raise FileNotFoundError(" ".join(missing))
@@ -366,6 +380,7 @@ def main(argv: list[str] | None = None) -> int:
     provenance["drivers_sha256"] = {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in (Path(__file__), Path(__file__).with_name("shakedown.py"))}
     provenance["engines"] = engines_record(arms)
     provenance["prereg_e2e"] = {"file": PREREG, "status": prereg_status(str(provenance["git_head"]))}
+    provenance["prereg_e2e"]["engines"] = registered_engines(str(provenance["git_head"]))
     # The refusions come before the folder exists (CHECKLIST.md, "Run scripts"), and the snapshot of the tree is the one taken at the start.
     if args.require_clean:
         if provenance["git_dirty"]:
@@ -375,6 +390,21 @@ def main(argv: list[str] | None = None) -> int:
         unclean = [f"{name}: {record['checkout_status'][:80] or '?'}" for name, record in provenance["engines"].items() if record["checkout_status"] != ""]
         if unclean:
             raise RuntimeError("Refusing run: the checkout of an engine is not clean (--require-clean): " + "; ".join(unclean))
+        table = provenance["prereg_e2e"]["engines"]
+        if not table:
+            raise RuntimeError(f"Refusing run: the table of the engines was not read in {PREREG} at {str(provenance['git_head'])[:12]} (--require-clean)")
+        wrong = []
+        for name, record in provenance["engines"].items():
+            if name not in table:
+                wrong.append(f"{name}: the registration's table has no row for it")
+                continue
+            binary, pack = table[name]
+            if not record["sha256"].startswith(binary):
+                wrong.append(f"{name}: the binary's sha256 begins {record['sha256'][:16]}, the table {binary}")
+            if not (record["pack_sha256"] or "").startswith(pack):
+                wrong.append(f"{name}: the kernel pack's sha256 begins {(record['pack_sha256'] or 'none')[:16]}, the table {pack}")
+        if wrong:
+            raise RuntimeError("Refusing run: an engine is not the one of the registration (--require-clean): " + "; ".join(wrong))
     gpu = gpu_telemetry.require()
     redact = [*arms.values(), args.models.resolve(), args.out_dir.resolve()]
     setting = {"gpu": args.gpu, "bench_pp": args.bench_pp, "bench_tg": args.bench_tg, "parity_tokens": args.parity_tokens,
