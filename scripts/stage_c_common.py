@@ -31,6 +31,7 @@ from search.run_search import _RunLogContext, _collect_provenance, _utc_now  # n
 PREREG = "PREREG_STAGE_C.md"
 FROZEN = "FROZEN"
 MAX_LABELINGS = 3_000_000
+LLM_ASM_HEAD = "f7b06d2"  # the commit of the kernel checkout every timing of the registration is against
 
 
 def prereg_status(commit: str) -> str:

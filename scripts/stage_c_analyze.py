@@ -18,7 +18,8 @@ against random, the regret against T* per run, the curve of best-so-far against
 billed evaluations per method, and the kernel goal, a verdict of its own.
 
 Every run must be registered: FROZEN at its recorded commit, one freezing
-commit for all, a clean tree. Otherwise the report says so and the script
+commit for all, a clean tree, the kernel checkout at the registered commit.
+Otherwise the report says so and the script
 exits with 2, unless --allow-unregistered is given for an exploratory read.
 """
 
@@ -32,7 +33,7 @@ import sys
 from pathlib import Path
 
 import gpu_telemetry
-from stage_c_common import FROZEN, mann_whitney_exact, prereg_status
+from stage_c_common import FROZEN, LLM_ASM_HEAD, mann_whitney_exact, prereg_status
 from stage_c_phase0 import (
     REGISTERED, STAGE_C_PIPELINES, effect_threshold, gate_a, gate_b, paired_noise, verdict as phase0_verdict,
 )
@@ -89,7 +90,8 @@ def rule_text_at(commit: str) -> list[str]:
 
 
 def registration_of(summaries: dict[str, dict], folders: dict[str, Path]) -> dict:
-    """One freezing commit for every run, each FROZEN at its recorded commit and clean."""
+    """Every run on the GPU, against the registered kernel checkout, FROZEN at its recorded
+    commit, on a clean tree, and one freezing commit for them all."""
     from stage_c_common import freezing_commit
 
     problems, commits = [], set()
@@ -99,6 +101,9 @@ def registration_of(summaries: dict[str, dict], folders: dict[str, Path]) -> dic
             problems.append(f"{name} is a {summary.get('mode')} run")
         if prov.get("git_dirty"):
             problems.append(f"{name} was recorded from a dirty tree")
+        head = str(prov.get("llm_asm_head") or "")
+        if not head.startswith(LLM_ASM_HEAD):
+            problems.append(f"{name} was recorded against llm.asm at {head[:12] or 'an unknown commit'}, not at {LLM_ASM_HEAD}")
         frozen = freezing_commit(str(prov.get("git_head", "")))
         if frozen is None:
             problems.append(f"{name} was recorded before the registration was {FROZEN}")

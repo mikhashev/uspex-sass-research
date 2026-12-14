@@ -244,6 +244,30 @@ class Registration(unittest.TestCase):
             with self.assertRaises(RuntimeError):
                 common.registration_for("gpu", False, {"git_dirty": True, "git_head": git_head()}, False)
 
+    def test_the_fixed_settings_are_the_ones_in_the_registration(self):
+        text = subprocess.check_output(["git", "-C", str(common.REPO_ROOT), "show", "HEAD:PREREG_STAGE_C.md"], text=True)
+        r = phase0.REGISTERED
+        self.assertIn(f"--pipelines {','.join(phase0.STAGE_C_PIPELINES)}", text)
+        self.assertIn(f"Primary shape and kernel: `{r['shape'][0]}x{r['shape'][1]}`, `{r['variant']}`", text)
+        self.assertIn(f"`--l2-mb {r['l2_mb']} --iters {r['iters']} --rounds {r['rounds']}`", text)
+        self.assertIn(f"`llm.asm` at `{common.LLM_ASM_HEAD}`", text)
+        self.assertIn(f"Budget: {r['budget']} billed evaluations per run", text)
+        self.assertIn(f"{r['aa_pairs']} runs x {r['aa_rounds']} rounds", text)
+        self.assertIn(f"seed {r['shuffle_seed']}; stock timed after every {r['stock_every']} candidates", text)
+        self.assertIn(f"Then the {r['retimed']} fastest", text)
+        self.assertIn(f"re-timed in {r['passes']} shuffled", text)
+        self.assertIn(f"E = max(3 x noise, {r['floor_pct']:.1f} %)", text)
+        self.assertIn(f"fewer than {analyze.MIN_RUNS} runs", text)
+
+    def test_a_run_against_another_kernel_checkout_is_not_registered(self):
+        folder = Path(tempfile.gettempdir()) / "not_a_run"
+        for head, problem in (("0" * 40, "at 000000000000, not at"), ("", "at an unknown commit, not at"), (None, "at an unknown commit, not at")):
+            summary = {"mode": "gpu", "provenance": {"git_dirty": False, "git_head": git_head(), "llm_asm_head": head}}
+            problems = analyze.registration_of({"phase0": summary}, {"phase0": folder})["problems"]
+            self.assertTrue(any(f"phase0 was recorded against llm.asm {problem} {common.LLM_ASM_HEAD}" == p for p in problems), (head, problems))
+        summary = {"mode": "gpu", "provenance": {"git_dirty": False, "git_head": git_head(), "llm_asm_head": common.LLM_ASM_HEAD + "0" * 33}}
+        self.assertFalse(any("llm.asm" in p for p in analyze.registration_of({"phase0": summary}, {"phase0": folder})["problems"]))
+
     def test_the_quoted_rule_is_the_one_in_the_registration(self):
         self.assertEqual(analyze.rule_text_at("HEAD"), analyze.RULE_TEXT)
         # The rule's numbers are the script's.
