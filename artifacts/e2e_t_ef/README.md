@@ -293,6 +293,38 @@ the one checked before. `arms/dispatch_pr_opt_in.diff` is the proposal that prec
 another name of the define; `arms/dispatch_pr_grid_table.md` the grid of the two kernels as a
 table, of which the comment on the pull request has every cell the same.
 
+**The four-timestep attention loop of the SM120 build on SM86, without the GPU.** After the
+reading of the profile and its second measurement (the last two sections) the next candidate is
+the attention kernel. The engine's source has, under `SASS_SM120`, a loop that keeps four
+positions' K and V loads in flight a warp in the FP16-cache kernels; with it come the split of
+the KV range over CTAs and the fused Q8_1 output, and all three take the host side of the SM120
+build. In a fifth worktree of the clone (branch `dense-q4k-att-unroll4`, `809d3da`, on the
+commit of arm C) the loop is brought to the SM86 build behind `ATT_FOUR_STEPS`
+(`arms/att_four_steps.diff`: 33 lines added and 6 removed in `kernels_sm86.asm` and
+`gpu_model.asm`): the loop as it is, one CTA a head as before, without the split and without the
+fused output, and the host giving 96 registers to the FP16-cache kernels only. Checked without
+the GPU:
+
+- Without the define every object built is the untouched tree's by bytes, for SM86
+  (`kernels_sm86.o` `8e954896c39cdac3`, the pack of the registration; `gpu_model.o`
+  `dc9f6457be0e7cb4`) and for SM120 (`46a5e754729b144d` and `90506a279c48cc40`).
+- With it, of the 62 kernels of the pack only the two FP16-cache kernels differ: 7423 to 9983
+  and 7679 to 10239 bytes. The FP32-cache kernels are the same bytes.
+- The engine's verifier against nvdisasm (`tools/sass-toolchain/sass.py verify --arch SM86`): 0
+  errors over 16368 instructions, the warnings of the two kernels the same four as before, 12
+  notes more in each. `make verify-static`, the dense `verify-sse2` (9514 instructions, none
+  beyond SSE2) and `make test-audit` (22 tests) pass with the define.
+- The highest register a live line of the loop names is R91 against the 96 given; the
+  FP32-cache kernels stay at R45 against 48.
+
+Not checked without the GPU: that the loop computes the same thing on SM86, whose latencies its
+control codes were not written for, and what it gains. That is the next measurement, on the word
+for it: the profiling build with the define (`2900de6adf9e5b17`, pack `c1fa2156e76ae79b`)
+against the profiling build of arm C (`22a0f2342ac0776d`), both with `--kv-fp16`, two calls
+each on every file with the order turned between the rounds, read with `profile_compare.py`:
+the tokens, and the time of the attention per position. With 96 registers a CTA takes a whole
+SM, so on the 4B file its 32 CTAs run as 28 and 4.
+
 ## The main run, first start: `main_run_first_start/`
 
 Made on the word for it at 16:37:38Z, with the registration FROZEN at `5e8c9b8` (the commit

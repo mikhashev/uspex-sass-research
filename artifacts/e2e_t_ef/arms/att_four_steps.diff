@@ -1,0 +1,115 @@
+diff --git a/00-engine/kernels/sm86/dense/gpu_model.asm b/00-engine/kernels/sm86/dense/gpu_model.asm
+index 6587d0b..5665750 100644
+--- a/00-engine/kernels/sm86/dense/gpu_model.asm
++++ b/00-engine/kernels/sm86/dense/gpu_model.asm
+@@ -2523,6 +2523,12 @@ gpu_model_init:
+     mov     r8d, 96                     ; four-timestep FP16-cache loop uses R40..R91
+ %else
+     mov     r8d, 48
++%ifdef ATT_FOUR_STEPS
++    cmp     dword [kv_fp16], 0          ; the FP16-cache kernels run the four-timestep loop: R40..R91
++    je      .att_four_steps_regs
++    mov     r8d, 96
++.att_four_steps_regs:
++%endif
+ %endif
+     mov     r9d, 0x2800
+     call    alloc_qmd_slot
+diff --git a/00-engine/kernels/sm86/dense/kernels_sm86.asm b/00-engine/kernels/sm86/dense/kernels_sm86.asm
+index d4607a0..8ca8070 100644
+--- a/00-engine/kernels/sm86/dense/kernels_sm86.asm
++++ b/00-engine/kernels/sm86/dense/kernels_sm86.asm
+@@ -919,11 +919,26 @@ k_matvec_swiglu_q8_0:
+ ;   c0[0x1c8] f32 inv_head_dim  (1/128)
+ ; ============================================================================
+ align 256
++; ATT_FOUR_STEPS (a build other than SM120's): the FP16-cache kernels below run the
++; four-timestep loop, one CTA a head as before. The split of the KV range and the fused Q8_1
++; output stay with the SM120 build: they take its host side.
++%ifdef ATT_FOUR_STEPS
++%ifdef SASS_SM120
++%error "ATT_FOUR_STEPS is for the builds without SASS_SM120: that build has the loop with the split"
++%endif
++%define ATT_UNROLL4 1
++%define ATT_NO_SPLIT 1
++%endif
+ %ifdef SASS_SM120
+ %define ATT_UNROLL4 1
+ %else
++%ifndef ATT_UNROLL4
+ %define ATT_UNROLL4 0
+ %endif
++%endif
++%ifndef ATT_NO_SPLIT
++%define ATT_NO_SPLIT 0
++%endif
+ %macro EXPAND_HALF4 3
+     S_F16_TO_F32_H0 %1,%2,CTRL_WAIT(%3,1)
+     S_F16_TO_F32_H1 (%1+1),%2,CTRL_ALU(1)
+@@ -960,7 +975,7 @@ k_fused_qk_rope_gqa:
+ 
+     ; Load pos = [state_va + 4] -> R38 (bar 2)
+     S_LDG_E             R38, R10, 4, CTRL_WR_RD_WAIT(2, RB120(3), 0, 4)
+-%if CACHE_HALF && ATT_UNROLL4
++%if CACHE_HALF && ATT_UNROLL4 && !ATT_NO_SPLIT
+     ; state[+12] = splits - 1 and state[+28] = chunk (past timesteps per
+     ; split) for this token (gpu_forward sets the grid to heads * splits),
+     ; loaded with pos (bar 2).
+@@ -974,7 +989,7 @@ k_fused_qk_rope_gqa:
+     ; Wait bar 0+1 (mask=3): R36 = lane (0..31), R37 = warp (0..15)
+     S_LOP3_I            R36, R0, 31, LOP3_AND, CTRL_WAIT(3, 2)
+     S_SHF_R_U32_I       R37, R0, 5, CTRL_ALU(4)
+-%if CACHE_HALF && ATT_UNROLL4
++%if CACHE_HALF && ATT_UNROLL4 && !ATT_NO_SPLIT
+     ; Split KV: ctaid = s * heads + h; slot = h * (most splits) + s.
+     S_IMAD_R            R90, R1, R94, RZ, CTRL_ALU(6)
+     S_SHF_R_U32_I       R90, R90, 16, CTRL_ALU(6)   ; s
+@@ -990,7 +1005,7 @@ k_fused_qk_rope_gqa:
+     S_SHF_R_U32_I R3,R3,16,CTRL_ALU(6)
+     S_MOV_C0 R16,0x1cc,CTRL_ALU(6)
+     S_IMAD_R R16,R3,R16,RZ,CTRL_ALU(6)
+-%if CACHE_HALF && ATT_UNROLL4
++%if CACHE_HALF && ATT_UNROLL4 && !ATT_NO_SPLIT
+     S_IMAD_I            R16, R92, 65536, R16, CTRL_ALU(6) ; only split 0 stores K/V cur
+ %endif
+     S_ISETP_U32_R CMP_EQ,P4,R1,R16,CTRL_YLD(13)
+@@ -1219,7 +1234,7 @@ k_fused_qk_rope_gqa:
+     S_MOV_C0            R7, 0x194, CTRL_ALU(1)      ; k_cache_l_va hi
+     S_MOV_C0            R8, 0x198, CTRL_ALU(1)      ; v_cache_l_va lo
+     S_MOV_C0            R9, 0x19c, CTRL_ALU(4)      ; v_cache_l_va hi
+-%if CACHE_HALF && ATT_UNROLL4
++%if CACHE_HALF && ATT_UNROLL4 && !ATT_NO_SPLIT
+     ; Split KV: split s takes the past timesteps [s * chunk, (s + 1) * chunk)
+     ; of t < pos, chunk = R86 from gpu_forward. If pos <= chunk, split 0 takes
+     ; them all, writes att_out itself and the other splits exit. Otherwise
+@@ -1238,6 +1253,12 @@ k_fused_qk_rope_gqa:
+     S_EXIT              PRED_P6, CTRL_ALU(4)
+     S_SEL_R             R38, R91, R38, P5, CTRL_ALU(1) ; loop end = min(pos, end)
+     S_IMAD_I            R16, R29, 512, R33, CTRL_ALU(6)
++%elif CACHE_HALF && ATT_NO_SPLIT
++    ; No split: the CTA is the head, warp w takes t = w, w + 64, ... to pos, and the
++    ; merge stays in the CTA (the split's merge is not built).
++    S_MOV_R             R88, R37, CTRL_ALU(1) ; warp 0 seeds t = pos
++    S_MOV_R             R29, R37, CTRL_ALU(1) ; t = warp
++    S_IMAD_I            R16, R37, 512, R33, CTRL_ALU(6)
+ %else
+     S_IMAD_I            R16, R37, 512, R33, CTRL_ALU(6)
+ %endif
+@@ -1580,7 +1601,7 @@ k_fused_qk_rope_gqa:
+     S_BRA               .att_mrg_lp, PRED_P0, CTRL_ALU(5)
+ 
+ %endif
+-%if CACHE_HALF && ATT_UNROLL4
++%if CACHE_HALF && ATT_UNROLL4 && !ATT_NO_SPLIT
+     S_ISETP_U32_I       CMP_EQ, P1, R95, 0, CTRL_YLD(13)
+     S_BRA               .att_out, PRED_P1, CTRL_ALU(5)
+     ; .att_split: store this CTA's unnormalized o (512 B per slot at c0[0x210])
+@@ -1686,7 +1707,7 @@ k_fused_qk_rope_gqa:
+     S_FMUL_R            R26, R26, R35, CTRL_ALU(1)
+     S_FMUL_R            R27, R27, R35, CTRL_ALU(6)
+     S_STG_E_128         R4, 0, R24, CTRL_ALU(6)
+-%if CACHE_HALF && ATT_UNROLL4
++%if CACHE_HALF && ATT_UNROLL4 && !ATT_NO_SPLIT
+     ; c0[0x1d4] != 0: the O projection is K-quant. Quantize this head's 128
+     ; outputs to Q8_1 here (c0[0x1f0] xq_va, c0[0x1f8] xds_va) with the same
+     ; layout and rounding as k_quant_q8_1_vec, which the graph then omits.
