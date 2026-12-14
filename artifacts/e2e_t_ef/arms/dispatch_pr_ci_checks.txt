@@ -123,3 +123,12 @@ same bytes on the diff as on main (section 2).
 The checks hold for main at 80a76a9. If main moves before the pull request is opened and the move touches
 dense/gpu_model.asm, the dense Makefile or the targets, they are to be made again: the seventeen steps take
 five minutes on this host, four of them in test-prefill-ref.
+
+7. The head of the pull request
+-------------------------------
+The pull request was opened from a fork: one commit on 80a76a9, e0f706d, the two files of the diff. It
+was fetched into the clone, read only, and its gpu_model.o assembled by hand in the four flavours of
+section 2: the same bytes as the object of the diff checked here, in all four, and the SM120 objects
+the same bytes as main. The commit differs from the diff checked here in the words of the comment and
+of ENGINEERING.md only (SM89 named). Twenty checks of the repository's CI ran on it, all successful,
+among them the engine job with the steps this host could not run.
