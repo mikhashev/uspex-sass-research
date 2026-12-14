@@ -68,8 +68,7 @@ def parity_lines(path: Path) -> list[str]:
 def print_comparison(stock: dict, cand: dict) -> None:
     stock_us, cand_us = stock["bench_us"], cand["bench_us"]
     print(f"\n{'shape':>11} {'stock 1w/4w':>15} {'candidate 1w/4w':>16} {'1w %':>7} {'4w %':>7}  engine's kernel, %")
-    for key in stock_us:
-        shape = key.split("|")[0]
+    for shape in dict.fromkeys(key.split("|")[0] for key in stock_us):
         engine = "4w" if int(shape.split("x")[0]) <= 5120 else "1w"
         change = {v: (cand_us[f"{shape}|{v}"] / stock_us[f"{shape}|{v}"] - 1) * 100 for v in ("1w", "4w")}
         print(f"{shape:>11} {stock_us[f'{shape}|1w']:7.2f}/{stock_us[f'{shape}|4w']:7.2f} "

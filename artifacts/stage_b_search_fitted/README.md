@@ -1,16 +1,22 @@
 # Stage B: the search on the GPU with every pipeline runnable (RTX 3060)
 
 The pilot of `stage_b_search_pilot/` again, with the two `wx_xds` pipelines
-runnable: `scripts/hw_search.py` brings their header in as two 64-bit loads
-(`scripts/split_header_load.py`) before it looks for `R46` and `R47`, and the
-harness is the later one, with a parity case at the timed shape. Same methods,
-seeds, budget and shape:
+runnable: `scripts/hw_search.py`, a wrapper since removed, brought their header
+in as two 64-bit loads (`scripts/split_header_load.py`) before it looked for
+`R46` and `R47`, and the harness is the later one, with a parity case at the
+timed shape. Same methods, seeds, budget and shape:
 
 ```bash
 python3 scripts/hw_search.py --mode gpu --methods random,local,uspex --seeds 101,202,303 --budget 60 \
     --shape 5120 25600 --variant 4w --out-dir harness/build/search_fitted
 python3 scripts/search_trace_stats.py harness/build/search_fitted --markdown   # the first table below
 ```
+
+That is the command as it was run. `search/` then took the wrapper's work on
+itself, and the same pilot straight through `search/` is in
+`stage_b_search_native/`, with every evaluation timed: the 96 that this one lost
+at bench scale only all had a load with a stall of 1 cycle right before the
+pointer advance, which the emitter no longer emits.
 
 540 evaluations in 6 min 54 s: 0.71 s for a timed one, 0.50 s for one rejected
 for parity (9 min 27 s and 1.30 s in the first pilot).

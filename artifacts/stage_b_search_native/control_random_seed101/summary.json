@@ -1,0 +1,39 @@
+{
+  "mode": "gpu",
+  "shape": "5120x25600",
+  "variant": "4w",
+  "pipelines": [
+    "baseline_w_pp",
+    "x_pp",
+    "wx_xds_pp",
+    "wx_xds_pp_split"
+  ],
+  "budget": 60,
+  "baseline_us": 261.4103,
+  "baseline_gb_s": 313.578,
+  "aggregates": {
+    "random": {
+      "median_speedup_pct": 8.748,
+      "min_speedup_pct": 8.748,
+      "max_speedup_pct": 8.748,
+      "median_us": 238.5416
+    }
+  },
+  "runs": [
+    {
+      "method": "random",
+      "seed": 101,
+      "budget": 60,
+      "evals_used": 60,
+      "cache_hits": 0,
+      "baseline_us": 261.4103,
+      "best_us": 238.5416,
+      "best_gb_s": 343.64,
+      "speedup_pct": 8.748,
+      "best_pipeline": "wx_xds_pp",
+      "best_reuse": "auto_reuse",
+      "multiseed_parity_ok": true,
+      "multiseed_reason": "ok"
+    }
+  ]
+}

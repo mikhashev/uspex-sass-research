@@ -1,0 +1,171 @@
+{
+  "mode": "gpu",
+  "shape": "10240x5120",
+  "variant": "1w",
+  "pipelines": [
+    "baseline_w_pp",
+    "x_pp",
+    "wx_xds_pp",
+    "wx_xds_pp_split"
+  ],
+  "budget": 60,
+  "baseline_us": 101.301,
+  "baseline_gb_s": 323.939,
+  "aggregates": {
+    "random": {
+      "median_speedup_pct": 3.729,
+      "min_speedup_pct": 3.661,
+      "max_speedup_pct": 3.759,
+      "median_us": 97.523
+    },
+    "local": {
+      "median_speedup_pct": 3.948,
+      "min_speedup_pct": 3.931,
+      "max_speedup_pct": 3.999,
+      "median_us": 97.302
+    },
+    "uspex": {
+      "median_speedup_pct": 3.866,
+      "min_speedup_pct": 3.84,
+      "max_speedup_pct": 3.884,
+      "median_us": 97.385
+    }
+  },
+  "runs": [
+    {
+      "method": "random",
+      "seed": 101,
+      "budget": 60,
+      "evals_used": 60,
+      "cache_hits": 0,
+      "baseline_us": 101.301,
+      "best_us": 97.4927,
+      "best_gb_s": 336.593,
+      "speedup_pct": 3.759,
+      "best_pipeline": "wx_xds_pp_split",
+      "best_reuse": "auto_reuse",
+      "multiseed_parity_ok": true,
+      "multiseed_reason": "ok"
+    },
+    {
+      "method": "random",
+      "seed": 202,
+      "budget": 60,
+      "evals_used": 60,
+      "cache_hits": 0,
+      "baseline_us": 101.301,
+      "best_us": 97.5923,
+      "best_gb_s": 336.249,
+      "speedup_pct": 3.661,
+      "best_pipeline": "wx_xds_pp",
+      "best_reuse": "auto_reuse",
+      "multiseed_parity_ok": true,
+      "multiseed_reason": "ok"
+    },
+    {
+      "method": "random",
+      "seed": 303,
+      "budget": 60,
+      "evals_used": 60,
+      "cache_hits": 0,
+      "baseline_us": 101.301,
+      "best_us": 97.523,
+      "best_gb_s": 336.489,
+      "speedup_pct": 3.729,
+      "best_pipeline": "wx_xds_pp",
+      "best_reuse": "none",
+      "multiseed_parity_ok": true,
+      "multiseed_reason": "ok"
+    },
+    {
+      "method": "local",
+      "seed": 101,
+      "budget": 60,
+      "evals_used": 60,
+      "cache_hits": 2,
+      "baseline_us": 101.301,
+      "best_us": 97.3188,
+      "best_gb_s": 337.195,
+      "speedup_pct": 3.931,
+      "best_pipeline": "wx_xds_pp_split",
+      "best_reuse": "none",
+      "multiseed_parity_ok": true,
+      "multiseed_reason": "ok"
+    },
+    {
+      "method": "local",
+      "seed": 202,
+      "budget": 60,
+      "evals_used": 60,
+      "cache_hits": 6,
+      "baseline_us": 101.301,
+      "best_us": 97.302,
+      "best_gb_s": 337.253,
+      "speedup_pct": 3.948,
+      "best_pipeline": "wx_xds_pp",
+      "best_reuse": "none",
+      "multiseed_parity_ok": true,
+      "multiseed_reason": "ok"
+    },
+    {
+      "method": "local",
+      "seed": 303,
+      "budget": 60,
+      "evals_used": 60,
+      "cache_hits": 8,
+      "baseline_us": 101.301,
+      "best_us": 97.2495,
+      "best_gb_s": 337.435,
+      "speedup_pct": 3.999,
+      "best_pipeline": "wx_xds_pp",
+      "best_reuse": "auto_reuse",
+      "multiseed_parity_ok": true,
+      "multiseed_reason": "ok"
+    },
+    {
+      "method": "uspex",
+      "seed": 101,
+      "budget": 60,
+      "evals_used": 60,
+      "cache_hits": 4,
+      "baseline_us": 101.301,
+      "best_us": 97.3661,
+      "best_gb_s": 337.031,
+      "speedup_pct": 3.884,
+      "best_pipeline": "wx_xds_pp_split",
+      "best_reuse": "none",
+      "multiseed_parity_ok": true,
+      "multiseed_reason": "ok"
+    },
+    {
+      "method": "uspex",
+      "seed": 202,
+      "budget": 60,
+      "evals_used": 60,
+      "cache_hits": 0,
+      "baseline_us": 101.301,
+      "best_us": 97.4114,
+      "best_gb_s": 336.874,
+      "speedup_pct": 3.84,
+      "best_pipeline": "wx_xds_pp_split",
+      "best_reuse": "none",
+      "multiseed_parity_ok": true,
+      "multiseed_reason": "ok"
+    },
+    {
+      "method": "uspex",
+      "seed": 303,
+      "budget": 60,
+      "evals_used": 60,
+      "cache_hits": 2,
+      "baseline_us": 101.301,
+      "best_us": 97.385,
+      "best_gb_s": 336.965,
+      "speedup_pct": 3.866,
+      "best_pipeline": "wx_xds_pp",
+      "best_reuse": "auto_reuse",
+      "multiseed_parity_ok": true,
+      "multiseed_reason": "ok"
+    }
+  ]
+}

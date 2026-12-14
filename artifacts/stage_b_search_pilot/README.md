@@ -1,11 +1,12 @@
 # Stage B: the search on the GPU, a pilot (RTX 3060)
 
-`scripts/hw_search.py` is `search/run_search.py` as it is, with two guards in front
-of the GPU and nothing else changed in `search/`: a candidate whose emitted text
-touches `R46` or `R47` is rejected before it is assembled, and a harness run that
-does not come back rejects the candidate once the stock harness has shown the
-device well. Three methods, three seeds each, 60 evaluations a run, on `5120x25600`
-with the 4-warp kernel:
+`scripts/hw_search.py`, since removed, was `search/run_search.py` as it was, with
+two guards in front of the GPU and nothing else changed in `search/`: a candidate
+whose emitted text touches `R46` or `R47` is rejected before it is assembled,
+and a harness run that does not come back rejects the candidate once the stock
+harness has shown the device well. `search/` has both guards now, and the two
+pipelines fit the launch as it emits them. Three methods, three seeds each, 60
+evaluations a run, on `5120x25600` with the 4-warp kernel:
 
 ```bash
 python3 scripts/hw_search.py --mode gpu --methods random,local,uspex --seeds 101,202,303 --budget 60 \
@@ -16,7 +17,8 @@ python3 scripts/search_trace_stats.py harness/build/search_pilot --markdown   # 
 540 evaluations in 9 min 27 s, 1.3 s each. The records were taken with the harness
 of commit `3df22fd`; the host side of the harness changed afterwards ("The harness
 since"). With the two `wx_xds` pipelines runnable, the same pilot is in
-`stage_b_search_fitted/`.
+`stage_b_search_fitted/`, and through `search/` itself, every evaluation timed,
+in `stage_b_search_native/`.
 
 ## What became of the 540 evaluations
 

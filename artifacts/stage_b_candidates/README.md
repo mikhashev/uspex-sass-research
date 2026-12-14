@@ -2,11 +2,13 @@
 
 `scripts/hw_pipelines.py` runs each pipeline mode of `search/` on the GPU with the rest of the genome left at the baseline, in one session with the stock harness. Per pipeline it keeps the emitted `candidate_kernels.asm`, `parity_seed*.jsonl`, `stress.jsonl` and `bench_run*.jsonl`; `summary.json` holds the verdicts and the medians. Same host and binary as `stage_b_host_b/`.
 
+The two `wx_xds` pipelines are recorded here with the emitter as it was then. As `search/` emits them now they run at the engine's launch as they are; that is `native/`, the last section.
+
 | pipeline | verdict |
 |---|---|
 | `baseline_w_pp` | parity 3 x 10/10, stress 5000 for both kernels; timed, and within 0.1 % of the stock harness on every cell: the emitter's baseline is the upstream kernel |
 | `x_pp` | parity 3 x 10/10 on seeds 1, 101 and 202, each line equal to the stock harness's (`max_abs` and `rel_l2` included, so the output is bit-equal), repeats bit-exact, stress 5000 for both kernels; timed |
-| `wx_xds_pp` | no return from the first launch: the parity run of seed 1 was killed after 20 s, having written its `init` line. Under a launch of 56 registers it runs, and with its header brought in as two 64-bit loads it runs at 48 too; the last two sections |
+| `wx_xds_pp` | no return from the first launch: the parity run of seed 1 was killed after 20 s, having written its `init` line. Under a launch of 56 registers it runs, with its header brought in as two 64-bit loads it runs at 48, and as `search/` emits it now it runs at 48 as it is; the last three sections |
 | `wx_xds_pp_split` | the same |
 
 ## `x_pp` against the stock harness
@@ -175,3 +177,57 @@ In the cells the engine runs, with its kernel, against the stock sweep of `stage
 - Against `x_pp` on the same sums: 32B -6.0 % against -3.6 %, 4B -2.4 % against -1.0 %, 8B -1.5 % against -0.5 %, 14B -2.0 % against -1.1 %, 1.7B -1.9 % against 0.0 %; the 0.6B model gains nothing with either: its QKV, `4096x1024`, is 2.9 % slower, and the 0.1 to 2.9 % the other cells save does not cover it.
 
 `refit/` holds the records in the form of `rc56/`, and `engine_shapes.json` of the sweep.
+
+## The two pipelines as `search/` emits them now
+
+`search/` then took both changes itself, and the wrapper that `stage_b_search_pilot/` and `stage_b_search_fitted/` ran through is gone: `python3 -m search.run_search` is the search on the GPU.
+
+- The emitter carries the second header in `R14:R15`. Outside the loops, both kernels read the pair in the prologue's pointer arithmetic and nowhere else before the epilogue overwrites `R14`, in 400 random genomes as in the baseline one. The rest of the buffer comes in with one 128-bit load into `R24:R27`. Nothing above `R43` is touched, and the verifier stops at `R45` (`REG_CAP`), the registers a launch of 48 leaves on SM86. Against the kernel of the section above: one load instruction less per half-iteration, and nothing else at the baseline genome.
+- The last load before the pointers advance takes a stall of 2 cycles at least, and the verifier checks it (`BAR_VISIBILITY`). That is the bench-scale race. The 1080 evaluations of the two pilots, each rendered with the emitter of commit `f839725`: all 197 that were wrong at bench scale only have a load with a stall of 1 cycle right before that advance, and none of the 883 that passed does. The baseline genome, `x_pp` included, renders as before, byte for byte; so does each of the eighteen winners of `stage_b_search_fitted/`, header load apart.
+- A harness run that does not come back rejects its candidate once the stock harness has passed on the same device, instead of ending the run, and `--pipelines` keeps the search to the pipelines named.
+
+```bash
+python scripts/hw_pipelines.py --out artifacts/stage_b_candidates/native
+# the four sources under their own names: native_wx_xds_pp and native_wx_xds_pp_split from the two directories just written,
+# split_wx_xds_pp and split_wx_xds_pp_split from refit/
+python scripts/hw_candidate.py native_wx_xds_pp.asm split_wx_xds_pp.asm native_wx_xds_pp_split.asm split_wx_xds_pp_split.asm \
+    --out artifacts/stage_b_candidates/native/versus_split
+python scripts/harden_candidate.py artifacts/stage_b_candidates/native/wx_xds_pp/candidate_kernels.asm --out artifacts/stage_b_candidates/native/wx_xds_pp
+python scripts/harden_candidate.py artifacts/stage_b_candidates/native/wx_xds_pp_split/candidate_kernels.asm --out artifacts/stage_b_candidates/native/wx_xds_pp_split
+```
+
+At the engine's 48 both come back from the first launch, pass parity on seeds 1, 101 and 202 with every line equal to the stock's and 5000 chained launches on both kernels, and over the 31 shapes on seeds 1 to 6 give 186 runs and 2232 parity lines each, every line equal to the stock's; three stress runs of 50000 chained launches per kernel pass (`native/*/hardening.json`).
+
+Against the stock timed in the same session (`native/summary.json`; `baseline_w_pp` stays within 0.2 % of it):
+
+| shape | stock `1w`, us | stock `4w`, us | `x_pp` `1w` / `4w`, % | `wx_xds_pp` `1w` / `4w`, % | `wx_xds_pp_split` `1w` / `4w`, % |
+|---|---|---|---|---|---|
+| `2048x2048` | 10.10 | 10.81 | -3.2 / -0.4 | -6.1 / -4.1 | -6.0 / -4.4 |
+| `1024x3072` | 7.38 | 8.17 | -1.5 / -0.6 | -1.7 / -2.9 | -1.6 / -2.8 |
+| `4096x4096` | 33.20 | 32.39 | -1.6 / -0.9 | -3.4 / -1.5 | -3.4 / -1.6 |
+| `12288x4096` | 93.56 | 92.14 | -0.5 / -0.3 | -1.3 / -0.5 | -1.3 / -0.5 |
+| `5120x5120` | 51.37 | 49.87 | -1.2 / -0.8 | -3.8 / -1.4 | -3.9 / -1.5 |
+| `17408x5120` | 165.25 | 161.84 | -1.1 / -0.2 | -2.0 / -0.4 | -2.0 / -0.4 |
+| `4096x12288` | 107.39 | 93.20 | -7.4 / -0.4 | -12.9 / -1.4 | -12.9 / -1.4 |
+| `5120x17408` | 202.70 | 164.15 | -8.3 / -0.7 | -18.5 / -1.5 | -18.6 / -1.5 |
+| `5120x25600` | 291.92 | 261.54 | -7.0 / -5.6 | -14.6 / -8.8 | -14.6 / -8.8 |
+
+The gains are those of the section above: 8.8 % off `4w` on `5120x25600`, 4.1 to 4.4 % on `2048x2048`, 1.4 to 1.5 % on the shapes of 10 to 56 MB, and 14.6, 18.5 and 12.9 % off `1w` on the three longest rows. In the session of `versus_split/` a minute later all four read 3.9 to 4.0 % on `2048x2048`, and the two loads 3.5 % in the session of `refit/`: a cell of 10 us moves half a point between sessions.
+
+The load that is gone is worth no time. Timed in one session, the native kernel against the same genome with its header in two loads (`native/versus_split/`, `1w` / `4w`, us):
+
+| shape | stock | native `wx_xds_pp` | two loads | native `wx_xds_pp_split` | two loads |
+|---|---|---|---|---|---|
+| `2048x2048` | 10.09 / 10.79 | 9.50 / 10.36 | 9.51 / 10.36 | 9.49 / 10.37 | 9.50 / 10.36 |
+| `1024x3072` | 7.37 / 8.15 | 7.26 / 7.93 | 7.27 / 7.93 | 7.27 / 7.94 | 7.28 / 7.93 |
+| `4096x4096` | 33.19 / 32.36 | 32.08 / 31.89 | 32.07 / 31.88 | 32.07 / 31.89 | 32.07 / 31.89 |
+| `12288x4096` | 93.54 / 92.14 | 92.35 / 91.65 | 92.35 / 91.67 | 92.32 / 91.65 | 92.35 / 91.67 |
+| `5120x5120` | 51.37 / 49.87 | 49.40 / 49.15 | 49.39 / 49.12 | 49.40 / 49.15 | 49.40 / 49.11 |
+| `17408x5120` | 165.27 / 161.82 | 162.00 / 161.25 | 162.00 / 161.22 | 162.01 / 161.27 | 162.01 / 161.23 |
+| `4096x12288` | 107.36 / 93.21 | 93.54 / 91.90 | 93.57 / 91.91 | 93.54 / 91.91 | 93.56 / 91.91 |
+| `5120x17408` | 202.64 / 164.13 | 165.15 / 161.75 | 165.17 / 161.78 | 165.12 / 161.71 | 165.15 / 161.74 |
+| `5120x25600` | 291.77 / 261.48 | 249.17 / 238.50 | 249.22 / 238.51 | 249.18 / 238.47 | 249.23 / 238.48 |
+
+The largest difference between a native kernel and its form in two loads is 0.05 us, 0.15 % of the smallest shape: the loop waits for memory, not for a slot to issue in. What the native form gives is structure. One instruction less per half-iteration, `R44` and `R45` free, and every genome of the two pipelines runnable as the search emits it, with nothing between the search and the harness: a control run of 60 random evaluations through `search/` timed all 60, where the same run lost 20 to the race (`../stage_b_search_native/`).
+
+`native/` holds the records in the form of the pipeline directories above, `hardening.json` in the two directories of the pipelines included; `versus_split/` those of `refit/`.

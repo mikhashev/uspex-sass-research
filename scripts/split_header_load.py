@@ -7,6 +7,11 @@ same 16 bytes as two 64-bit loads, into R44:R45 and R26:R27, which nothing else
 of the baseline genome uses, run and give the same bits
 (artifacts/stage_b_candidates/README.md).
 
+The emitter no longer brings the header in that way: it carries it in R14:R15
+and the 128-bit load in R24:R27, and the pipeline runs at 48 as it is emitted
+(artifacts/stage_b_candidates/native/). The script stays for the sources the
+records of refit/ were made from, the ones with R44:R47.
+
 Usage: split_header_load.py <candidate_kernels.asm> <out.asm>
 
 The input must be in the emitter's text form: one such load in each kernel, and

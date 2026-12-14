@@ -1,15 +1,17 @@
 #!/usr/bin/env python3
-"""What became of the candidates of a search run written by search/run_search.py
-(or scripts/hw_search.py): per run, the verdict of every evaluation, split by
-cause, next to the winner and the runs summary.
+"""What became of the candidates of a search run written by search/run_search.py:
+per run, the verdict of every evaluation, split by cause, next to the winner and
+the runs summary.
 
 Usage: search_trace_stats.py <out-dir> [--markdown]
 
 The verdicts of a trace:
   ok                  timed; the parity cases passed
-  rejected: registers the source touches R46 or R47, or the header cannot be
-                      brought in as two loads (scripts/hw_search.py)
-  rejected: pipeline filter another pipeline than --pipelines asked for
+  rejected: registers the source touches R46 or R47; in the traces of the two
+                      earlier pilots, written through a wrapper since removed,
+                      also R26 or R27, which its two header loads needed
+  rejected: pipeline filter another pipeline than --pipelines asked for (the
+                      earlier pilots; the search now samples from them only)
   rejected: verifier  search/ refused to emit or assemble it
   rejected: parity    wrong on the GPU, in a case up to 5x1024, or only in one
                       at bench scale (128x12288, 5120x17408)
