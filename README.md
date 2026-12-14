@@ -2,6 +2,10 @@
 
 Offline research workspace for USPEX-inspired evolutionary optimization of Q4_K x Q8_1 `dp4a` SASS decode kernels targeting `alesha-pro/llm.asm` (`00-engine/kernels/sm86/dense/q4k/kernels_q4k_dp4a_sm86.asm`), keeping the upstream `llm.asm` clone completely unmodified.
 
+**Relation to USPEX.** This is an independent project. Its search is *inspired by* the evolutionary method of USPEX (Glass, Oganov & Hansen, 2006, *USPEX — Evolutionary crystal structure prediction*, Computer Physics Communications) and implemented from scratch in Python (`search/`). It is not affiliated with, endorsed by, or derived from the code of the USPEX authors or their software. Throughout this repository, `uspex` and "USPEX-style search" name **our implementation**: the results about it, including the uninformative comparison of Stage C, say nothing about the USPEX program itself.
+
+**License.** MIT (`LICENSE`). Parts derived from or built from [`llm.asm`](https://github.com/alesha-pro/llm.asm) remain under its MIT License; see `NOTICE.md`.
+
 ## Repository Layout
 
 - `uspex-kernel-search-research.md`: Research task specification.
