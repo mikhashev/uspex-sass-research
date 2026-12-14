@@ -1,0 +1,16 @@
+--- a/tools/sass-toolchain/isa.py
++++ isa.py	2026-12-14 20:52:57.105968162 +0700
+@@ -189,6 +189,13 @@
+ 
+ for suffix, size in [(".U8",0), (".S8",1), (".U16",2), ("",4), (".64",5), (".128",6)]:
+     form("LDG.E" + suffix, 0x3f00000981, 0xc1e1100 | size << 9, "{D}, [{A}.64+{O}]", arches=SM8X)
++    if suffix in ("", ".64"):
++        form("LDG.E.EF" + suffix, 0x3f00000981, 0xc0e1100 | size << 9, "{D}, [{A}.64+{O}]", arches=SM8X)
++    if suffix in (".64", ".128"):
++        form("LDG.E.EL" + suffix, 0x3f00000981, 0xc2e1100 | size << 9, "{D}, [{A}.64+{O}]", arches=SM8X)
++    if suffix in ("", ".64"):
++        for tag, bits in (("LTC128", 0x20), ("LTC256", 0x30)):
++            form("LDG.E.EF." + tag + suffix, 0x3f00000981, 0xc0e1100 | bits | size << 9, "{D}, [{A}.64+{O}]", arches=SM8X)
+     if suffix != ".S8":
+         form("STG.E" + suffix, 0x986, 0xc10113f | size << 9, "[{A}.64+{O}], {B}", arches=SM8X)
+     if size >= 2:

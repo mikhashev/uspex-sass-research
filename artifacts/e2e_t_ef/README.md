@@ -129,6 +129,24 @@ So the candidate in the engine needs, besides the two kernels, four entries in t
 table, which is outside `dense/`; and the candidate's one-warp kernel raises one scoreboard
 finding of the gate that stock does not, a false positive on a path that cannot be taken.
 
+Measured once more, each of the three kernel sets the search rendered put into the same
+kernel pack by the same `graft.py write`, and the gate run from a copy of the toolchain whose
+table holds every load form the three use (`graft/isa_experiment_all_forms.patch`;
+`graft/verify_json_t_ref.jsonl`, `verify_json_t_star.jsonl`, `verify_json_candidate.jsonl`):
+
+| kernels in the pack | slots | warnings | notes | the one-warp kernel | the four-warp kernel |
+|---|---|---|---|---|---|
+| stock, as shipped | 16048 | 500 | 324 | 1 `scoreboard-WAW`, 3 `scoreboard-WAR` | 1, 2 |
+| T_ref, the stock genome as the search renders it | 16048 | 503 | 324 | 2, 3, 1 `scoreboard-RAW` | 2, 2 |
+| T* | 16144 | 509 | 332 | 2, 6, 1 `scoreboard-RAW` | 2, 5 |
+| the candidate | 16144 | 509 | 332 | 2, 6, 1 `scoreboard-RAW` | 2, 5 |
+
+(`register-bank` notes 4, 4, 8, 8 on each kernel.) So the `scoreboard-RAW` is not the
+candidate's: the search's rendering of the stock genome raises it too, with the same
+instructions, a `@P1` load into R14 on barrier 2 right after the predicate is written, and
+the exits of the round under `@!P1`; and it is the same false positive. The kernel as shipped
+differs in its loop and raises nothing.
+
 ## The grid of Stage B with the kernels of the candidate: `crossover/`
 
 `crossover_t_ef.py` times the stock harness and a harness with the two kernels of the candidate
