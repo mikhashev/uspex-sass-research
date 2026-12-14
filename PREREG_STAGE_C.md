@@ -27,11 +27,24 @@ method runs.
 - Stage B pilots (budget 60, three seeds per method): random, local and USPEX tied; the six
   micro axes move latency by at most about 0.35 % around the pipeline median on `5120x25600`.
 - `wx_xds_pp` with all other genes at baseline: -8.8 % against stock on `5120x25600`, `4w`.
-- To the author's knowledge no GPU timing of the four new macro axes exists at `cc3bedb`. Any
-  such timing taken before the freeze must be listed here, with its commit, before freezing.
-- Shakedown, accepted by the owner, not registered: one pass of the Phase 0 GPU path
-  (`--shakedown`) that times only stock and the default combination, both declared above.
-  Results and commit: to be filled in here before the freeze.
+- To the author's knowledge no GPU timing of any non-default macro combination exists before
+  the freeze; the shakedowns below timed only stock and the default combination.
+- Shakedown, accepted by the owner, not registered: the Phase 0 GPU path (`--shakedown`) run
+  twice on host B with `--require-clean`, timing only stock and the default combination, both
+  declared above. Raw files are committed; the numbers below were recomputed from them.
+  - First pass, code `4a1daf2`, `artifacts/stage_c/shakedown_first_pass/`: noise 0.035 %, its
+    first A/A call cold (264.14 us); stock 261.41 us and default combination 238.46 us, medians
+    of 5 passes. No GPU readings around the A/A calls, a recording defect fixed in `3b2dd7a`.
+  - Second pass, code `a8b961e`, `artifacts/stage_c/shakedown/`: the warm-up call before the
+    A/A floor took the cold time (264.15 us); noise 0.028 %, so `E` = 1.0 %; stock 261.50 us
+    and default combination 238.44 us, medians of 5 passes; GPU readings around 30 of 30
+    calls, source NVML.
+  - Observed in the second pass: one warm stock call, right after a warm-up call, read
+    264.17 us, the same time as the cold calls. A separate check on stock alone (about 25 s of
+    GPU; reported, raw files not committed) found that time in about 1 of 20 warm calls and in
+    every call after 6 s of idle. It has not been seen for the default combination (12 calls in
+    the shakedowns, 193 evaluations of `wx_xds_pp` in Stage B). A median of 5 passes absorbs a
+    single such call; the procedure is not changed for it.
 
 ## 3. Search space and fixed settings
 
@@ -46,7 +59,8 @@ method runs.
 - Warm-up: every block of timings (the A/A floor, the scan, each re-timing pass, each
   confirmation pass) starts with one call of stock. Its timing and GPU readings are recorded
   and enter nothing. (The shakedown showed the first call after the GPU has idled is about 1 %
-  slower, as large as `E`; only the first call of a block follows a non-timing step.)
+  slower, as large as `E`; only the first call of a block follows a non-timing step. The same
+  slow time was also seen once in a warm stock call, section 2.)
 - Stock is `Genome.baseline()`, built and timed through the same evaluator as every candidate.
   The upstream-built harness is used only for `--test-only`.
 - GPU state (SM and memory clock, temperature, power, performance state, throttle reasons) is
