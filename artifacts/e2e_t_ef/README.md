@@ -11,7 +11,10 @@ two builds of the harness, `compare_objects.py`; and `three_arms.py` is the driv
 run; each is described in its section. `stand_in_engine.py` is a stand-in for the engine that
 prints on the streams the engine prints on, for dry-runs; `test_three_arms.py` and
 `test_e2e_analyze.py` hold the reader of the driver, its criteria and the analysis to the real
-records of step 0 and to dry-runs.
+records of step 0 and to dry-runs. `profile_decode.py` drives the decode profile on a profiling
+build of the engine (not run yet; its section is the last one), `stand_in_profile_engine.py` is
+its stand-in and `test_profile_decode.py` holds it to the record format of the engine and to
+dry-runs.
 The main run (`main_run/`) is the registered end-to-end check, completed; the rest is not registered.
 
 **Step 0, made on the word for it**: the nine parity calls of arms B, C and D against the ids of
@@ -755,3 +758,41 @@ shapes that both hold (`3072x1024`, `1024x2048`, `3072x2048`, `2048x2048`, `5120
 kernel by 3.7 % to 6.0 % on `3072x2048`, `2048x2048` and `5120x2560` (the later session the
 slower) and by at most 0.7 % on the other three. The candidate against stock for one kernel
 repeats between the sessions within 1.4 points on these six shapes.
+
+## The decode profile: `profile_decode.py` (not run yet)
+
+To see where the time of a decode step goes before the next target is chosen. The engine has a
+profiling build, `make -C 00-engine/kernels/sm86/dense BUILD=build/profile
+SASS_DEFINES=-DPROFILE_QMD SSE2=1`, in which every QMD releases with the offset of its kernel in
+the pack and the timestamp of the GPU, and the engine writes those records, sixteen bytes each,
+to its descriptor 3. Built so, into a folder of its own that leaves the binaries of the
+registration untouched, in the checkout of arm A (`ce5c58d7f02caec5`, 7bf08c0) and in that of
+arm C (`22a0f2342ac0776d`, 9d44fe0); the kernel pack is the pack of the registration in both.
+
+The driver makes, per model and engine, a number of calls on the setting of the parity calls
+(`--bench-pp 512 --tokens --seed 42 -n 128`), the order of the engines turning between rounds,
+keeps the two descriptors of every call in the folder, and reads from every trace the decode
+steps: a step is the records from one embedding QMD to the next, and the time of a kernel is
+from the completion of the QMD before it to its own; by stage, as the engine's own
+`profile_qmd.py` sorts them, and by kernel, with the launches a step. It stops on a call that
+exits with anything but 0, prints no perf block or does not end in time, on a line with Xid in
+the kernel log, and on a trace that cannot be read; the raw trace stays in the folder then, and
+what was read before a stop stands in the summary. Its times are of a profiled build: they say
+where the time goes and are not the speed of the engine.
+
+It is dry-run on a stand-in that writes the records in the format the engine's source has, with
+a kernel pack the test assembles, so that the names are read with `nm` as in a run; the reader
+is held to figures worked out by hand. The reader has not seen a trace of the engine yet: the
+format is met at the first call of the run, and a mismatch stops the run there, after one call,
+with the trace kept.
+
+No call has been made. The run waits for the word for it, after the pull request of the
+dispatcher rule is opened, and its command is then:
+
+    python3 artifacts/e2e_t_ef/profile_decode.py --arm A=<checkout of arm A>/build/profile/asm-llm-gpu \
+        --arm C=<checkout of arm C>/build/profile/asm-llm-gpu --models <models> \
+        --names Qwen3-0.6B-Q4_K_M.gguf,Qwen3-1.7B-Q4_K_M.gguf,Qwen3-4B-Q4_K_M.gguf --layers 28,28,36 \
+        --rounds 2 --bench-pp 512 --tokens 128 --seed 42 --gpu 0 --require-clean \
+        --out-dir artifacts/e2e_t_ef/profile_decode
+
+twelve calls, about a minute of the card.
