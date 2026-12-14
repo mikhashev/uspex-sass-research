@@ -105,6 +105,8 @@ python scripts/shape_sweep.py artifacts/stage_b_candidates/refit/wx_xds_pp_refit
 
 At the engine's 48 both come back, pass parity on seeds 1, 101 and 202 with every line equal to the stock's, the two cases at `5120x25600` included, and 5000 chained launches on both kernels. `wx_xds_pp_split` gives the time of `wx_xds_pp` within 0.3 % (`refit/`).
 
+`scripts/harden_candidate.py` then ran both over the 31 shapes of the table and of the dispatch sweep on seeds 1 to 6: 186 runs and 2232 parity lines each, every line equal to the stock's (`refit/*/hardening.json`), and three stress runs of 50000 chained launches per kernel, all passing.
+
 Against the stock timed in the same session:
 
 | shape | stock `1w`, us | stock `4w`, us | re-fitted `wx_xds_pp` `1w`, % | re-fitted `wx_xds_pp` `4w`, % |
