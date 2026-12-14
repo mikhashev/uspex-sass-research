@@ -12,7 +12,7 @@
 ## 1. Executive Summary
 
 - **Registered Stage C Verdict:** **`UNINFORMATIVE, decided by gate B`** (`artifacts/stage_c/phase0/`, `git_head = 72be84f74580`, clean tree). Exhaustive Phase 0 macro scanning (`864/864` candidates timed, `0` rejected, `5120x25600`, `4w`) passed **Gate A** (signal `+1.203% >= 1.000%`) but failed **Gate B** (`q = 500/864 = 0.5787`, giving `P = 1 - (1 - q)^300 = 1.0000 >= 0.95`). Because uniform random sampling at the registered `300`-evaluation budget reaches within `E = 1.0%` of `T*` almost surely, Phase 1 was not run.
-- **Search Methodology Finding:** Under this macro-extended search space and single target shape (`5120x25600`, `4w`), method comparison cannot separate `random`, `local`, and `uspex`. Furthermore, post-hoc multi-shape testing revealed that the single-shape optimum **`T*`** (`ef_ltc256 / el / u4`) regresses on two engine-dispatched shapes (`6144x2560 1w` and `32768x2560 1w`). That single-shape optimum failed to generalize across shapes, providing a direct empirical argument for a multi-shape fitness function rather than a conclusion against evolutionary search as a class.
+- **Search Methodology Finding:** Phase 1 was not run: under this macro-extended search space and single target shape (`5120x25600`, `4w`), Gate B predicts that uniform random search reaches the optimal region within the `300`-evaluation budget, so a comparison would not separate `random`, `local`, and `uspex` (note that Gate B ignores the micro axes and the direction of that approximation is not known, `PREREG_STAGE_C.md` §4.5). Furthermore, post-hoc multi-shape testing revealed that the single-shape optimum **`T*`** (`ef_ltc256 / el / u4`) regresses on two engine-dispatched shapes (`6144x2560 1w` and `32768x2560 1w`). That single-shape optimum failed to generalize across shapes, providing a direct empirical argument for a multi-shape fitness function rather than a conclusion against evolutionary search as a class.
 - **Boundary Between Registered and Engineering Results (`CHECKLIST.md` Rules 1 & 3):** Nothing after `artifacts/stage_c/phase0/` modifies the registered Phase 0 verdict. All hardening, gene-ablation, multi-shape sweep, and per-model sum artifacts in Section 5 carry `registration.registered = false` and are reported strictly as non-registered engineering results.
 - **Post-Hoc Engineering Candidate (`T_ef`):** Gene ablation (`which_gene/`) isolated `.LTC128B`/`.LTC256B` weight cache hints as the cause of the `K = 2560, 1w` regression. Removing the L2 hint yields **`T_ef`** (`wx_xds_pp`, weights `ef`, activations `el`, pointer stride `4`, loads `burst_top`, micro genes at baseline; `artifacts/stage_c/tstar_hardening/run_t_ef/t_ef.asm`). In an independent fresh clean-tree validation (`0e070b0`), `T_ef` passed `186/186` parity runs (`2,232` lines bit-equal to stock), `3 x 50,000` chained-launch stress runs (`1w` and `4w`), and outperformed `T_ref` on all **62/62** `(shape, kernel)` cells (`-0.78%` to `-9.46%`) while eliminating `T*`'s real Qwen3-4B QKV and `lm_head` regressions.
 - **Upstream Boundary:** No edits were made to `llm.asm`. Any upstream integration or end-to-end model claim requires a separately registered end-to-end tokens/s measurement (`PREREG_STAGE_C.md` §7; `CHECKLIST.md` Rule 3).
@@ -51,13 +51,13 @@ The top-10 re-timed candidates in `artifacts/stage_c/phase0/retiming.jsonl` span
 Per Rule 1 of `CHECKLIST.md`, `PREREG_STAGE_C.md` remains frozen and unmodified since `72be84f74580bf9ea80935d9b256fe48aba7b047`. Two post-freeze observations clarify statements in §2 and `artifacts/stage_c/analysis.md`:
 
 1. **Frequency of the `~264 us` slow state in warm `stock` calls (§2 erratum):**  
-   Section 2 of `PREREG_STAGE_C.md` cites an uncommitted pre-freeze stock probe reporting slow warm calls in roughly `1 in 20`. Raw-logged post-run measurements on the exact same harness configuration show:
-   - `artifacts/stage_c/shakedown/` (Pass 2, `a8b961e`): `1/22` warm stock calls took `264.17 us`.
+   `PREREG_STAGE_C.md` §2 attributes `"about 1 of 20 warm calls"` to the separate pre-freeze stock probe. That ratio belongs to pre-freeze shakedown pass 2 (`1/22` warm stock calls, `a8b961e`), whereas the pre-freeze stock probe itself observed `0/23` slow warm calls and `1/1` slow call after `6 s` of idle (its raw files were not committed, as noted in `artifacts/stage_c/README.md`). Across the raw-logged measurements on the exact same harness configuration:
+   - `artifacts/stage_c/shakedown/` (pre-freeze Pass 2, `a8b961e`): `1/22` warm stock calls took `264.17 us`.
    - `artifacts/stage_c/phase0/` (`72be84f`): `0/57` warm stock calls across `aa_floor` (`10`), `scan` (`37`), and `retiming` (`10`) hit the slow state (`261.31–261.87 us`), while the initial cold warm-up call after process start read `263.18 us`.
-   - `artifacts/stage_c/stock_rounds_check/run/` (`6c9f9da`, `registered: false`): dedicated check linking `stock` through the evaluator (`--rounds 4 --iters 32 --l2-mb 3`, `5120x25600`, `4w`). All `3/3` calls made after `6.0 s` of idle were slow (`263.93–264.07 us`; `46/48` timed samples slow; GPU read `210 MHz` in `P8`/`P5` before each call and `1777 MHz` `P0` after), whereas **`0/60` back-to-back warm calls** were slow (`lowest_median_us = 261.23 us`, `63/63` post-call readings in `P0`, `1777–1935 MHz`).
+   - `artifacts/stage_c/stock_rounds_check/run/` (post-Phase-0, `6c9f9da`, `registered: false`): dedicated check linking `stock` through the evaluator (`--rounds 4 --iters 32 --l2-mb 3`, `5120x25600`, `4w`). All `3/3` calls made after `6.0 s` of idle were slow (`263.93–264.07 us`; `46/48` timed samples slow; GPU read `210 MHz` in `P8`/`P5` before each call and `1777 MHz` `P0` after), whereas **`0/60` back-to-back warm calls** were slow (`lowest_median_us = 261.23 us`, `63/63` post-call readings in `P0`, `1777–1935 MHz`).
 
-2. **Origin of `P8` / `210 MHz` in `artifacts/stage_c/analysis.md`:**  
-   In `phase0/summary.json`, aggregate telemetry across all `978` harness invocations reports `SM clock 210-1935 MHz` and states `P0, P8`. Per-stage breakdown in `phase0/summary.json` shows that the lone `210 MHz` / `P8` reading came exclusively from the `1` non-timed `instrument_check` (`--test-only`) call (`210 MHz`, `31 C`, `4.22 W`, `P8`). Every single one of the **`977/977` timed calls** across `aa_floor` (`11`), `scan` (`901`), and `retiming` (`65`) completed in **`P0` (`1777–1935 MHz`, `32–67 C`, `29.0–82.6 W`)**.
+2. **Origin of `P8` / `210 MHz`, `977` recorded-timing calls, and pre/post NVML ranges (`artifacts/stage_c/analysis.md`):**  
+   In `phase0/summary.json`, aggregate telemetry across all `978` harness invocations reports `SM clock 210-1935 MHz` and states `P0, P8`. Per-stage breakdown shows that the lone `210 MHz` / `P8` post-call reading came exclusively from the `1` non-timed `instrument_check` (`--test-only`) call (`210 MHz`, `31 C`, `4.22 W`, `P8`). The remaining **`977` calls with recorded timings** comprise `970` calls entering medians plus `7` warm-up calls (`1` A/A, `1` scan, `5` retiming). Across those `977` calls, all post-call NVML readings recorded by `summary.json` completed in **`P0` (`1777–1935 MHz`, `32–67 C`, `29.0–82.6 W`)**; across all **`1,954` before-and-after NVML readings** around those `977` calls, every reading is in **`P0` (`1777–1935 MHz`, `32–67 C`, `29.0–85.9 W`)**, with two pre-call `scan` readings exceeding `82.6 W` (`84.00 W` at `09:34:12Z` and `85.94 W` at `09:34:15Z`, the latter with SW power-cap throttle reason `0x0000000000000004`).
 
 ---
 
@@ -65,7 +65,7 @@ Per Rule 1 of `CHECKLIST.md`, `PREREG_STAGE_C.md` remains frozen and unmodified 
 
 Grouping all `864` Phase 0 macro scan timings (`5120x25600`, `4w`) by `w_cache_policy`, `x_cache_policy`, and `load_placement` reveals a two-regime landscape driven by L2 cache pollution:
 
-| `w_cache_policy` | Non-`lu` Median (`us`) | `burst_top` Median (`us`) | `in_loop` (`split`/`interleaved`) Median (`us`) | Behavior on `5120x25600 4w` |
+| `w_cache_policy` | Non-`lu` Median (`us`) | `burst_top` Median (`us`) | `in_loop` (`split_wx_mid`/`staggered_2x2`) Median (`us`) | Behavior on `5120x25600 4w` |
 |---|---:|---:|---:|---|
 | `plain` | `254.55` | `238.25` | `257.06` | Eviction thrash when loads move into loop (`+18.8 us`) |
 | `ltc128` | `254.23` | `237.78` | `256.33` | Same cache-thrash cliff as `plain` (`~+8%` in loop) |
@@ -77,7 +77,8 @@ Grouping all `864` Phase 0 macro scan timings (`5120x25600`, `4w`) by `w_cache_p
 | `na_ltc256` | `235.76` | `235.73` | `235.78` | Non-allocating + L2 hint plateau |
 
 - **Streaming Weight Plateau:** Across all `450` streaming weight combinations (`ef`, `ef_ltc128`, `ef_ltc256`, `na`, `na_ltc256`) with `x_cache_policy != lu`, scan times span **`235.56–236.73 us`** (median **`235.97 us`**), largely insensitive to `load_placement` or `unroll_ptr_stride`. At `235.61 us` on `81.92 MB` of Q4_K weights (`5120 x 25600`, `160 B / 256` elements), effective weight bandwidth reaches **`347.7 GB/s`** (`96.6%` of the GA106 `360.05 GB/s` DRAM peak).
-- **Activation Evict-Last Failure (`x_cache_policy = lu`):** All `144` combinations using `.LU` for activations degrade to **`321.43–355.98 us`** (median **`325.05 us`**, `~+37%`).
+- **Activation Last-Use (`.LU`) Failure (`x_cache_policy = lu`):** All `144` combinations using `.LU` for activations degrade to **`321.43–355.98 us`** (median **`325.05 us`**, `~+37%`).
+- **Interpretation Note:** Mechanism labels above (cache thrashing, L2 sector promotion, non-allocating streaming) are interpretations of the wall-clock timings, not hardware profiler counter measurements.
 
 ---
 
@@ -119,7 +120,7 @@ Selected `1w` deltas vs `T_ref` (`plain / plain / u1`) from `artifacts/stage_c/t
 
 ### 5.3 Independent Hardening and 31-Shape Validation of `T_ef` (`0e070b0`, `artifacts/stage_c/tstar_hardening/run_t_ef/`)
 
-Executed in a fresh clean-tree session (`git_head = a51d950`, `git_dirty: false`, `2026-12-14T11:11:19Z` to `11:17:01Z`, `registered: false`) timing `stock`, `T_ref`, `T*`, and two independent builds/reads of `T_ef` (`t_ef` and `t_ef_again`) across all `31` engine-dispatched shapes (`1w` and `4w`, `5` runs each).
+Executed in a fresh clean-tree session (`git_head = a51d950`, `git_dirty: false`, `2026-12-14T11:11:19Z` to `11:17:01Z`, `registered: false`) timing `stock`, `T_ref`, `T*`, and two builds/timings of the same `T_ef` source (byte-identical binary timed twice as `t_ef` and `t_ef_again`) across all `31` engine-dispatched shapes (`1w` and `4w`, `5` runs each).
 
 - **Correctness & Stress (`run_t_ef/hardening/hardening.json`):** `186` parity runs (`31` shapes x `6` seeds), `2,232` parity lines, **`all_equal_to_stock: true`**, `failed: []`. Stress: `3` series of **`50,000`** chained launches for both `1w` and `4w` (`pass: true`).
 - **62-Cell Comparison (`run_t_ef/summary.json`):**
@@ -182,7 +183,7 @@ Executed in a fresh clean-tree session (`git_head = a51d950`, `git_dirty: false`
 ### 5.4 Engineering Recommendation and Host Dispatch Note
 
 1. **Recommended Engineering Kernel (`T_ef` over `T*`):**  
-   `T_ef` (`artifacts/stage_c/tstar_hardening/run_t_ef/t_ef.asm`: `wx_xds_pp`, weights `ef`, activations `el`, pointer stride `4`, loads `burst_top`, baseline micro genes) is recommended over `T*` as the single-genome engineering candidate for any future end-to-end integration test. Unlike `T*`, `T_ef` never trails `T_ref` across all `62/62` `(shape, kernel)` cells, removes `T*`'s regressions vs both `T_ref` and `stock` on real Qwen3-4B shapes (`6144x2560 1w`, `32768x2560 1w`, `-2.8%` on the `4B` sum), and matches `T*` within `0.3%` on `1.7B`, `8B`, `14B`, and `32B` sums.
+   `T_ef` (`artifacts/stage_c/tstar_hardening/run_t_ef/t_ef.asm`: `wx_xds_pp`, weights `ef`, activations `el`, pointer stride `4`, loads `burst_top`, baseline micro genes) is recommended over `T*` as the single-genome engineering candidate for any future end-to-end integration test. Unlike `T*`, `T_ef` never trails `T_ref` across all `62/62` `(shape, kernel)` cells, removes `T*`'s regressions vs both `T_ref` and `stock` on real Qwen3-4B shapes (`6144x2560 1w`, `32768x2560 1w`, `-2.8%` on the `4B` sum), and matches `T*` within `0.3%` on `1.7B`, `8B`, `14B`, and `32B` sums; on `0.6B`, `T*` reads `2.9%` faster under the first reading of the unstable `4096x1024 4w` cell (`1079` vs `1049 us`) and `0.3%` faster under the second reading (`1052` vs `1049 us`).
 2. **Requirement Before Upstream `llm.asm` Proposal:**  
    In line with `PREREG_STAGE_C.md` §7 and `CHECKLIST.md` Rule 3, cache-policy improvements measured on chained launches of a single kernel must be validated in-engine with inter-kernel traffic present via a separate, pre-registered end-to-end tokens/s benchmark in `llm.asm` (currently untouched at `f7b06d2`).
 3. **Separate Host Dispatch Observation (`M <= 5120 -> 4w`, informational only):**  
