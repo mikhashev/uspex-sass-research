@@ -1,0 +1,77 @@
+Build checks for the pull request of the dispatcher rule.
+Made without the GPU, in a worktree of the clone at the current main of the engine's repository,
+80a76a9. Nothing was pushed to that repository. The change was applied to the source, built,
+and the source was restored; the commit of the pull request is not made here.
+
+1. The main of the engine's repository has moved since the commit the registered check was made at
+-----------------------------------------------------------------------------------------
+80a76a9 is 19 commits after f7b06d2. For the SM86 dense engine they change nothing:
+
+    make -C 00-engine/kernels/sm86/dense BUILD=build/sse2 SSE2=1     at f7b06d2 and at 80a76a9
+
+    eleven objects, the same bytes in both builds: gguf_loader, gpu_model, kernels_sm86, main,
+    math, nvrm, pretok, sampling, syscalls, tokenizer_gguf, tokenizer
+    in the kernel pack 284 labels, all the same bytes
+
+So the registered measurement, made at f7b06d2, holds for a change based on 80a76a9. The
+dispatcher stands there where it stood, lines 960 to 963 of gpu_model.asm, unchanged.
+
+2. The change on 80a76a9
+------------------------
+In bake_decode_matvec of gpu_model.asm:
+
+    .sel_q4k:
+    -    ; Split K across four warps for projections with at most 5120 output rows.
+    -    cmp     r15d, 5120
+    -    ja      .q4k_1w
+    +    ; Split K across four warps where the four-warp matvec measured faster: K >= 4096 and
+    +    ; M >= 1536; elsewhere one warp serves four rows.
+    +    cmp     dword [rsp + 8], 4096
+    +    jb      .q4k_1w
+    +    cmp     r15d, 1536
+    +    jb      .q4k_1w
+
+    git diff --stat: 1 file changed, 6 insertions(+), 3 deletions(-)
+
+Built with SSE2=1 and with the default flags, each against the build of main without the change:
+
+    of the eleven objects only gpu_model.o differs;
+    in gpu_model.o, of 21 functions only bake_decode_matvec: 94 instructions before, 96 after;
+    the kernel pack is the pack of main, the same bytes; with the default flags it is the same
+    bytes as with SSE2=1;
+    asm-llm-gpu: 328208 bytes with SSE2=1 and 324112 with the default flags, the sizes of main;
+    with SSE2=1, 9511 instructions and 0 beyond SSE2 (scripts/check_isa.py).
+
+The engine's own check of the kernel pack, on main and with the change alike:
+
+    make -C 00-engine verify-sass
+    exit 0
+    {'arch': 'SM86', 'images': 2, 'host_objects': 0, 'kernels': 189, 'slots': 42689, 'errors': 0,
+     'warnings': 1348, 'notes': 768}
+
+gpu_model.o with the change, against the object of arm C, the engine that ran the registered
+check (9d44fe0: the same change on the host change of count 34): 20 of 21 functions the same.
+The one that differs is gpu_model_init, in two instructions, `mov r8d, 0x22` there and
+`mov r8d, 0x20` here: the register count, 34 on the measuring host and 32 in main, for the two
+Q6_K embedding kernels. That change is not part of the pull request, and it was in arm A of the
+registered check as well.
+
+3. What the change reaches
+--------------------------
+gpu_model.asm of the dense engine is built into the Linux engine asm-llm-gpu (for SM86, and for
+SM120 with SASS_DEFINES=-DSASS_SM120), the legacy boot ISO (baremetal/boot-legacy/boot-iso) and
+the bare-metal M3 engine (baremetal, M3_DENSE: the dense engine built with SASS_SM120). The
+command-line tool llm-asm links only the loader of the dense engine and is not touched. SM70 and
+gfx1032 have a gpu_model.asm of their own and are not touched.
+
+The rule was measured on one card, GA106, with the Linux engine built for SSE2, on three files
+of Qwen3 at Q4_K_M, context 512 to 1024, decode one token at a time. It was not measured on
+GA102, on SM120, on the other targets, in batched generation, or with another quantisation.
+
+4. The function
+---------------
+bake_decode_matvec(rdi=slot, rsi=y_va, rdx=w_va, rcx=x_va, r8d=M, r9d=K). r15d holds M. K is
+pushed and then lies at [rsp+8]; r9d still holds K at .sel_q4k as well, so `cmp r9d, 4096` would
+do the same without the read of the stack. The registered check ran the form with [rsp+8]. The
+choice is made when the decode graph is baked, once per node and not once per token, so the form
+of the comparison does not enter the decode time.
