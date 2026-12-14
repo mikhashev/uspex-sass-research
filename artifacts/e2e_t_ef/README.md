@@ -316,6 +316,31 @@ matvecs nor the dispatcher that arms B and C change (read from the engine's sour
 reached from the baked decode graph only), so prefill times equal between the arms are a check
 on the comparison itself, and prefill differences would say the comparison is not clean.
 
+## The two kernels against each other, word for word: `--pair-bitwise` of the harness
+
+The rule of Stage B moves shapes from the four-warp kernel to the one-warp kernel, and which
+of the two the engine launches is what arm C changes. Whether such a move may change what the
+engine prints depends on whether the two kernels give the same bits on the same input, and they
+sum in different orders. The harness compared each kernel with a reference in FP64 under a
+tolerance until now, never the two with each other. So it has a mode for it
+(`harness/q81_bench.asm`):
+
+    q81_bench --pair-bitwise [--shape M K]
+
+On each of the twelve shapes of the plain Q4_K launches in the three files (`pair_shapes` in the
+harness), with `add_res` 0 and with 1: one set of weights and activations and one initial output
+vector, the four-warp kernel and then the one-warp kernel on them, and the two outputs compared
+word for word: how many of the M output words differ, and the greatest absolute difference
+between a pair that does. It is no test with a verdict; a touched canary counts as a failure.
+Nothing else in the harness changed: built from the source before and from the source after,
+139 of its 140 functions are the same instruction for instruction once addresses are taken out,
+and the entry code differs by the option and by one branch. Nothing beyond SSE2 in either build.
+
+Built for SSE2 with the stock kernels (`harness/build/pair/`, sha256 `d8f1a5c9…`) and with the
+kernels of the candidate (`harness/build/pair_t_ef/`, sha256 `c11c653f…`, its two kernels of 3328
+and 3584 bytes). **Not run**: it takes the GPU, and the word for it has not been given. Seconds,
+when it is.
+
 ## The grid of Stage B with the kernels of the candidate: `crossover/`
 
 `crossover_t_ef.py` times the stock harness and a harness with the two kernels of the candidate

@@ -80,6 +80,13 @@ d_eighth_f32:   dd 0.125
 align 16
 d_eight_pd:      dq 8.0, 8.0
 d_word_0f:      times 8 dw 0x000f
+align 16
+d_f32_abs:      times 4 dd 0x7fffffff
+; The twelve shapes of the plain Q4_K matvecs in the three files of the first model set,
+; as artifacts/e2e_t_ef/plain_launches.txt reads them from the files: M and K
+pair_shapes:    dd 1024, 2048, 3072, 1024, 4096, 1024, 1024, 3072
+                dd 2048, 2048, 3072, 2048, 4096, 2048, 2048, 6144
+                dd 2560, 4096, 5120, 2560, 6144, 2560, 2560, 9728
 
 arg_gpu:        db "--gpu", 0
 arg_test_only:  db "--test-only", 0
@@ -91,6 +98,7 @@ arg_stress:     db "--stress", 0
 arg_seed:       db "--seed", 0
 arg_shape:      db "--shape", 0
 arg_regs:       db "--regs", 0
+arg_pair:       db "--pair-bitwise", 0
 
 str_v_1w:       db "1w", 0
 str_v_4w:       db "4w", 0
@@ -147,6 +155,15 @@ j_rep_2:        db '","runs":', 0
 j_rep_3:        db ',"bit_exact":', 0
 j_rep_4:        db ',"canary_ok":', 0
 
+j_pair_1:       db '{"kind":"pair_bitwise","M":', 0
+j_pair_2:       db ',"K":', 0
+j_pair_3:       db ',"add_res":', 0
+j_pair_4:       db ',"words":', 0
+j_pair_5:       db ',"diff_words":', 0
+j_pair_6:       db ',"max_abs":', 0
+j_pair_7:       db ',"canary_ok":', 0
+j_pair_8:       db '}', 10, 0
+
 j_bch_1:        db '{"kind":"bench","shape":"', 0
 j_bch_2:        db 'x', 0
 j_bch_3:        db '","variant":"', 0
@@ -193,6 +210,7 @@ g_regs:         dq 48                 ; registers per thread the launch asks for
 g_iters:        dq 32
 g_rounds:       dq 6
 g_stress_n:     dq 0
+g_pair_only:    dq 0                 ; --pair-bitwise: the pair mode alone, then exit
 g_rng_state:    dq 0x9e3779b97f4a7c15
 
 section .bss
@@ -1373,6 +1391,249 @@ run_parity_case:
     pop     rbx
     ret
 
+; run_pair_case(edi = M, esi = K, edx = add_res): one shape, the four-warp and the one-warp
+; kernel on the same weights, the same activations and the same initial y, their outputs
+; compared word for word. It is no test with a verdict: it says how many output words differ
+; and by how much the worst pair does. A canary touched counts as a failure.
+; Written for the rule of the search, which moves shapes from one kernel to the other: whether
+; the two sum to the same bits is what decides if such a move may change what the engine prints.
+run_pair_case:
+    push    rbx
+    push    rbp
+    push    r12
+    push    r13
+    push    r14
+    push    r15
+    sub     rsp, 40
+    mov     [rsp + 0], edi                ; M
+    mov     [rsp + 4], esi                ; K
+    mov     [rsp + 8], edx                ; add_res
+    mov     dword [rsp + 24], 0           ; words that differ
+
+    ; the inputs, once for both kernels
+    mov     rdi, [rel g_host_w]
+    mov     esi, [rsp + 0]
+    mov     edx, [rsp + 4]
+    xor     ecx, ecx
+    call    gen_q4k_planar
+    mov     rdi, [rel g_host_xq_pair]
+    mov     rsi, [rel g_host_xds]
+    mov     rdx, [rel g_host_xq_raw]
+    mov     ecx, [rsp + 4]
+    xor     r8d, r8d
+    call    gen_q8_1_paired
+
+    mov     rdi, [rel g_vram_w]
+    mov     rsi, [rel g_host_w]
+    mov     eax, [rsp + 4]
+    shr     eax, 8
+    imul    eax, Q4K_PLANAR_BLK
+    imul    eax, [rsp + 0]
+    mov     edx, eax
+    call    gpu_upload
+    mov     rdi, [rel g_vram_xq]
+    mov     rsi, [rel g_host_xq_pair]
+    mov     edx, [rsp + 4]
+    call    gpu_upload
+    mov     rdi, [rel g_vram_xds]
+    mov     rsi, [rel g_host_xds]
+    mov     edx, [rsp + 4]
+    shr     edx, 5
+    shl     edx, 3
+    call    gpu_upload
+
+    ; the initial y, as run_parity_case makes it: (m & 7) + 1 when a result is added to it, zero otherwise
+    mov     rax, [rel g_host_y_init]
+    xor     ecx, ecx
+.y_lp:
+    cmp     ecx, [rsp + 0]
+    jae     .y_done
+    mov     r9d, ecx
+    and     r9d, 7
+    inc     r9d
+    cvtsi2ss xmm0, r9d
+    movss   [rax + rcx*4], xmm0
+    cmp     dword [rsp + 8], 0
+    jne     .y_next
+    xorps   xmm0, xmm0
+    movss   [rax + rcx*4], xmm0
+.y_next:
+    inc     ecx
+    jmp     .y_lp
+.y_done:
+
+    xor     r13d, r13d             ; 0: the four-warp kernel, then 1: the one-warp kernel
+    mov     ebp, 1                 ; canary_ok
+.lp:
+    cmp     r13d, 2
+    jae     .done
+    mov     rdi, [rel g_host_y_buf]
+    mov     esi, [rsp + 0]
+    call    init_canaries
+    mov     rdi, [rel g_host_y_buf]
+    add     rdi, CANARY_BYTES      ; the data words start as the initial y, for both kernels alike
+    mov     rsi, [rel g_host_y_init]
+    mov     ecx, [rsp + 0]
+    shl     ecx, 2
+    rep     movsb
+    mov     rdi, [rel g_vram_y]
+    mov     rsi, [rel g_host_y_buf]
+    mov     edx, [rsp + 0]
+    shl     edx, 2
+    add     edx, 2 * CANARY_BYTES
+    call    gpu_upload
+
+    mov     esi, [rsp + 0]
+    mov     edx, [rsp + 4]
+    xor     ecx, ecx
+    mov     r8d, [rsp + 8]
+    mov     r9d, 1
+    call    setup_cbuf_slots
+
+    lea     rdi, [rel k_matvec_q4_k_q8_1_4w]
+    mov     esi, [rsp + 0]         ; grid_x = M
+    test    r13d, r13d
+    jz      .have_kernel
+    lea     rdi, [rel k_matvec_q4_k_q8_1]
+    lea     esi, [rsi + 3]
+    shr     esi, 2                 ; grid_x = (M + 3) / 4
+.have_kernel:
+    mov     edx, 1
+    mov     ecx, 1
+    call    gpu_launch_chain_rot
+
+    mov     rdi, [rel g_host_y_buf]
+    mov     rsi, [rel g_vram_y]
+    mov     edx, [rsp + 0]
+    shl     edx, 2
+    add     edx, 2 * CANARY_BYTES
+    call    gpu_download
+    mov     rdi, [rel g_host_y_buf]
+    mov     esi, [rsp + 0]
+    call    check_canaries
+    and     ebp, eax
+    mov     rsi, [rel g_host_y_buf]
+    add     rsi, CANARY_BYTES
+    test    r13d, r13d
+    jnz     .compare
+    mov     rdi, [rel g_host_y_rep0]   ; the first kernel's output, kept
+    mov     ecx, [rsp + 0]
+    shl     ecx, 2
+    rep     movsb
+    jmp     .next
+.compare:
+    ; word for word against the first kernel's output
+    xor     r12d, r12d
+    xorps   xmm4, xmm4             ; the greatest absolute difference
+    mov     rdi, [rel g_host_y_rep0]
+    mov     ecx, [rsp + 0]
+.cmp_lp:
+    mov     eax, [rdi]
+    cmp     eax, [rsi]
+    je      .same
+    inc     r12d
+.same:
+    movss   xmm0, [rdi]
+    subss   xmm0, [rsi]
+    andps   xmm0, [rel d_f32_abs]
+    maxss   xmm4, xmm0
+    add     rdi, 4
+    add     rsi, 4
+    dec     ecx
+    jnz     .cmp_lp
+    mov     [rsp + 24], r12d
+    cvtss2sd xmm5, xmm4
+    movsd   [rsp + 16], xmm5
+.next:
+    inc     r13d
+    jmp     .lp
+.done:
+    test    ebp, ebp
+    jnz     .ok_pair
+    inc     qword [rel g_fail_cnt]
+.ok_pair:
+    lea     rdi, [rel j_pair_1]
+    call    out_cstr
+    mov     edi, [rsp + 0]
+    call    out_u64
+    lea     rdi, [rel j_pair_2]
+    call    out_cstr
+    mov     edi, [rsp + 4]
+    call    out_u64
+    lea     rdi, [rel j_pair_3]
+    call    out_cstr
+    mov     edi, [rsp + 8]
+    call    out_u64
+    lea     rdi, [rel j_pair_4]
+    call    out_cstr
+    mov     edi, [rsp + 0]
+    call    out_u64
+    lea     rdi, [rel j_pair_5]
+    call    out_cstr
+    mov     edi, [rsp + 24]
+    call    out_u64
+    lea     rdi, [rel j_pair_6]
+    call    out_cstr
+    movsd   xmm0, [rsp + 16]
+    call    out_f64
+    lea     rdi, [rel j_pair_7]
+    call    out_cstr
+    mov     edi, ebp
+    call    out_bool
+    lea     rdi, [rel j_pair_8]
+    call    out_cstr
+    add     rsp, 40
+    pop     r15
+    pop     r14
+    pop     r13
+    pop     r12
+    pop     rbp
+    pop     rbx
+    ret
+
+; run_pair_suite(): the twelve shapes of pair_shapes, each with add_res 0 and 1; or, with
+; --shape M K, that one shape with both
+run_pair_suite:
+    push    rbx
+    push    r12
+    sub     rsp, 8
+    lea     rbx, [rel pair_shapes]
+    cmp     qword [rel g_shape_m], 0
+    je      .table
+    mov     edi, [rel g_shape_m]
+    mov     esi, [rel g_shape_k]
+    xor     edx, edx
+    call    run_pair_case
+    mov     edi, [rel g_shape_m]
+    mov     esi, [rel g_shape_k]
+    mov     edx, 1
+    call    run_pair_case
+    jmp     .done
+.table:
+    xor     r12d, r12d
+.lp:
+    cmp     r12d, 12
+    jae     .done
+    mov     rax, r12
+    shl     rax, 3
+    mov     edi, [rbx + rax]
+    mov     esi, [rbx + rax + 4]
+    xor     edx, edx
+    call    run_pair_case
+    mov     rax, r12
+    shl     rax, 3
+    mov     edi, [rbx + rax]
+    mov     esi, [rbx + rax + 4]
+    mov     edx, 1
+    call    run_pair_case
+    inc     r12d
+    jmp     .lp
+.done:
+    add     rsp, 8
+    pop     r12
+    pop     rbx
+    ret
+
 ; run_repeat_10(rdi=name, rsi=kernel_sym, edx=grid_x, ecx=M, r8d=K)
 run_repeat_10:
     push    rbx
@@ -2090,6 +2351,14 @@ _start:
     ja      args_bad
     mov     [rel g_regs], rax
     jmp     .arg_nxt
+.chk_pair:
+    mov     rdi, rbx
+    lea     rsi, [rel arg_pair]
+    call    str_eq
+    test    eax, eax
+    jz      .chk_shape
+    mov     qword [rel g_pair_only], 1
+    jmp     .arg_nxt
 .chk_shape:
     mov     rdi, rbx
     lea     rsi, [rel arg_shape]
@@ -2247,6 +2516,11 @@ _start:
     lea     rdi, [rel j_end_obj]
     call    out_cstr
 
+    cmp     qword [rel g_pair_only], 0
+    je      .not_pair
+    call    run_pair_suite
+    jmp     .finish
+.not_pair:
     cmp     qword [rel g_run_tests], 0
     je      .skip_tests
 
