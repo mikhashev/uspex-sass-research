@@ -82,7 +82,6 @@ def check_registration(mode: str, registration: dict, phase0: dict, phase1: dict
         raise FileExistsError(f"Output directory already exists: {out_dir}")
     if mode != "gpu":
         return
-    gpu_telemetry.require()
     inputs = (("phase0", phase0, bool(phase0.get("registration", {}).get("registered"))),
               ("phase1", phase1, phase1.get("mode") == "gpu"))
     for name, summary, registered in inputs:
@@ -232,19 +231,20 @@ def main(argv: list[str] | None = None) -> int:
     provenance = stage_provenance()
     registration = registration_for(args.mode, False, provenance, require_clean=False)
     check_registration(args.mode, registration, phase0, phase1, args.phase1, args.out_dir)
+    gpu = gpu_telemetry.require() if args.mode == "gpu" else None
 
     # 2. The folder and the run log.
     args.out_dir.mkdir(parents=True)
     with open_run_log(args.out_dir, raw_argv, utc_start, provenance):
-        print(json.dumps({"registration": registration, "phase0": str(args.phase0), "phase1": str(args.phase1)}, indent=1))
-        summary = run_confirmation(args, seeds, phase0, phase1, registration, provenance, utc_start)
+        print(json.dumps({"registration": registration, "phase0": str(args.phase0), "phase1": str(args.phase1), "gpu": gpu}, indent=1))
+        summary = run_confirmation(args, seeds, phase0, phase1, registration, provenance, utc_start, gpu)
         (args.out_dir / "summary.json").write_text(json.dumps(summary, indent=1) + "\n", encoding="utf-8")
         print_report(summary)
     return 0
 
 
 def run_confirmation(args: argparse.Namespace, seeds: tuple[int, ...], phase0: dict, phase1: dict, registration: dict,
-                     provenance: dict, utc_start: str) -> dict:
+                     provenance: dict, utc_start: str, gpu: dict | None = None) -> dict:
     shape = tuple(int(x) for x in phase1["shape"].split("x"))
     settings = phase1_settings(phase1, args.phase1)
     if args.mode == "mock":
@@ -298,7 +298,7 @@ def run_confirmation(args: argparse.Namespace, seeds: tuple[int, ...], phase0: d
         "runs": runs,
         "parity_failures": failures,
         "telemetry": {
-            "command": gpu_telemetry.COMMAND, "fields": list(gpu_telemetry.FIELDS),
+            "source": gpu_telemetry.source(), "start": gpu, "fields": list(gpu_telemetry.FIELDS),
             "passes": gpu_telemetry.summarize(gpu_telemetry.all_readings(rows)),
             "parity": {it["item"]: gpu_telemetry.summarize(it["telemetry_readings"]) for it in items},
         } if telemetry else None,

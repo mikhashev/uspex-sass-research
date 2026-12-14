@@ -148,9 +148,9 @@ def telemetry_of(row: dict) -> dict:
     return {"telemetry": row["telemetry"]} if "telemetry" in row else {}
 
 
-def telemetry_summary(groups: dict[str, list[dict]]) -> dict:
+def telemetry_summary(groups: dict[str, list[dict]], start: dict | None = None) -> dict:
     """The readings of a run by stage, and all together: described, never a verdict's input."""
-    out = {"command": gpu_telemetry.COMMAND, "fields": list(gpu_telemetry.FIELDS)}
+    out = {"source": gpu_telemetry.source(), "start": start, "fields": list(gpu_telemetry.FIELDS)}
     everything: list[dict] = []
     for name, rows in groups.items():
         readings = gpu_telemetry.all_readings(rows)
@@ -321,22 +321,22 @@ def main(argv: list[str] | None = None) -> int:
     check_settings(args)
     if args.out_dir.exists():
         raise FileExistsError(f"Output directory already exists: {args.out_dir}")
-    if args.mode == "gpu":
-        gpu_telemetry.require()
+    gpu = gpu_telemetry.require() if args.mode == "gpu" else None
     provenance = stage_provenance()
     registration = registration_for(args.mode, args.shakedown, provenance, args.require_clean)
 
     # 2. The folder and the run log.
     args.out_dir.mkdir(parents=True)
     with open_run_log(args.out_dir, raw_argv, utc_start, provenance):
-        print(json.dumps({"registration": registration, "settings": settings_of(args)}, indent=1))
-        summary = run_phase0(args, registration, provenance, utc_start, instrument=args.mode == "gpu")
+        print(json.dumps({"registration": registration, "settings": settings_of(args), "gpu": gpu}, indent=1))
+        summary = run_phase0(args, registration, provenance, utc_start, instrument=args.mode == "gpu", gpu=gpu)
         (args.out_dir / "summary.json").write_text(json.dumps(summary, indent=1) + "\n", encoding="utf-8")
         print_report(summary)
     return 0
 
 
-def run_phase0(args: argparse.Namespace, registration: dict, provenance: dict, utc_start: str, *, instrument: bool = True) -> dict:
+def run_phase0(args: argparse.Namespace, registration: dict, provenance: dict, utc_start: str, *, instrument: bool = True,
+               gpu: dict | None = None) -> dict:
     backend = make_backend(args, args.rounds)
     stock = Genome.baseline()
     t_ref = default_start_genome(STAGE_C_PIPELINES)
@@ -432,7 +432,7 @@ def run_phase0(args: argparse.Namespace, registration: dict, provenance: dict, u
         "instrument_check": checks,
         "stock_check": is_stock,
         "telemetry": telemetry_summary({"instrument_check": [checks], "aa_floor": aa_rows, "scan": scan_rows,
-                                        "retiming": retiming_rows}) if telemetry else None,
+                                        "retiming": retiming_rows}, gpu) if telemetry else None,
         "aa_floor": {"pairs_us": pairs, "diff_pct": [abs(x - y) / ((x + y) / 2) * 100 for x, y in pairs], "noise_pct": noise},
         "scan": {"scanned": scanned, "timed": len(scan_times), "rejected": rejected, "stock_us": stock_us,
                  "min_us": min(scan_times), "median_us": statistics.median(scan_times), "max_us": max(scan_times)},

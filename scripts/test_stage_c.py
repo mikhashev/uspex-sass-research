@@ -406,29 +406,119 @@ class StockCheck(unittest.TestCase):
             self.assertNotEqual(images[phase0.KERNELS[1]], (common.REPO_ROOT / "artifacts" / f"{phase0.KERNELS[1]}_sm86.bin").read_bytes())
 
 
+class FakeNvml:
+    """The calls of NVML as this driver exports them, on a card in a chosen state: plain
+    functions, as a loaded library gives them."""
+
+    def __init__(self, **state) -> None:
+        s = self
+        s.state = {"sm_clock_mhz": 210, "mem_clock_mhz": 405, "temp_c": 29, "power_w": 4.188, "pstate": 8,
+                   "util_pct": 0, "throttle_reasons": 1, **state}
+        s.status = 0  # what every call answers but the harmless ones
+        s.nvmlInit_v2 = lambda: 0
+        s.nvmlDeviceGetHandleByIndex_v2 = lambda index, device: setattr(device._obj, "value", 4242) or 0
+
+        def clock(device, what, value):
+            value._obj.value = s.state["mem_clock_mhz"] if what == gpu_telemetry.CLOCK_MEM else s.state["sm_clock_mhz"]
+            return s.status
+
+        def temperature(device, sensor, value):
+            value._obj.value = s.state["temp_c"]
+            return s.status
+
+        s.nvmlDeviceGetClockInfo, s.nvmlDeviceGetTemperature = clock, temperature
+        s.nvmlDeviceGetPowerUsage = lambda device, value: setattr(value._obj, "value", round(s.state["power_w"] * 1000)) or 0
+        s.nvmlDeviceGetPerformanceState = lambda device, value: setattr(value._obj, "value", s.state["pstate"]) or 0
+        s.nvmlDeviceGetUtilizationRates = lambda device, util: setattr(util._obj, "gpu", s.state["util_pct"]) or 0
+        s.nvmlDeviceGetCurrentClocksThrottleReasons = lambda device, value: setattr(value._obj, "value", s.state["throttle_reasons"]) or 0
+        s.nvmlErrorString = lambda status: b"Fake failure"
+
+
 class Telemetry(unittest.TestCase):
-    """The readings of the GPU around a call of the harness: parsed, refused, kept apart."""
+    """The readings of the GPU around a call of the harness: parsed, a source chosen, kept apart."""
 
-    LINE = "210, 405, 29, 4.11, P8, 0, 0x0000000000000001\n"
+    LINE = "210, 405, 29, 4.19, P8, 0, 0x0000000000000001\n"
 
-    def test_a_line_of_the_query_is_a_reading_and_anything_else_is_an_error(self):
+    def setUp(self):
+        # Before any run chose a source, and so again after the test.
+        gpu_telemetry._source, gpu_telemetry._nvml = None, None
+        self.addCleanup(setattr, gpu_telemetry, "_source", None)
+        self.addCleanup(setattr, gpu_telemetry, "_nvml", None)
+
+    def patch(self, obj, name, value):
+        real = getattr(obj, name)
+        setattr(obj, name, value)
+        self.addCleanup(setattr, obj, name, real)
+
+    def sources(self, nvml=None, tool=LINE):
+        """A run whose library is `nvml` (None: it does not load) and whose nvidia-smi prints
+        `tool` (None: it does not run)."""
+        def load():
+            if nvml is None:
+                raise OSError(f"{gpu_telemetry.LIBRARY}: cannot open shared object file")
+            return gpu_telemetry._Nvml(nvml)
+
+        def read(timeout):
+            return {"error": "FileNotFoundError: nvidia-smi"} if tool is None else gpu_telemetry.parse(tool)
+
+        self.patch(gpu_telemetry, "_load_nvml", load)
+        self.patch(gpu_telemetry, "_read_nvidia_smi", read)
+
+    def test_a_line_of_nvidia_smi_is_a_reading_and_anything_else_is_an_error(self):
         reading = gpu_telemetry.parse(self.LINE)
-        self.assertEqual({k: reading[k] for k in gpu_telemetry.FIELDS},
-                         {"sm_clock_mhz": 210, "mem_clock_mhz": 405, "temp_c": 29, "power_w": 4.11, "pstate": "P8",
+        self.assertEqual(reading, {"sm_clock_mhz": 210, "mem_clock_mhz": 405, "temp_c": 29, "power_w": 4.19, "pstate": "P8",
+                                   "util_pct": 0, "throttle_reasons": "0x0000000000000001"})
+        for line in ("", "210, 405\n", "hot, 405, 29, 4.11, P8, 0, 0x0\n", "\n"):
+            self.assertEqual(sorted(gpu_telemetry.parse(line)), ["error"], line)
+
+    def test_nvml_is_the_source_where_it_says_what_nvidia_smi_says(self):
+        self.sources(FakeNvml())
+        first = gpu_telemetry.require()
+        self.assertEqual((first["source"], first["nvml"]), ("nvml", "agrees with nvidia-smi"))
+        self.assertEqual(gpu_telemetry.source(), "nvml")
+        reading = gpu_telemetry.sample()
+        self.assertEqual({k: v for k, v in reading.items() if k != "utc"},
+                         {"sm_clock_mhz": 210, "mem_clock_mhz": 405, "temp_c": 29, "power_w": 4.188, "pstate": "P8",
                           "util_pct": 0, "throttle_reasons": "0x0000000000000001"})
         self.assertIn("utc", reading)
-        for line in ("", "210, 405\n", "hot, 405, 29, 4.11, P8, 0, 0x0\n", "\n"):
-            self.assertIn("error", gpu_telemetry.parse(line), line)
 
-    def test_what_cannot_be_read_says_so_and_stops_a_run_before_it_starts(self):
-        real = gpu_telemetry.COMMAND
-        gpu_telemetry.COMMAND = ["nvidia-smi-where-there-is-none"]
-        try:
-            self.assertIn("error", gpu_telemetry.sample())
-            with self.assertRaises(RuntimeError):
-                gpu_telemetry.require()
-        finally:
-            gpu_telemetry.COMMAND = real
+    def test_another_clock_or_a_library_that_does_not_load_leaves_nvidia_smi(self):
+        for nvml in (FakeNvml(sm_clock_mhz=1500), FakeNvml(pstate=0), FakeNvml(power_w=9.0), None):
+            gpu_telemetry._source, gpu_telemetry._nvml = None, None
+            self.sources(nvml)
+            first = gpu_telemetry.require()
+            self.assertEqual(first["source"], "nvidia-smi")
+            self.assertEqual(first["reading"]["power_w"], 4.19)
+            self.assertEqual(gpu_telemetry.sample()["sm_clock_mhz"], 210)
+        # The power moves between two readings of one moment; a little is not a disagreement.
+        gpu_telemetry._source, gpu_telemetry._nvml = None, None
+        self.sources(FakeNvml(power_w=5.5))
+        self.assertEqual(gpu_telemetry.require()["source"], "nvml")
+
+    def test_without_nvidia_smi_the_library_is_taken_and_without_both_nothing_runs(self):
+        self.sources(FakeNvml(), tool=None)
+        first = gpu_telemetry.require()
+        self.assertEqual((first["source"], first["nvml"], first["reading"]["temp_c"]), ("nvml", "nvidia-smi not read", 29))
+        self.sources(None, tool=None)
+        with self.assertRaises(RuntimeError):
+            gpu_telemetry.require()
+        self.assertIsNone(gpu_telemetry.source())
+
+    def test_a_reading_that_fails_halfway_says_so_and_the_run_keeps_its_source(self):
+        lib = FakeNvml()
+        self.sources(lib)
+        gpu_telemetry.require()
+        lib.status = 2
+        reading = gpu_telemetry.sample()
+        self.assertEqual((sorted(reading), gpu_telemetry.source()), (["error", "utc"], "nvml"))
+        self.assertIn("status 2: Fake failure", reading["error"])
+        lib.status = 0
+        self.assertEqual(gpu_telemetry.sample()["sm_clock_mhz"], 210)
+
+    def test_a_state_the_library_does_not_know_is_said(self):
+        self.sources(FakeNvml(pstate=gpu_telemetry.PSTATE_UNKNOWN), tool=None)
+        gpu_telemetry.require()
+        self.assertEqual(gpu_telemetry.sample()["pstate"], "unknown")
 
     def test_a_timing_carries_the_readings_only_when_asked(self):
         order = []
@@ -487,7 +577,8 @@ class Telemetry(unittest.TestCase):
         unread = gpu_telemetry.summarize([pair({"error": "gone"}, {"error": "gone"})])
         self.assertEqual((unread["calls"], unread["readings"]), (1, {"before": 0, "after": 0}))
         self.assertIn("not read in this mode", gpu_telemetry.describe(None))
-        self.assertIn("SM clock 1890-1920 MHz", gpu_telemetry.describe({"all": s}))
+        self.assertIn("read through nvml and recorded, not weighed", gpu_telemetry.describe({"source": "nvml", "all": s}))
+        self.assertIn("SM clock 1890-1920 MHz", gpu_telemetry.describe({"source": "nvml", "all": s}))
         self.assertIn("not read in this run", gpu_telemetry.describe({"all": unread}))
 
 
