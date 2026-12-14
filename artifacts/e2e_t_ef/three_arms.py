@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-"""Three engines on the engine's own bench: the stock engine, the engine with the kernels of
-the candidate, and the engine with the rule of the search in its dispatcher.
+"""Three or four engines on the engine's own bench: the stock engine, `A`, and the engines
+compared with it (`B`: the kernels of the candidate; `C`: the rule of the search in the
+dispatcher; `D`: both).
 
 DRAFT, written before the registration of the end-to-end check: nothing in it is fixed until
 the registration says so. Per model, in this order:
@@ -8,8 +9,9 @@ the registration says so. Per model, in this order:
   parity   one call of every engine outside the bench, on the synthesized prompt of the bench
            (`--bench-pp`), token ids printed (`--tokens`), the stock engine's `A` taken as the
            reference; the token sequences are compared and the first difference is reported;
-  timed    blocks of three calls, one of each engine; the order of the engines inside a block
-           is ABC, then BCA, then CAB, from block to block; every call is one run of the
+  timed    blocks of one call per engine; the order of the engines inside a block turns from
+           block to block, ABC, BCA, CAB with three engines and ABCD, BADC, CDAB, DCBA with
+           four, so that every engine stands once in each place; every call is one run of the
            engine's bench (`--bench-pp`, `--bench-tg`);
   summary  per engine the median, the least and the greatest of prefill and of decode time;
            per block the difference of each other engine against the stock engine, in percent
@@ -19,6 +21,7 @@ Every call gets a reading of the GPU before and after it. What the engine prints
 from its perf block on stderr: prefill and decode, tokens, milliseconds and tokens per second.
 
 Usage: three_arms.py --arm A=<asm-llm-gpu> --arm B=<asm-llm-gpu> --arm C=<asm-llm-gpu>
+                     [--arm D=<asm-llm-gpu>] [--parity-prompt "..."]
                      --models <dir> --out-dir <dir> [--names a.gguf,b.gguf] [--blocks 12]
                      [--bench-pp 512] [--bench-tg 128] [--parity-tokens 128] [--gpu 0]
                      [--timeout 600]
@@ -45,35 +48,38 @@ if str(REPO_ROOT / "scripts") not in sys.path:
 import gpu_telemetry  # noqa: E402
 from stage_c_common import _utc_now, open_run_log, stage_provenance  # noqa: E402
 
-ARMS = ("A", "B", "C")
-ORDERS = (("A", "B", "C"), ("B", "C", "A"), ("C", "A", "B"))
+NAMES = ("A", "B", "C", "D")
+# With three engines a design of three orders, with four of four: every engine once in each place of a block.
+ORDERS = {3: (("A", "B", "C"), ("B", "C", "A"), ("C", "A", "B")),
+          4: (("A", "B", "C", "D"), ("B", "A", "D", "C"), ("C", "D", "A", "B"), ("D", "C", "B", "A"))}
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    p.add_argument("--arm", action="append", required=True, metavar="NAME=BINARY", help="three times: A=..., B=..., C=...")
+    p.add_argument("--arm", action="append", required=True, metavar="NAME=BINARY", help="A=..., B=..., C=..., and D=... if there is a fourth")
     p.add_argument("--models", type=Path, required=True)
     p.add_argument("--out-dir", type=Path, required=True)
     p.add_argument("--names", default="", help="model files to run, comma-separated; default: every .gguf of the folder, smallest first")
-    p.add_argument("--blocks", type=int, default=12, help="blocks of three calls per model; a multiple of three")
+    p.add_argument("--blocks", type=int, default=12, help="blocks of one call per engine per model; a multiple of the number of orders (three, or four with a fourth engine)")
     p.add_argument("--bench-pp", type=int, default=512)
     p.add_argument("--bench-tg", type=int, default=128)
     p.add_argument("--parity-tokens", type=int, default=128, help="tokens asked of every engine outside the bench")
+    p.add_argument("--parity-prompt", default="", help="a fixed prompt for the parity calls, in place of the synthesized prompt of the bench")
     p.add_argument("--gpu", type=int, default=0)
     p.add_argument("--timeout", type=float, default=600.0)
     return p.parse_args(argv)
 
 
 def arms_of(values: list[str]) -> dict[str, Path]:
-    """The three engines, by arm."""
+    """Three or four engines, by arm: A, B and C, with D if there is a fourth."""
     out: dict[str, Path] = {}
     for value in values:
         name, _, path = value.partition("=")
-        if name not in ARMS or not path or name in out:
-            raise ValueError(f"--arm takes NAME=BINARY with NAME one of {ARMS}, once each; got {value!r}")
+        if name not in NAMES or not path or name in out:
+            raise ValueError(f"--arm takes NAME=BINARY with NAME one of {NAMES}, once each; got {value!r}")
         out[name] = Path(path)
-    if tuple(sorted(out)) != ARMS:
-        raise ValueError("three arms are needed: A, B and C")
+    if len(out) not in ORDERS or tuple(sorted(out)) != NAMES[:len(out)]:
+        raise ValueError("the engines are A, B and C, with D if there is a fourth; A is the stock engine")
     return out
 
 
@@ -134,9 +140,10 @@ def engines_record(arms: dict[str, Path]) -> dict:
 
 def parity(arms: dict[str, Path], model: Path, args: argparse.Namespace, redact: list[Path], rows) -> dict:
     """One call of every engine outside the bench; the token sequences against the stock engine's."""
-    setting = ["-m", str(model), "--gpu", str(args.gpu), "--bench-pp", str(args.bench_pp), "--tokens", "-n", str(args.parity_tokens)]
+    prompt = ["-p", args.parity_prompt] if args.parity_prompt else ["--bench-pp", str(args.bench_pp)]
+    setting = ["-m", str(model), "--gpu", str(args.gpu), *prompt, "--tokens", "-n", str(args.parity_tokens)]
     tokens, out = {}, {}
-    for name in ARMS:
+    for name in arms:
         row = clean(run(arms[name], setting, args.timeout), *redact)
         ids = token_ids(row.pop("stdout"))
         row.pop("stderr")
@@ -145,7 +152,7 @@ def parity(arms: dict[str, Path], model: Path, args: argparse.Namespace, redact:
         rows.flush()
         tokens[name] = ids
         print(f"parity {name}: exit {row['returncode']}, {len(ids)} tokens", flush=True)
-    for name in ARMS:
+    for name in arms:
         same = tokens[name] == tokens["A"]
         out[name] = {"tokens": len(tokens[name]), "sha256_of_ids": hashlib.sha256(json.dumps(tokens[name]).encode()).hexdigest(),
                      "equal_to_A": same, **difference(tokens[name], tokens["A"])}
@@ -158,11 +165,11 @@ def parity(arms: dict[str, Path], model: Path, args: argparse.Namespace, redact:
 
 
 def timed(arms: dict[str, Path], model: Path, args: argparse.Namespace, redact: list[Path], rows) -> list[dict]:
-    """The blocks of three calls; every call kept."""
+    """The blocks of one call per engine; every call kept."""
     setting = ["-m", str(model), "--gpu", str(args.gpu), "--bench-pp", str(args.bench_pp), "--bench-tg", str(args.bench_tg)]
-    blocks = []
+    orders, blocks = ORDERS[len(arms)], []
     for i in range(args.blocks):
-        order = ORDERS[i % len(ORDERS)]
+        order = orders[i % len(orders)]
         block = {"block": i + 1, "order": list(order), "calls": {}}
         for name in order:
             row = clean(run(arms[name], setting, args.timeout), *redact)
@@ -191,9 +198,9 @@ def paired(blocks: list[dict], arm: str, field: str) -> dict | None:
             "faster_than_A": sum(v < 0 for v in values)}
 
 
-def summarise(blocks: list[dict]) -> dict:
+def summarise(blocks: list[dict], names) -> dict:
     out = {}
-    for name in ARMS:
+    for name in names:
         ok = [b["calls"][name] for b in blocks if b["calls"][name]["returncode"] == 0 and b["calls"][name]["perf"]]
         out[name] = {"calls": len(blocks), "ok": len(ok)}
         for key in ("prefill_ms", "decode_ms", "decode_tps"):
@@ -208,12 +215,13 @@ def summarise(blocks: list[dict]) -> dict:
 def main(argv: list[str] | None = None) -> int:
     raw_argv = list(sys.argv[1:] if argv is None else argv)
     args = parse_args(argv)
-    if args.blocks % len(ORDERS):
-        raise ValueError(f"--blocks must be a multiple of {len(ORDERS)} for the orders to balance; got {args.blocks}")
     utc_start = _utc_now()
     if args.out_dir.exists():
         raise FileExistsError(f"Output directory already exists: {args.out_dir}")
     arms = {name: path.resolve() for name, path in arms_of(args.arm).items()}
+    orders = ORDERS[len(arms)]
+    if args.blocks % len(orders):
+        raise ValueError(f"--blocks must be a multiple of {len(orders)} for the orders to balance; got {args.blocks}")
     models = sorted((args.models.resolve() / n for n in args.names.split(",") if n), key=lambda p: p.name) if args.names \
         else sorted(args.models.resolve().glob("*.gguf"), key=lambda p: (p.stat().st_size, p.name))
     missing = [str(m) for m in models if not m.is_file()]
@@ -227,11 +235,11 @@ def main(argv: list[str] | None = None) -> int:
 
     args.out_dir.mkdir(parents=True)
     with open_run_log(args.out_dir, recorded_argv, utc_start, provenance):
-        print(json.dumps({"purpose": "three engines on the engine's bench: the stock engine, its kernels replaced, its dispatcher's rule replaced",
+        print(json.dumps({"purpose": f"{len(arms)} engines on the engine's bench: the stock engine and the engines compared with it", "orders": [list(o) for o in orders],
                           "draft": True, "gpu": gpu, "engines": provenance["engines"], "setting": {"gpu": args.gpu, "bench_pp": args.bench_pp, "bench_tg": args.bench_tg,
-                          "parity_tokens": args.parity_tokens, "blocks": args.blocks}, "models": [m.name for m in models]}, indent=1))
-        summary = {"stage": "e2e_three_arms_draft", "utc_start": utc_start, "engines": provenance["engines"],
-                   "setting": {"gpu": args.gpu, "bench_pp": args.bench_pp, "bench_tg": args.bench_tg, "parity_tokens": args.parity_tokens, "blocks": args.blocks},
+                          "parity_tokens": args.parity_tokens, "parity_prompt": args.parity_prompt or None, "blocks": args.blocks}, "models": [m.name for m in models]}, indent=1))
+        summary = {"stage": "e2e_arms_draft", "utc_start": utc_start, "engines": provenance["engines"],
+                   "setting": {"gpu": args.gpu, "bench_pp": args.bench_pp, "bench_tg": args.bench_tg, "parity_tokens": args.parity_tokens, "parity_prompt": args.parity_prompt or None, "blocks": args.blocks}, "orders": [list(o) for o in orders],
                    "models": {}}
         rows_path = args.out_dir / "calls.jsonl"
         with rows_path.open("w", encoding="utf-8") as rows:
@@ -239,7 +247,7 @@ def main(argv: list[str] | None = None) -> int:
                 print(f"\n== {model.name}, {model.stat().st_size / 1e9:.2f} GB, sha256 {sha256_of(model)[:16]}", flush=True)
                 summary["models"][model.name] = {"file": model.name, "bytes": model.stat().st_size, "sha256": sha256_of(model)}
                 summary["models"][model.name]["parity"] = parity(arms, model, args, redact, rows)
-                summary["models"][model.name]["timed"] = summarise(timed(arms, model, args, redact, rows))
+                summary["models"][model.name]["timed"] = summarise(timed(arms, model, args, redact, rows), list(arms))
     summary["utc_end"] = _utc_now()
     summary["gpu_end"] = {"source": gpu_telemetry.source(), "reading": gpu_telemetry.sample()}
     summary["provenance"] = provenance

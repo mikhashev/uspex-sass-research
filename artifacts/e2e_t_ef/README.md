@@ -208,14 +208,16 @@ sums below: on stock kernels the rule of Stage B against the rule of the engine,
 kernels of the candidate the same against the same. Those are sums of standalone launches, not
 decode time.
 
-**The driver of the main run is a draft.** `three_arms.py` takes the three binaries and, per
-model, makes one call of every engine outside the bench on the synthesized prompt of the bench
-(`--bench-pp`, `--tokens`), compares the token sequences with the stock engine's; then blocks of
-three calls, the order inside a block being ABC, BCA, CAB from block to block. The summary holds
-per engine the median, the least and the greatest of prefill and of decode time and, block by
-block, the difference of each other engine against the stock engine in percent of the stock
-engine; every call is in `calls.jsonl`. It has been dry-run on fake engines only, and its design
-is to be fixed by the registration before it runs on the GPU.
+**The driver of the main run is a draft.** `three_arms.py` takes three or four binaries and,
+per model, makes one call of every engine outside the bench on the synthesized prompt of the
+bench (`--bench-pp`, `--tokens`) or on a fixed prompt (`--parity-prompt`), and compares the
+token sequences with the stock engine's; then blocks of one call per engine, the order inside a
+block turning ABC, BCA, CAB from block to block with three engines, and ABCD, BADC, CDAB, DCBA
+with four. The summary holds per engine the median, the least and the greatest of prefill and of
+decode time and, block by block, the difference of each other engine against the stock engine in
+percent of the stock engine; every call is in `calls.jsonl`. It has been dry-run on fake engines
+only, with three and with four, and its design is to be fixed by the registration before it
+runs on the GPU.
 
 ## Does arm A compute correctly on this host: `sanity_arm_a/`
 
