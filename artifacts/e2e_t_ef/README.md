@@ -172,16 +172,17 @@ guarded loads of its loop go to R24, R28, R16 and R20, and its loads of R30 and 
 predicate; no load of the loop touches R14, which is an address before the loop and the flag
 after it. It raises nothing.
 
-## The three arms as checkouts: `arms/`
+## The arms as checkouts: `arms/`
 
-Three worktrees of the clone of the engine, each built with
+Four worktrees of the clone of the engine, each built with
 `make -C 00-engine/kernels/sm86/dense BUILD=build/sse2 SSE2=1`. `arms/builds.txt` holds the
 branches, the commits, the sizes and the hashes of the binaries and of their kernel packs, and
-the engine's scan for instructions beyond SSE2 (none in the three). Nothing of this has run on
-the GPU except the one call of arm A told in the section on the hang.
+the engine's scan for instructions beyond SSE2 (none in the four). Nothing of these has run on
+the GPU except arm A: the call told in the section on the hang, the three calls of the next
+section, and the shakedown.
 
-All three carry the same host change, the register count 34 at the two Q6_K embedding kernels
-(`arms/count_34.diff`), so that the arms differ in one thing each:
+All four carry the same host change, the register count 34 at the two Q6_K embedding kernels
+(`arms/count_34.diff`), so that each differs from arm A in one thing:
 
 - **Arm A, stock**: the engine as shipped, with that host change. Its kernel pack is the stock
   pack by bytes.
@@ -194,6 +195,13 @@ All three carry the same host change, the register count 34 at the two Q6_K embe
   four-warp kernel where the rule of Stage B does, `K >= 4096 and M >= 1536` in place of
   `M <= 5120` (`arms/dispatch_stage_b.diff`); Q6_K and Q8_0 keep the choice of the engine. The
   kernel pack is the stock pack by bytes.
+- **Arm D, both**: arm B with the dispatcher of arm C
+  (`arms/dispatch_stage_b_on_t_ef.diff`). The kernel pack is arm B's by bytes.
+
+The plan named three arms, A, B and C. Arm D was built after the shakedown, without the GPU,
+because the claims registry describes arm C as the kernels of the candidate under the rule of
+Stage B, and with A, B and C as above that combination is not measured. Which arms enter the
+main run is for the registration to say.
 
 What the arms should differ by in the plain Q4_K launches of a decode token is in the table of
 sums below: on stock kernels the rule of Stage B against the rule of the engine, and on the
