@@ -1,0 +1,51 @@
+cmd: --engine asm-llm-gpu --models <qwen3-gguf> --names Qwen3-0.6B-Q4_K_M.gguf --bench-pp 512 -n 128 --seed 42 --gpu 0 --out-dir artifacts/e2e_t_ef/parity_setting_a
+utc_start: 2026-12-14T16:51:59Z
+git_head: 5688db0ed7a64d7a6f53349a8551f220e7577282
+git_dirty: False
+llm_asm_head: f7b06d2ef3ce98a09e7fc4d4a598528214cc0bb6
+search_sha256: {"__init__.py": "db7984ee5c00e963", "algorithms.py": "68f13da5ca83b0f5", "dag.py": "9f1a6697b81e612a", "emitter.py": "e3e3cc221980087e", "evaluator.py": "19c6afcc9e0c95c7", "genome.py": "db416c7836038c9b", "run_search.py": "2c447a6add7be116", "test_search.py": "42e9331457479304"}
+--- output ---
+{
+ "purpose": "one call per model outside the bench, on a fixed prompt or on the synthesized prompt of the bench: the text and the token ids",
+ "gpu": {
+  "source": "nvml",
+  "reading": {
+   "utc": "2026-12-14T16:51:59Z",
+   "sm_clock_mhz": 210,
+   "mem_clock_mhz": 405,
+   "temp_c": 29,
+   "power_w": 4.727,
+   "pstate": "P8",
+   "util_pct": 0,
+   "throttle_reasons": "0x0000000000000001"
+  },
+  "nvml": "agrees with nvidia-smi"
+ },
+ "engine": {
+  "file": "asm-llm-gpu",
+  "sha256": "8110490182dea34b6ca8be3e642bac67e5156b0f1b84de057a0a085b076d8983",
+  "bytes": 328208
+ },
+ "engine_checkout_head": "7bf08c0c0b248beb92035af84e86d1f6c74c13fb",
+ "setting": [
+  "--gpu",
+  "0",
+  "--tokens",
+  "--seed",
+  "42",
+  "--bench-pp",
+  "512",
+  "-n",
+  "128"
+ ],
+ "models": [
+  "Qwen3-0.6B-Q4_K_M.gguf"
+ ]
+}
+
+== Qwen3-0.6B-Q4_K_M.gguf: exit 0, 1.633 s
+stdout: 170 bytes, sha256 fb4c33c90d69e742
+tokens: 128 generated; 512 in the prompt
+--- end ---
+utc_end: 2026-12-14T16:52:02Z
+exit_code: 0

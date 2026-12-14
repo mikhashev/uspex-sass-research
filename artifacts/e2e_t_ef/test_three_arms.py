@@ -2,7 +2,9 @@
 """Tests of `three_arms.py`, the driver of the end-to-end check.
 
 The reader of the token ids is held to the twelve real records of step 0 (`sanity_arm_a/` to
-`sanity_arm_d/`: what the engine printed on stderr, and the ids `sanity.py` kept then), so that
+`sanity_arm_d/`: what the engine printed on stderr, and the ids `sanity.py` kept then) and to
+the real record of the parity call of the registration (`parity_setting_a/`: 512 ids of the
+prompt under their header, 128 generated under the other, the perf block after them), so that
 a reader that looks for the ids anywhere else cannot pass again. The criteria are held to the
 comparison recorded then (`sanity_compare_step0.txt`). The driver as a whole is dry-run on
 stand-ins that print on the streams the engine prints on, and its records are read by the
@@ -51,6 +53,19 @@ class Reader(unittest.TestCase):
                     found = three_arms.token_ids(stderr)
                     self.assertEqual(found["Gen token IDs"], kept["token_ids"]["Gen token IDs"][0])
                     self.assertEqual(found["Prompt token IDs"], kept["token_ids"]["Prompt token IDs"][0])
+
+    def test_gives_the_ids_of_the_registered_parity_call(self):
+        # the parity call of the registration, on the synthesized prompt of 512 tokens, made on arm A
+        # with the stderr kept: 512 numbers under the prompt's header, 128 under the other, the perf block after
+        folder = HERE / "parity_setting_a"
+        stderr = (folder / "Qwen3-0.6B-Q4_K_M.stderr.txt").read_text(encoding="utf-8")
+        kept = json.loads((folder / "calls.jsonl").read_text(encoding="utf-8").splitlines()[0])
+        found = three_arms.token_ids(stderr)
+        self.assertEqual(found["Prompt token IDs"], [(i + 100) & 0x3FFF for i in range(512)])
+        self.assertEqual(found["Gen token IDs"], kept["token_ids"]["Gen token IDs"][0])
+        self.assertEqual(len(found["Gen token IDs"]), 128)
+        self.assertIn("Prefill: 512 tok in", stderr)                              # numbers that are not ids
+        self.assertEqual(sorted(found), ["Gen token IDs", "Prompt token IDs"])
 
     def test_nothing_where_the_headers_are_not(self):
         # the first start stopped on a reader that took every integer of stdout for an id

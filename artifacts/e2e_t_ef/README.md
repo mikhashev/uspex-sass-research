@@ -295,14 +295,19 @@ The fix, and what it is held to:
   (`parity_<arm>_<model>.stderr.txt`), so that what went from the engine to the driver can be
   read after any run.
 
-**Not verified on the real engine: the output of the parity call of the registration**, on the
-synthesized prompt of 512 tokens. Read in the engine's source (by me, and by a reviewer
-independently), the line `Gen token IDs: ...` is printed there as in any other call; but the
-records of step 0 are calls on a short question, 19 tokens. One call of that setting on arm A
-with its stderr kept settles it before a second start: `sanity.py --bench-pp 512 -n 128 --seed 42`
-(now an option of `sanity.py`; it keeps the stderr, and of stdout the hash and the length, since
-the decoded pieces of a synthesized prompt are not a text to keep). It takes the GPU, about two
-seconds, and waits for the word for it.
+**The parity call of the registration on the real engine: `parity_setting_a/`.** Made on the
+word for it at 16:51:59Z, after the fix and before a second start: one call on arm A, the 0.6B
+file, exactly the setting of the registration (`--bench-pp 512 --tokens --seed 42 -n 128`; by
+`sanity.py --bench-pp 512`, which keeps the stderr and, of stdout, the hash and the length, the
+decoded pieces of a synthesized prompt not being a text to keep). Exit 0, 1.6 s of wall time;
+24 lines in the kernel log, the engine's usual ones, none with Xid. What the engine printed on
+stderr: `Prompt token IDs: ` and 512 numbers, `100` to `611`, which is how the bench synthesizes
+its prompt; then `Gen token IDs: ` and 128 numbers; then the perf block (prefill of 512 tokens
+in 30.15 ms, 127 decode steps in 327.65 ms). The fixed reader gives exactly those two lists and
+nothing of the rest, the same as `sanity.py` kept; `test_three_arms.py` holds it to this record.
+(What the model makes of the synthesized prompt is a repetition: from the third token on, two
+ids alternate. The parity calls of the run compare that continuation; token for token it is
+still the engine's output, but a poor text.)
 
 ## Does arm A compute correctly on this host: `sanity_arm_a/`
 
