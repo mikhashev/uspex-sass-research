@@ -1,101 +1,71 @@
-# sm86/dense: choose the Q4_K decode matvec by K and M
+## Summary
 
-## What changes
+On SM86, pick the Q4_K decode matvec by K and M: the four-warp kernel (`k_matvec_q4_k_q8_1_4w`) when `K >= 4096 and M >= 1536`, the one-warp kernel otherwise. Until now it was four warps whenever `M <= 5120`. One branch of `bake_decode_matvec` in `dense/gpu_model.asm` changes, plus the sentence in `ENGINEERING.md` that describes it. Neither kernel changes. Q6_K and Q8_0 selection stay as they are. SM120 keeps the current rule under `%ifdef SASS_SM120`, since nothing was measured there.
 
-One branch of `bake_decode_matvec` in `00-engine/kernels/sm86/dense/gpu_model.asm`, and the
-sentence in `ENGINEERING.md` that describes it.
-
-- **SM86, `Q4_K` decode matvec:** the four-warp kernel (`k_matvec_q4_k_q8_1_4w`) is used when
-  `K >= 4096 and M >= 1536`; otherwise the one-warp kernel (`k_matvec_q4_k_q8_1`). Before:
-  four warps whenever `M <= 5120`.
-- **Unchanged:** SM120 keeps the previous rule, and its host object is byte-identical (checked
-  below). `Q6_K` and `Q8_0` selection are unchanged. Neither kernel is changed, and no fused
-  Gate/Up path is affected.
-
-## Why
-
-The two kernels were timed on a grid of 90 `(M, K)` shapes, `K` from 1024 to 5120 and `M` from
-512 to 32768. Both kernels were interleaved inside every round: 5 runs × 6 rounds × 32
-iterations, median per cell, RTX 3060. The rule is the one chosen on an earlier grid of the
-same shapes; it was not refitted to this one. The table gives how far each rule leaves a cell
-behind the faster of the two kernels:
+Both kernels were timed interleaved inside every round on a grid of 90 `(M, K)` shapes: K 1024–5120, M 512–32768, 5 runs × 6 rounds × 32 iterations, median per cell. The table shows how far behind the faster of the two kernels each rule leaves a cell:
 
 | rule | mean | worst cell |
 |---|---:|---:|
-| previous (`4w` if `M <= 5120`) | +6.44 % | +50.11 % |
+| current (`4w` if `M <= 5120`) | +6.44 % | +50.11 % |
 | this PR (`4w` if `K >= 4096 and M >= 1536`) | +0.10 % | +4.66 % (`2560x3584`) |
 
+## Policy Check (`One PR = One Feature`)
 
-## End-to-end measurement
+PRs that bundle multiple unrelated features, include parallel research tracks, or duplicate existing directories instead of reusing shared files will be closed without merge.
 
-The measurement was registered in advance. Design, minimum effect and analysis were fixed in a
-frozen document before the first timed call, and nothing was changed after it.
-
-- **Comparison:** stock engine against stock + this rule. Both builds were identical except for
-  this branch.
-- **Models:** `Qwen3-0.6B`, `Qwen3-1.7B` and `Qwen3-4B`, all `Q4_K_M`.
-- **Command:** `asm-llm-gpu -m <model> --gpu 0 --bench-pp 512 --bench-tg 512`.
-- **Calls:** 16 blocks per model, with the call order balanced across blocks (Williams square,
-  carried over from a four-arm design). There was one warm-up call per model, and no call was
-  dropped.
-- **Statistic:** per block, `r = 100 ln(t_rule / t_stock)` of decode time; the median, with a
-  distribution-free sign-test interval at 99.6 % coverage (Bonferroni over six primary tests).
-- **Decision rule:** fixed beforehand. **FASTER** means the interval lies below 0 and the
-  estimate is at least 1 % (the pre-chosen minimum effect).
-
-| model | decode tok/s, stock → this rule | r, median [interval] | verdict |
-|---|---|---|---|
-| Qwen3-0.6B-Q4_K_M | 369.6 → 394.3 (+6.7 %) | −6.46 [−6.83, −6.41] | FASTER |
-| Qwen3-1.7B-Q4_K_M | 205.2 → 209.0 (+1.8 %) | −1.80 [−1.94, −1.62] | FASTER |
-| Qwen3-4B-Q4_K_M | 101.4 → 101.9 (+0.5 %) | −0.54 [−0.60, −0.46] | below 1 % |
-
-On 4B the effect is nonzero but smaller than the threshold chosen before the run.
-
-- **Negative control:** batched prefill does not use this path. Prefill moved by at most 0.05 %
-  (median), and no interval excluded 0.
-- **Run health:** all calls exited 0, and the kernel log shows no Xid lines.
-
-## Numerics
-
-The two kernels sum in a different order. On the 12 shapes these three models use, the same
-inputs gave different output words in 22 of 24 cases (12 shapes × residual add on/off). The
-largest absolute difference was 6.1e-5; the magnitudes of the outputs were not recorded.
-
-Greedy `--tokens --seed 42` output was identical with and without this rule on all three
-models in both checks:
-- a 19-token chat question: 7 to 9 tokens until EOS;
-- the synthetic bench prompt: 128 of 128 tokens. Its continuation is repetitive, so this is the
-  weaker of the two checks.
-
-Longer, real prompts may diverge after near-ties, as the porting notes already describe for
-other summation-order changes.
-
-## Limits: please re-measure on your hardware
-
-- **One GPU only:** RTX 3060 12 GB (GA106, 28 SMs), driver 595.112.07, power limit 170 W,
-  clocks not locked. **Not measured on GA102** (RTX 3090 / 3080 Ti / A40 / A6000), where the
-  crossover between the two kernels may sit elsewhere.
-- **Not the default build.** The host CPU (i5-3570K) has no AVX2, so the end-to-end runs used
-  an `SSE2=1` build.
-- **A host-local change in all measured builds.** On this host the two `Q6_K` embedding kernels
-  raise Xid 13 (Out Of Range Register) at register count 32, so all measured builds used count
-  34 for them. That is a separate issue and is **not** part of this PR. It was identical across
-  the compared builds.
-- **Older base.** The measurements were made on `f7b06d2`. Between that commit and this
-  branch's base, `gpu_model.asm` changed only inside `SASS_SM120` blocks.
+- [x] **Single scope:** This PR implements one focused feature, fix, or target slice.
+- [x] **Linear history:** Rebased cleanly onto latest `main` (no merge commits).
+- [x] **No bloat / duplication:** No new runtime dependencies (`libc`/`libcuda`/etc.), no research tracks, and no copy-pasted directory trees.
+- [x] **Untouched targets preserved:** Default builds and untouched architectures/OS paths are unaffected.
 
 ## Verification
 
-SM120 host object unchanged, by assembling `gpu_model.asm` before and after this commit:
-
-```
-nasm -Werror -f elf64 -I. -I../../../runtime/http-server -I../../../../shared -DSASS_SM120 -DSSE2={0,1} gpu_model.asm
-before/after: identical (SSE2=0 and SSE2=1); without -DSASS_SM120 the objects differ, as intended
-```
-
-Repository checks (to be filled in from the run before opening):
-
-```
+```bash
 make -C 00-engine verify-static verify-sass
 python3 -B -m unittest discover -s 00-engine/tools/sass-toolchain
+# SM120 host object, before and after this commit (from 00-engine/kernels/sm86/dense)
+nasm -Werror -f elf64 -I. -I../../../runtime/http-server -I../../../../shared -DSASS_SM120 -DSSE2=0 -o gm.o gpu_model.asm
+# end to end, per model and per build
+bin/asm-llm-gpu -m "$MODEL" --gpu 0 --bench-pp 512 --bench-tg 512
+bin/asm-llm-gpu -m "$MODEL" --gpu 0 --bench-pp 512 --tokens --seed 42 -n 128
 ```
+
+`verify-static verify-sass` and the sass-toolchain tests: RESULTS TO BE PASTED.
+
+**Untouched targets.** With `-DSASS_SM120`, `gpu_model.o` is byte-identical before and after this commit, with `SSE2=0` and with `SSE2=1`. Without the define the object differs, as intended.
+
+**Speed.** RTX 3060 12 GB (GA106), driver 595.112.07, power limit 170 W, clocks not locked.
+- Models:
+
+  | model | source | SHA256 |
+  |---|---|---|
+  | Qwen3-0.6B-Q4_K_M | unsloth | `ac2d97712095a558e31573f62f466a3f9d93990898b0ec79d7c974c1780d524a` |
+  | Qwen3-1.7B-Q4_K_M | unsloth | `b139949c5bd74937ad8ed8c8cf3d9ffb1e99c866c823204dc42c0d91fa181897` |
+  | Qwen3-4B-Q4_K_M | Qwen | `7485fe6f11af29433bc51cab58009521f205840f5b4ae3a32fa7f92e8534fdf5` |
+
+- The two builds differed only in this branch.
+- Calls per model: one warm-up call, then 16 blocks of the two builds, in an order balanced across blocks.
+- Statistic: the median per-block ratio of decode time, with a sign-test interval (99.6 %).
+- The design and a 1 % threshold were fixed before the first timed call.
+
+| model | decode tok/s, `main` → this PR | decode time, median [interval] |
+|---|---|---|
+| Qwen3-0.6B-Q4_K_M | 369.6 → 394.3 | −6.46 % [−6.83, −6.41] |
+| Qwen3-1.7B-Q4_K_M | 205.2 → 209.0 | −1.80 % [−1.94, −1.62] |
+| Qwen3-4B-Q4_K_M | 101.4 → 101.9 | −0.54 % [−0.60, −0.46] |
+
+- Prefill does not use this path; it moved by at most 0.05 %, and no interval excluded 0.
+- Every call exited 0, with no Xid lines.
+
+No other hardware or model speed claim. In particular, this is **not measured on GA102** (RTX 3090 / A40 / A6000), where the crossover may sit elsewhere.
+
+**Output.** The two kernels sum in a different order. On the 12 decode shapes of these models, 22 of 24 cases gave different output words for the same inputs, by at most 6.1e-5 absolute. Greedy IDs matched on all three models in two checks:
+- 128 of 128 on the bench prompt, whose continuation is repetitive;
+- 7 to 9 of 7 to 9 until EOS on a 19-token chat question.
+
+**Conditions of the measurement.**
+- **Host build.** The host CPU (i5-3570K) has no AVX2, so the end-to-end runs used an `SSE2=1` build.
+- **A host-local change in both builds.** On this host the two Q6_K embedding kernels raise Xid 13 (Out Of Range Register) at register count 32, so both builds used count 34 for them. That is a separate issue and not part of this PR.
+- **Older base.** The runs were on `f7b06d2`. Since then, `gpu_model.asm` changed only inside `SASS_SM120` blocks.
+
+🤖 Generated with [Claude Code](https://claude.com/claude-code)

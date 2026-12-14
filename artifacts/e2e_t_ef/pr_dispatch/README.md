@@ -10,3 +10,9 @@ What was checked when the draft was made:
 - `gpu_model.asm` assembles with `nasm -Werror -f elf64` with and without `-DSASS_SM120`, `SSE2=0` and `1`.
 - With `-DSASS_SM120` the object is byte-identical before and after the change; without it the objects differ.
 - Between `f7b06d2`, where the end-to-end check measured the rule, and `80a76a9`, `gpu_model.asm` changed only inside `SASS_SM120` blocks.
+
+Upstream conventions this draft follows (read from the upstream history and PRs on 2026-12-15):
+- PRs come from forks and are squash-merged by the repository owner; titles like `perf(sm120): ...`.
+- The PR template: Summary, the four Policy Check boxes, and Verification with exact commands and hardware.
+- Speed claims name the GPU, driver and model SHA256, the pairing of runs, medians, and end with "No other hardware or model speed claim".
+- `Co-Authored-By: Claude ...` trailers and the "Generated with Claude Code" footer appear in merged upstream work.

@@ -1,4 +1,4 @@
-sm86/dense: choose the Q4_K decode matvec by K and M
+perf(sm86): choose the Q4_K decode matvec by K and M
 
 On SM86, use the four-warp Q4_K matvec only when K >= 4096 and M >= 1536,
 and the one-warp kernel otherwise. On a 90-shape grid timed with both
