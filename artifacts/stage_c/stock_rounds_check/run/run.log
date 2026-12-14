@@ -1,0 +1,94 @@
+cmd: --out-dir artifacts/stage_c/stock_rounds_check/run
+utc_start: 2026-12-14T09:44:37Z
+git_head: f58dcb11ccd12ed72c9161e368e105a14220b3b0
+git_dirty: False
+llm_asm_head: f7b06d2ef3ce98a09e7fc4d4a598528214cc0bb6
+search_sha256: {"__init__.py": "db7984ee5c00e963", "algorithms.py": "68f13da5ca83b0f5", "dag.py": "9f1a6697b81e612a", "emitter.py": "e3e3cc221980087e", "evaluator.py": "19c6afcc9e0c95c7", "genome.py": "db416c7836038c9b", "run_search.py": "2c447a6add7be116", "test_search.py": "42e9331457479304"}
+--- output ---
+{
+ "gpu": {
+  "source": "nvml",
+  "reading": {
+   "utc": "2026-12-14T09:44:37Z",
+   "sm_clock_mhz": 210,
+   "mem_clock_mhz": 405,
+   "temp_c": 31,
+   "power_w": 4.108,
+   "pstate": "P8",
+   "util_pct": 0,
+   "throttle_reasons": "0x0000000000000001"
+  },
+  "nvml": "agrees with nvidia-smi"
+ }
+}
+after_idle   call  1: median 263.927 us, samples 261.24..264.35, before sm 210 MHz P8, after 1777 MHz 33 C
+after_idle   call  2: median 264.074 us, samples 263.98..264.27, before sm 210 MHz P5, after 1777 MHz 37 C
+after_idle   call  3: median 264.052 us, samples 263.73..264.45, before sm 210 MHz P5, after 1777 MHz 34 C
+back_to_back call  1: median 261.377 us, samples 261.13..261.68, before sm 1777 MHz P0, after 1927 MHz 40 C
+back_to_back call  2: median 261.410 us, samples 261.14..261.69, before sm 1927 MHz P0, after 1927 MHz 35 C
+back_to_back call  3: median 261.424 us, samples 261.02..261.68, before sm 1927 MHz P0, after 1935 MHz 40 C
+back_to_back call  4: median 261.422 us, samples 261.02..261.67, before sm 1935 MHz P0, after 1935 MHz 36 C
+back_to_back call  5: median 261.227 us, samples 261.06..261.60, before sm 1935 MHz P0, after 1920 MHz 41 C
+back_to_back call  6: median 261.431 us, samples 261.22..261.63, before sm 1920 MHz P0, after 1935 MHz 36 C
+back_to_back call  7: median 261.596 us, samples 261.31..261.71, before sm 1935 MHz P0, after 1927 MHz 41 C
+back_to_back call  8: median 261.467 us, samples 261.26..261.69, before sm 1927 MHz P0, after 1927 MHz 36 C
+back_to_back call  9: median 261.446 us, samples 261.15..261.73, before sm 1927 MHz P0, after 1920 MHz 42 C
+back_to_back call 10: median 261.554 us, samples 261.18..261.85, before sm 1920 MHz P0, after 1927 MHz 37 C
+back_to_back call 11: median 261.481 us, samples 261.17..261.70, before sm 1927 MHz P0, after 1920 MHz 42 C
+back_to_back call 12: median 261.424 us, samples 261.17..261.66, before sm 1920 MHz P0, after 1927 MHz 37 C
+back_to_back call 13: median 261.598 us, samples 261.20..261.85, before sm 1927 MHz P0, after 1920 MHz 43 C
+back_to_back call 14: median 261.497 us, samples 261.35..261.90, before sm 1920 MHz P0, after 1927 MHz 37 C
+back_to_back call 15: median 261.392 us, samples 261.29..261.48, before sm 1927 MHz P0, after 1920 MHz 43 C
+back_to_back call 16: median 261.625 us, samples 261.40..261.80, before sm 1920 MHz P0, after 1927 MHz 38 C
+back_to_back call 17: median 261.530 us, samples 261.13..261.82, before sm 1927 MHz P0, after 1920 MHz 43 C
+back_to_back call 18: median 261.502 us, samples 261.25..261.88, before sm 1920 MHz P0, after 1927 MHz 38 C
+back_to_back call 19: median 261.453 us, samples 261.26..261.57, before sm 1927 MHz P0, after 1920 MHz 44 C
+back_to_back call 20: median 261.520 us, samples 261.21..261.72, before sm 1920 MHz P0, after 1927 MHz 38 C
+back_to_back call 21: median 261.461 us, samples 261.19..261.69, before sm 1927 MHz P0, after 1912 MHz 44 C
+back_to_back call 22: median 261.531 us, samples 261.22..261.74, before sm 1912 MHz P0, after 1927 MHz 39 C
+back_to_back call 23: median 261.617 us, samples 261.18..261.91, before sm 1927 MHz P0, after 1912 MHz 45 C
+back_to_back call 24: median 261.486 us, samples 261.32..261.62, before sm 1912 MHz P0, after 1927 MHz 39 C
+back_to_back call 25: median 261.548 us, samples 261.21..261.67, before sm 1927 MHz P0, after 1927 MHz 40 C
+back_to_back call 26: median 261.428 us, samples 261.26..261.84, before sm 1927 MHz P0, after 1927 MHz 39 C
+back_to_back call 27: median 261.723 us, samples 261.09..262.13, before sm 1927 MHz P0, after 1920 MHz 40 C
+back_to_back call 28: median 261.673 us, samples 261.33..261.96, before sm 1920 MHz P0, after 1920 MHz 39 C
+back_to_back call 29: median 261.649 us, samples 261.30..261.85, before sm 1920 MHz P0, after 1920 MHz 40 C
+back_to_back call 30: median 261.621 us, samples 261.16..262.13, before sm 1920 MHz P0, after 1920 MHz 40 C
+back_to_back call 31: median 261.623 us, samples 261.37..261.84, before sm 1920 MHz P0, after 1920 MHz 40 C
+back_to_back call 32: median 261.522 us, samples 261.41..261.71, before sm 1920 MHz P0, after 1920 MHz 40 C
+back_to_back call 33: median 261.673 us, samples 261.48..261.95, before sm 1920 MHz P0, after 1920 MHz 40 C
+back_to_back call 34: median 261.696 us, samples 261.30..261.82, before sm 1920 MHz P0, after 1920 MHz 40 C
+back_to_back call 35: median 261.568 us, samples 261.39..261.80, before sm 1920 MHz P0, after 1920 MHz 40 C
+back_to_back call 36: median 261.653 us, samples 261.41..261.92, before sm 1920 MHz P0, after 1920 MHz 41 C
+back_to_back call 37: median 261.789 us, samples 261.28..261.84, before sm 1920 MHz P0, after 1920 MHz 41 C
+back_to_back call 38: median 261.606 us, samples 261.33..261.90, before sm 1920 MHz P0, after 1920 MHz 45 C
+back_to_back call 39: median 261.630 us, samples 261.49..261.77, before sm 1920 MHz P0, after 1920 MHz 41 C
+back_to_back call 40: median 261.676 us, samples 261.58..261.97, before sm 1920 MHz P0, after 1905 MHz 47 C
+back_to_back call 41: median 261.714 us, samples 261.45..264.70, before sm 1905 MHz P0, after 1920 MHz 41 C
+back_to_back call 42: median 261.569 us, samples 261.32..261.90, before sm 1920 MHz P0, after 1920 MHz 42 C
+back_to_back call 43: median 261.735 us, samples 261.62..261.91, before sm 1920 MHz P0, after 1920 MHz 41 C
+back_to_back call 44: median 261.683 us, samples 261.28..262.19, before sm 1920 MHz P0, after 1920 MHz 42 C
+back_to_back call 45: median 261.524 us, samples 261.34..261.80, before sm 1920 MHz P0, after 1920 MHz 41 C
+back_to_back call 46: median 261.623 us, samples 261.52..261.96, before sm 1920 MHz P0, after 1905 MHz 42 C
+back_to_back call 47: median 261.720 us, samples 261.36..261.80, before sm 1905 MHz P0, after 1920 MHz 42 C
+back_to_back call 48: median 261.569 us, samples 261.39..261.98, before sm 1920 MHz P0, after 1920 MHz 42 C
+back_to_back call 49: median 261.711 us, samples 261.39..261.88, before sm 1920 MHz P0, after 1920 MHz 42 C
+back_to_back call 50: median 261.686 us, samples 261.48..261.78, before sm 1920 MHz P0, after 1920 MHz 43 C
+back_to_back call 51: median 261.514 us, samples 261.32..261.72, before sm 1920 MHz P0, after 1920 MHz 46 C
+back_to_back call 52: median 261.601 us, samples 261.42..261.86, before sm 1920 MHz P0, after 1920 MHz 42 C
+back_to_back call 53: median 261.704 us, samples 261.43..261.96, before sm 1920 MHz P0, after 1920 MHz 48 C
+back_to_back call 54: median 261.732 us, samples 261.34..262.05, before sm 1920 MHz P0, after 1920 MHz 43 C
+back_to_back call 55: median 261.659 us, samples 261.21..263.26, before sm 1920 MHz P0, after 1912 MHz 49 C
+back_to_back call 56: median 261.588 us, samples 261.34..262.09, before sm 1912 MHz P0, after 1912 MHz 43 C
+back_to_back call 57: median 261.813 us, samples 261.55..261.95, before sm 1912 MHz P0, after 1912 MHz 49 C
+back_to_back call 58: median 261.771 us, samples 261.42..261.86, before sm 1912 MHz P0, after 1912 MHz 43 C
+back_to_back call 59: median 261.657 us, samples 261.31..262.18, before sm 1912 MHz P0, after 1912 MHz 50 C
+back_to_back call 60: median 261.689 us, samples 261.49..262.02, before sm 1912 MHz P0, after 1912 MHz 43 C
+
+lowest median 261.227 us; slow is more than 0.5% above it
+after_idle: 3 of 3 calls slow; medians 263.93..264.07, median 264.05; failed 0
+back_to_back: 0 of 60 calls slow; medians 261.23..261.81, median 261.60; failed 0
+GPU after each call, read through nvml and recorded, not weighed: SM clock 1777-1935 MHz, 33-50 degrees C, 11.1-71.2 W (after 63 of 63 calls); performance states P0; throttle reasons 0x0000000000000000.
+--- end ---
+utc_end: 2026-12-14T09:45:42Z
+exit_code: 0

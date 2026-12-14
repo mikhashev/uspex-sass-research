@@ -1,0 +1,162 @@
+{
+ "stage": "stock_rounds_check",
+ "registration": {
+  "registered": false,
+  "purpose": "the stock kernel alone, no candidate timed"
+ },
+ "settings": {
+  "shape": [
+   5120,
+   25600
+  ],
+  "variant": "4w",
+  "rounds": 4,
+  "iters": 32,
+  "l2_mb": 3,
+  "after_idle": 3,
+  "idle_s": 6.0,
+  "back_to_back": 60,
+  "slow_above": 0.005
+ },
+ "lowest_median_us": 261.227484375,
+ "after_idle": {
+  "calls": 3,
+  "timed": 3,
+  "failed": 0,
+  "slow": 3,
+  "medians_us": {
+   "min": 263.92742187500005,
+   "median": 264.052046875,
+   "max": 264.073859375
+  },
+  "slow_calls": [
+   {
+    "call": 1,
+    "median_us": 263.92742187500005,
+    "samples_slow": "14 of 16"
+   },
+   {
+    "call": 2,
+    "median_us": 264.073859375,
+    "samples_slow": "16 of 16"
+   },
+   {
+    "call": 3,
+    "median_us": 264.052046875,
+    "samples_slow": "16 of 16"
+   }
+  ]
+ },
+ "back_to_back": {
+  "calls": 60,
+  "timed": 60,
+  "failed": 0,
+  "slow": 0,
+  "medians_us": {
+   "min": 261.227484375,
+   "median": 261.5967265625,
+   "max": 261.8133125
+  },
+  "slow_calls": []
+ },
+ "telemetry": {
+  "source": "nvml",
+  "start": {
+   "source": "nvml",
+   "reading": {
+    "utc": "2026-12-14T09:44:37Z",
+    "sm_clock_mhz": 210,
+    "mem_clock_mhz": 405,
+    "temp_c": 31,
+    "power_w": 4.108,
+    "pstate": "P8",
+    "util_pct": 0,
+    "throttle_reasons": "0x0000000000000001"
+   },
+   "nvml": "agrees with nvidia-smi"
+  },
+  "all": {
+   "calls": 63,
+   "readings": {
+    "before": 63,
+    "after": 63
+   },
+   "sm_clock_mhz": {
+    "min": 1777,
+    "median": 1920,
+    "max": 1935
+   },
+   "temp_c": {
+    "min": 33,
+    "median": 41,
+    "max": 50
+   },
+   "power_w": {
+    "min": 11.057,
+    "median": 55.452,
+    "max": 71.179
+   },
+   "pstates_after": [
+    "P0"
+   ],
+   "throttle_reasons_after": [
+    "0x0000000000000000"
+   ]
+  }
+ },
+ "provenance": {
+  "git_head": "f58dcb11ccd12ed72c9161e368e105a14220b3b0",
+  "git_dirty": false,
+  "llm_asm_head": "f7b06d2ef3ce98a09e7fc4d4a598528214cc0bb6",
+  "search_sha256": {
+   "__init__.py": "db7984ee5c00e963",
+   "algorithms.py": "68f13da5ca83b0f5",
+   "dag.py": "9f1a6697b81e612a",
+   "emitter.py": "e3e3cc221980087e",
+   "evaluator.py": "19c6afcc9e0c95c7",
+   "genome.py": "db416c7836038c9b",
+   "run_search.py": "2c447a6add7be116",
+   "test_search.py": "42e9331457479304"
+  },
+  "scripts_sha256": {
+   "bench_stats.py": "31d3b7c3db16b410",
+   "bench_sweeps.py": "4818fdc195effd63",
+   "check_bench_sse2.py": "e1684a82f1fc788d",
+   "check_fixed_latency.py": "7ac0e8de28dfbdde",
+   "check_harness_sse2.py": "f3fde54db6cf2b53",
+   "emu_dp4a.py": "7bf18c7b5303063b",
+   "gpu_telemetry.py": "26d79b25d00f6ac7",
+   "harden_candidate.py": "26ebf87722850c08",
+   "hw_candidate.py": "7110577f9bc9efa4",
+   "hw_pipelines.py": "b2f53cd9d33c60d8",
+   "inspect_kernel.py": "502806395bb0a5f8",
+   "paths.py": "8e0ed82411304acc",
+   "reg_probe.py": "1970d777714237f0",
+   "search_trace_stats.py": "52999a9e2647835e",
+   "shape_sweep.py": "3939cab6efdf8a7c",
+   "split_header_load.py": "a0faf1b4b6c6b59e",
+   "stage_c_analyze.py": "845af7d7141e5494",
+   "stage_c_common.py": "0b886ecc5c8daabd",
+   "stage_c_confirm.py": "8b4572c97c380fac",
+   "stage_c_phase0.py": "d2ba20413bb1f43d",
+   "test_bench_checker.py": "c4aba8a8d7f2c2e6",
+   "test_emu_dp4a.py": "2577d8f9a0c610f0",
+   "test_fixed_latency.py": "42fe99e047e8ac36",
+   "test_kernels_set.py": "d5a4a15f957f00eb",
+   "test_stage_c.py": "766fc5dbc3ef47d2"
+  },
+  "harness": {
+   "q81_bench_sha256": "31b9c1571fba3debc66d85919bab00920d979b681a192bebfaaade8a110cc566",
+   "q81_bench_asm_sha256": "8d4d76bfcf67295040786e388e45116f558390407779182a7f70846086e42e85"
+  },
+  "prereg_status": "FROZEN",
+  "tools": {
+   "python": "3.12.3",
+   "nasm": "NASM version 2.16.01",
+   "nvdisasm": "Build cuda_13.3.r13.3/compiler.37818446_0",
+   "gpu": "NVIDIA GeForce RTX 3060, 595.112.07"
+  }
+ },
+ "utc_start": "2026-12-14T09:44:37Z",
+ "utc_end": "2026-12-14T09:45:42Z"
+}

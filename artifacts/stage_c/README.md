@@ -34,5 +34,12 @@ for what it is, never for what it found.
   median of the scan, the axis of the weight cache policy makes the difference that matters:
   its three slowest levels and the last level of the activation cache policy are 8 % and 37 %
   slower than the rest, and all the levels of the other axes are within 0.2 % of one another.
+  In the analysis the clock after the calls reads from 210 MHz and the states P0 and P8: that
+  is the one call of the instrument check, which times nothing, after which the GPU read
+  210 MHz in P8. After every timed call it read 1777 to 1935 MHz in P0; the stages are apart
+  in `summary.json`.
 - `analysis.md`: what `stage_c_analyze.py` prints on `phase0/`, every number recomputed from
   the raw files: gate A passed, gate B did not, so Phase 1 was not run.
+- `stock_rounds_check/`: the stock kernel alone, after Phase 0: the rounds inside calls made
+  after idleness and inside calls made back to back, every sample and every reading kept
+  (`README.md` in the folder).
