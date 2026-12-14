@@ -12,7 +12,7 @@ run; each is described in its section. `stand_in_engine.py` is a stand-in for th
 prints on the streams the engine prints on, for dry-runs; `test_three_arms.py` and
 `test_e2e_analyze.py` hold the reader of the driver, its criteria and the analysis to the real
 records of step 0 and to dry-runs.
-Nothing here is a registered run that was completed.
+The main run (`main_run/`) is the registered end-to-end check, completed; the rest is not registered.
 
 **Step 0, made on the word for it**: the nine parity calls of arms B, C and D against the ids of
 arm A (the section on `sanity_arm_a/`), and the pair mode of the harness on the two kernel packs
@@ -23,7 +23,7 @@ up to 3.1e-5 in absolute value.
 
 **The main run, first start** (`main_run_first_start/`, its section): stopped by the driver at
 the parity calls of the first model, before any timed call, on a defect of the driver's reader.
-Fixed and held by tests; the start is to be made again.
+Fixed and held by tests; made again, and completed (`main_run/`, its section).
 
 ## The stock engine does not run on this host
 
@@ -308,6 +308,66 @@ nothing of the rest, the same as `sanity.py` kept; `test_three_arms.py` holds it
 (What the model makes of the synthesized prompt is a repetition: from the third token on, two
 ids alternate. The parity calls of the run compare that continuation; token for token it is
 still the engine's output, but a poor text.)
+
+## The main run: `main_run/`
+
+The second start, made on the word for it at 16:56:38Z with the registration FROZEN at `6cfd264`
+(the commit recorded as `git_head`, the tree clean; the re-freeze `6a8ebd9` and the first freeze
+`5e8c9b8` are its ancestors) and the four engines equal to the table of the registration.
+**Completed at 17:18:08Z: 21.5 minutes, the exit code 0, no stop.** Twelve parity calls (four
+arms, three files, 128 generated tokens each), three warm-up calls and 192 timed calls (16
+blocks of four arms on three files), every one exited 0; 5315 lines in the kernel log, none
+with Xid. The analysis of the registration (`e2e_analyze.py`, MDE 1 %) reads the records with
+no problem (`analysis.md`, `analysis.json`). Nobody used the node during the run, and the chat
+was not polled.
+
+**Parity.** B equal to A and D equal to C on all three files, as held; C against A and D against
+B equal as well, 128 tokens of 128 on each file. The stderr of every parity call is in the
+folder (`parity_<arm>_<model>.stderr.txt`).
+
+**The verdicts**, as the analysis gives them (`r = 100 ln(t_X / t_A)` on the decode time of a
+block; the estimate is the median of the 16; the interval comes from the order statistics and
+covers 99.58 % for the primary contrasts):
+
+| file | kernel: B against A | rule: C against A |
+|---|---|---|
+| Qwen3-0.6B-Q4_K_M | +0.025 % [-0.013, +0.112]: NO EFFECT OF MDE OR MORE | -6.457 % [-6.825, -6.408]: FASTER |
+| Qwen3-1.7B-Q4_K_M | -0.898 % [-1.082, -0.779]: BELOW MDE | -1.802 % [-1.935, -1.618]: FASTER |
+| Qwen3-4B-Q4_K_M | -0.650 % [-0.713, -0.588]: BELOW MDE | -0.535 % [-0.595, -0.455]: BELOW MDE |
+
+| file | arm | decode ms, median | prefill ms, median | decode tok/s | time against A | speed-up against A |
+|---|---|---:|---:|---:|---:|---:|
+| Qwen3-0.6B-Q4_K_M | A | 1385.45 | 28.570 | 369.56 | - % | - % |
+| Qwen3-0.6B-Q4_K_M | B | 1387.01 | 28.590 | 369.14 | -0.113 % | -0.113 % |
+| Qwen3-0.6B-Q4_K_M | C | 1298.62 | 28.580 | 394.26 | +6.267 % | +6.686 % |
+| Qwen3-0.6B-Q4_K_M | D | 1294.12 | 28.570 | 395.63 | +6.591 % | +7.057 % |
+| Qwen3-1.7B-Q4_K_M | A | 2495.49 | 76.550 | 205.17 | - % | - % |
+| Qwen3-1.7B-Q4_K_M | B | 2472.93 | 76.575 | 207.04 | +0.904 % | +0.912 % |
+| Qwen3-1.7B-Q4_K_M | C | 2450.39 | 76.555 | 208.95 | +1.808 % | +1.841 % |
+| Qwen3-1.7B-Q4_K_M | D | 2436.94 | 76.560 | 210.10 | +2.346 % | +2.403 % |
+| Qwen3-4B-Q4_K_M | A | 5049.86 | 183.025 | 101.39 | - % | - % |
+| Qwen3-4B-Q4_K_M | B | 5017.48 | 182.725 | 102.04 | +0.641 % | +0.646 % |
+| Qwen3-4B-Q4_K_M | C | 5024.10 | 182.985 | 101.91 | +0.510 % | +0.513 % |
+| Qwen3-4B-Q4_K_M | D | 4992.39 | 183.035 | 102.56 | +1.138 % | +1.151 % |
+
+(time against A: `(1 - t_X / t_A)`, from the median times, in percent; speed-up against A:
+`(t_A / t_X - 1)`. A positive number is less time.)
+
+**The secondary contrasts** (intervals of 97.87 %; reported, no verdict carried):
+
+| file | D against A | D against C (kernel under the rule) | D against B (rule under the kernel) | interaction (D - C) - (B - A) |
+|---|---|---|---|---|
+| Qwen3-0.6B-Q4_K_M | -6.919 % [-7.078, -6.771] | -0.445 % [-0.571, -0.276] | -6.988 % [-7.135, -6.901] | -0.493 % [-0.666, -0.165] |
+| Qwen3-1.7B-Q4_K_M | -2.365 % [-2.517, -2.288] | -0.613 % [-0.680, -0.459] | -1.481 % [-1.597, -1.379] | +0.350 % [+0.118, +0.491] |
+| Qwen3-4B-Q4_K_M | -1.157 % [-1.183, -1.131] | -0.628 % [-0.645, -0.596] | -0.503 % [-0.558, -0.461] | +0.047 % [-0.071, +0.089] |
+
+**The negative control on prefill fails nowhere:** for B, C and D against A on each file the
+interval holds 0.
+
+Read with the records: within one arm and file the sixteen decode times lie within 0.16 to
+0.96 % of each other; the card read 44 to 63 C after the timed calls, up to its power limit of
+170 W, the SM clock between 1860 and 1927 MHz. The order inside the blocks was the Williams
+square of the registration.
 
 ## Does arm A compute correctly on this host: `sanity_arm_a/`
 

@@ -1,0 +1,337 @@
+cmd: --arm A=asm-llm-gpu --arm B=asm-llm-gpu --arm C=asm-llm-gpu --arm D=asm-llm-gpu --models <qwen3-gguf> --names Qwen3-0.6B-Q4_K_M.gguf,Qwen3-1.7B-Q4_K_M.gguf,Qwen3-4B-Q4_K_M.gguf --blocks 16 --bench-pp 512 --bench-tg 512 --parity-tokens 128 --parity-seed 42 --gpu 0 --require-clean --out-dir <main_run>
+utc_start: 2026-12-14T16:56:38Z
+git_head: 6cfd2647042e0ae2456191daebba8ae29a77db47
+git_dirty: False
+llm_asm_head: f7b06d2ef3ce98a09e7fc4d4a598528214cc0bb6
+search_sha256: {"__init__.py": "db7984ee5c00e963", "algorithms.py": "68f13da5ca83b0f5", "dag.py": "9f1a6697b81e612a", "emitter.py": "e3e3cc221980087e", "evaluator.py": "19c6afcc9e0c95c7", "genome.py": "db416c7836038c9b", "run_search.py": "2c447a6add7be116", "test_search.py": "42e9331457479304"}
+--- output ---
+{
+ "purpose": "4 engines on the engine's bench: the stock engine and the engines compared with it",
+ "orders": [
+  [
+   "A",
+   "B",
+   "D",
+   "C"
+  ],
+  [
+   "B",
+   "C",
+   "A",
+   "D"
+  ],
+  [
+   "C",
+   "D",
+   "B",
+   "A"
+  ],
+  [
+   "D",
+   "A",
+   "C",
+   "B"
+  ]
+ ],
+ "strict": [
+  [
+   "B",
+   "A"
+  ],
+  [
+   "D",
+   "C"
+  ]
+ ],
+ "recorded": [
+  [
+   "C",
+   "A"
+  ],
+  [
+   "D",
+   "B"
+  ]
+ ],
+ "gpu": {
+  "source": "nvml",
+  "reading": {
+   "utc": "2026-12-14T16:56:39Z",
+   "sm_clock_mhz": 210,
+   "mem_clock_mhz": 405,
+   "temp_c": 29,
+   "power_w": 4.585,
+   "pstate": "P8",
+   "util_pct": 0,
+   "throttle_reasons": "0x0000000000000001"
+  },
+  "nvml": "agrees with nvidia-smi"
+ },
+ "engines": {
+  "A": {
+   "file": "asm-llm-gpu",
+   "sha256": "8110490182dea34b6ca8be3e642bac67e5156b0f1b84de057a0a085b076d8983",
+   "bytes": 328208,
+   "pack_sha256": "8e954896c39cdac3af247f01992bf07d87e08145a1680afca8e89fcb3737988a",
+   "checkout_head": "7bf08c0c0b248beb92035af84e86d1f6c74c13fb",
+   "checkout_status": ""
+  },
+  "B": {
+   "file": "asm-llm-gpu",
+   "sha256": "7a1eeb5dcf2689774de95f5a35e4ae04f7d6f9d6eb7f522077dd0825741d37cb",
+   "bytes": 332304,
+   "pack_sha256": "5c6abbb12fe288bbae316cc9dd070b1cd51f7b0566476ac6381b61386eeefa7f",
+   "checkout_head": "03e1d2c492394315a350ce42bf8e670adcd115ea",
+   "checkout_status": ""
+  },
+  "C": {
+   "file": "asm-llm-gpu",
+   "sha256": "f2d354e7fe67bdb501cb4c5f2525f7c6ffac7d4263a2e299589f6134930209cd",
+   "bytes": 328208,
+   "pack_sha256": "8e954896c39cdac3af247f01992bf07d87e08145a1680afca8e89fcb3737988a",
+   "checkout_head": "9d44fe064e03e23bb9765e846f43a491c60beef0",
+   "checkout_status": ""
+  },
+  "D": {
+   "file": "asm-llm-gpu",
+   "sha256": "0867468972056dba06eb8a72da36bb3ca6adb9ee86b175d65a9e7e8519011b24",
+   "bytes": 332304,
+   "pack_sha256": "5c6abbb12fe288bbae316cc9dd070b1cd51f7b0566476ac6381b61386eeefa7f",
+   "checkout_head": "ec4cdc257d217042f3ee7e418e6b2d265cf0e50c",
+   "checkout_status": ""
+  }
+ },
+ "setting": {
+  "gpu": 0,
+  "bench_pp": 512,
+  "bench_tg": 512,
+  "parity_tokens": 128,
+  "parity_seed": 42,
+  "parity_prompt": null,
+  "blocks": 16
+ },
+ "models": [
+  "Qwen3-0.6B-Q4_K_M.gguf",
+  "Qwen3-1.7B-Q4_K_M.gguf",
+  "Qwen3-4B-Q4_K_M.gguf"
+ ]
+}
+
+== Qwen3-0.6B-Q4_K_M.gguf, 0.40 GB, sha256 ac2d97712095a558
+parity A: exit 0, 128 tokens, 512 prompt tokens
+parity B: exit 0, 128 tokens, 512 prompt tokens
+parity C: exit 0, 128 tokens, 512 prompt tokens
+parity D: exit 0, 128 tokens, 512 prompt tokens
+parity criteria: strict [('B', 'A', True), ('D', 'C', True)], hold: True; recorded [('C', 'A', None), ('D', 'B', None)]
+warmup  A: exit 0, wall   2.565 s, {'prefill_tokens': 512, 'prefill_ms': 28.32, 'prefill_tps': 18081.9, 'decode_tokens': 512, 'decode_ms': 1384.94, 'decode_tps': 369.69}
+timed 1 A: exit 0, wall   2.559 s, {'prefill_tokens': 512, 'prefill_ms': 28.43, 'prefill_tps': 18006.69, 'decode_tokens': 512, 'decode_ms': 1384.89, 'decode_tps': 369.71}
+timed 1 B: exit 0, wall   2.562 s, {'prefill_tokens': 512, 'prefill_ms': 28.35, 'prefill_tps': 18057.82, 'decode_tokens': 512, 'decode_ms': 1385.18, 'decode_tps': 369.63}
+timed 1 D: exit 0, wall   2.496 s, {'prefill_tokens': 512, 'prefill_ms': 28.37, 'prefill_tps': 18045.68, 'decode_tokens': 512, 'decode_ms': 1294.22, 'decode_tps': 395.61}
+timed 1 C: exit 0, wall   2.477 s, {'prefill_tokens': 512, 'prefill_ms': 28.4, 'prefill_tps': 18025.67, 'decode_tokens': 512, 'decode_ms': 1299.87, 'decode_tps': 393.89}
+timed 2 B: exit 0, wall   2.566 s, {'prefill_tokens': 512, 'prefill_ms': 28.39, 'prefill_tps': 18034.85, 'decode_tokens': 512, 'decode_ms': 1389.38, 'decode_tps': 368.51}
+timed 2 C: exit 0, wall   2.478 s, {'prefill_tokens': 512, 'prefill_ms': 28.43, 'prefill_tps': 18006.18, 'decode_tokens': 512, 'decode_ms': 1301.63, 'decode_tps': 393.35}
+timed 2 A: exit 0, wall   2.566 s, {'prefill_tokens': 512, 'prefill_ms': 28.42, 'prefill_tps': 18017.55, 'decode_tokens': 512, 'decode_ms': 1389.15, 'decode_tps': 368.57}
+timed 2 D: exit 0, wall   2.470 s, {'prefill_tokens': 512, 'prefill_ms': 28.37, 'prefill_tps': 18044.63, 'decode_tokens': 512, 'decode_ms': 1294.22, 'decode_tps': 395.6}
+timed 3 C: exit 0, wall   2.473 s, {'prefill_tokens': 512, 'prefill_ms': 28.38, 'prefill_tps': 18041.05, 'decode_tokens': 512, 'decode_ms': 1299.38, 'decode_tps': 394.03}
+timed 3 D: exit 0, wall   2.471 s, {'prefill_tokens': 512, 'prefill_ms': 28.58, 'prefill_tps': 17917.08, 'decode_tokens': 512, 'decode_ms': 1295.74, 'decode_tps': 395.14}
+timed 3 B: exit 0, wall   2.565 s, {'prefill_tokens': 512, 'prefill_ms': 28.55, 'prefill_tps': 17935.84, 'decode_tokens': 512, 'decode_ms': 1389.28, 'decode_tps': 368.54}
+timed 3 A: exit 0, wall   2.562 s, {'prefill_tokens': 512, 'prefill_ms': 28.56, 'prefill_tps': 17925.26, 'decode_tokens': 512, 'decode_ms': 1385.7, 'decode_tps': 369.49}
+timed 4 D: exit 0, wall   2.473 s, {'prefill_tokens': 512, 'prefill_ms': 28.5, 'prefill_tps': 17964.66, 'decode_tokens': 512, 'decode_ms': 1297.67, 'decode_tps': 394.55}
+timed 4 A: exit 0, wall   2.564 s, {'prefill_tokens': 512, 'prefill_ms': 28.49, 'prefill_tps': 17970.07, 'decode_tokens': 512, 'decode_ms': 1390.49, 'decode_tps': 368.22}
+timed 4 C: exit 0, wall   2.488 s, {'prefill_tokens': 512, 'prefill_ms': 28.54, 'prefill_tps': 17936.6, 'decode_tokens': 512, 'decode_ms': 1296.02, 'decode_tps': 395.06}
+timed 4 B: exit 0, wall   2.660 s, {'prefill_tokens': 512, 'prefill_ms': 28.52, 'prefill_tps': 17950.09, 'decode_tokens': 512, 'decode_ms': 1391.96, 'decode_tps': 367.83}
+timed 5 A: exit 0, wall   2.579 s, {'prefill_tokens': 512, 'prefill_ms': 28.49, 'prefill_tps': 17971.17, 'decode_tokens': 512, 'decode_ms': 1390.73, 'decode_tps': 368.15}
+timed 5 B: exit 0, wall   2.577 s, {'prefill_tokens': 512, 'prefill_ms': 28.57, 'prefill_tps': 17921.68, 'decode_tokens': 512, 'decode_ms': 1391.14, 'decode_tps': 368.04}
+timed 5 D: exit 0, wall   2.477 s, {'prefill_tokens': 512, 'prefill_ms': 28.5, 'prefill_tps': 17965.67, 'decode_tokens': 512, 'decode_ms': 1298.38, 'decode_tps': 394.34}
+timed 5 C: exit 0, wall   2.494 s, {'prefill_tokens': 512, 'prefill_ms': 28.53, 'prefill_tps': 17945.49, 'decode_tokens': 512, 'decode_ms': 1302.6, 'decode_tps': 393.06}
+timed 6 B: exit 0, wall   2.588 s, {'prefill_tokens': 512, 'prefill_ms': 28.56, 'prefill_tps': 17929.91, 'decode_tokens': 512, 'decode_ms': 1392.37, 'decode_tps': 367.72}
+timed 6 C: exit 0, wall   2.487 s, {'prefill_tokens': 512, 'prefill_ms': 28.59, 'prefill_tps': 17908.52, 'decode_tokens': 512, 'decode_ms': 1297.62, 'decode_tps': 394.57}
+timed 6 A: exit 0, wall   2.574 s, {'prefill_tokens': 512, 'prefill_ms': 28.51, 'prefill_tps': 17960.72, 'decode_tokens': 512, 'decode_ms': 1381.72, 'decode_tps': 370.55}
+timed 6 D: exit 0, wall   2.480 s, {'prefill_tokens': 512, 'prefill_ms': 28.56, 'prefill_tps': 17928.47, 'decode_tokens': 512, 'decode_ms': 1291.74, 'decode_tps': 396.36}
+timed 7 C: exit 0, wall   2.489 s, {'prefill_tokens': 512, 'prefill_ms': 28.58, 'prefill_tps': 17913.34, 'decode_tokens': 512, 'decode_ms': 1298.61, 'decode_tps': 394.27}
+timed 7 D: exit 0, wall   2.473 s, {'prefill_tokens': 512, 'prefill_ms': 28.5, 'prefill_tps': 17961.92, 'decode_tokens': 512, 'decode_ms': 1287.31, 'decode_tps': 397.73}
+timed 7 B: exit 0, wall   2.563 s, {'prefill_tokens': 512, 'prefill_ms': 28.64, 'prefill_tps': 17878.3, 'decode_tokens': 512, 'decode_ms': 1384.61, 'decode_tps': 369.78}
+timed 7 A: exit 0, wall   2.561 s, {'prefill_tokens': 512, 'prefill_ms': 28.55, 'prefill_tps': 17935.56, 'decode_tokens': 512, 'decode_ms': 1384.55, 'decode_tps': 369.8}
+timed 8 D: exit 0, wall   2.460 s, {'prefill_tokens': 512, 'prefill_ms': 28.54, 'prefill_tps': 17942.8, 'decode_tokens': 512, 'decode_ms': 1286.02, 'decode_tps': 398.13}
+timed 8 A: exit 0, wall   2.563 s, {'prefill_tokens': 512, 'prefill_ms': 28.58, 'prefill_tps': 17912.2, 'decode_tokens': 512, 'decode_ms': 1384.73, 'decode_tps': 369.75}
+timed 8 C: exit 0, wall   2.478 s, {'prefill_tokens': 512, 'prefill_ms': 28.57, 'prefill_tps': 17923.26, 'decode_tokens': 512, 'decode_ms': 1298.64, 'decode_tps': 394.26}
+timed 8 B: exit 0, wall   2.564 s, {'prefill_tokens': 512, 'prefill_ms': 28.52, 'prefill_tps': 17952.42, 'decode_tokens': 512, 'decode_ms': 1384.57, 'decode_tps': 369.79}
+timed 9 A: exit 0, wall   2.564 s, {'prefill_tokens': 512, 'prefill_ms': 28.69, 'prefill_tps': 17843.64, 'decode_tokens': 512, 'decode_ms': 1384.56, 'decode_tps': 369.79}
+timed 9 B: exit 0, wall   2.563 s, {'prefill_tokens': 512, 'prefill_ms': 28.59, 'prefill_tps': 17908.12, 'decode_tokens': 512, 'decode_ms': 1384.57, 'decode_tps': 369.79}
+timed 9 D: exit 0, wall   2.470 s, {'prefill_tokens': 512, 'prefill_ms': 28.6, 'prefill_tps': 17900.25, 'decode_tokens': 512, 'decode_ms': 1291.13, 'decode_tps': 396.55}
+timed 9 C: exit 0, wall   2.475 s, {'prefill_tokens': 512, 'prefill_ms': 28.56, 'prefill_tps': 17928.21, 'decode_tokens': 512, 'decode_ms': 1297.83, 'decode_tps': 394.5}
+timed 10 B: exit 0, wall   2.563 s, {'prefill_tokens': 512, 'prefill_ms': 28.59, 'prefill_tps': 17906.73, 'decode_tokens': 512, 'decode_ms': 1384.68, 'decode_tps': 369.76}
+timed 10 C: exit 0, wall   2.479 s, {'prefill_tokens': 512, 'prefill_ms': 28.58, 'prefill_tps': 17917.37, 'decode_tokens': 512, 'decode_ms': 1298.11, 'decode_tps': 394.42}
+timed 10 A: exit 0, wall   2.569 s, {'prefill_tokens': 512, 'prefill_ms': 28.62, 'prefill_tps': 17891.07, 'decode_tokens': 512, 'decode_ms': 1384.86, 'decode_tps': 369.71}
+timed 10 D: exit 0, wall   2.462 s, {'prefill_tokens': 512, 'prefill_ms': 28.59, 'prefill_tps': 17908.33, 'decode_tokens': 512, 'decode_ms': 1289.32, 'decode_tps': 397.11}
+timed 11 C: exit 0, wall   2.472 s, {'prefill_tokens': 512, 'prefill_ms': 28.6, 'prefill_tps': 17904.96, 'decode_tokens': 512, 'decode_ms': 1298.34, 'decode_tps': 394.35}
+timed 11 D: exit 0, wall   2.469 s, {'prefill_tokens': 512, 'prefill_ms': 28.61, 'prefill_tps': 17895.96, 'decode_tokens': 512, 'decode_ms': 1294.76, 'decode_tps': 395.44}
+timed 11 B: exit 0, wall   2.558 s, {'prefill_tokens': 512, 'prefill_ms': 28.6, 'prefill_tps': 17901.57, 'decode_tokens': 512, 'decode_ms': 1380.98, 'decode_tps': 370.75}
+timed 11 A: exit 0, wall   2.607 s, {'prefill_tokens': 512, 'prefill_ms': 28.6, 'prefill_tps': 17903.53, 'decode_tokens': 512, 'decode_ms': 1384.33, 'decode_tps': 369.85}
+timed 12 D: exit 0, wall   2.493 s, {'prefill_tokens': 512, 'prefill_ms': 28.6, 'prefill_tps': 17901.69, 'decode_tokens': 512, 'decode_ms': 1292.43, 'decode_tps': 396.15}
+timed 12 A: exit 0, wall   2.585 s, {'prefill_tokens': 512, 'prefill_ms': 28.61, 'prefill_tps': 17896.77, 'decode_tokens': 512, 'decode_ms': 1385.19, 'decode_tps': 369.62}
+timed 12 C: exit 0, wall   2.473 s, {'prefill_tokens': 512, 'prefill_ms': 28.63, 'prefill_tps': 17885.18, 'decode_tokens': 512, 'decode_ms': 1299.15, 'decode_tps': 394.11}
+timed 12 B: exit 0, wall   2.564 s, {'prefill_tokens': 512, 'prefill_ms': 28.77, 'prefill_tps': 17798.57, 'decode_tokens': 512, 'decode_ms': 1386.74, 'decode_tps': 369.21}
+timed 13 A: exit 0, wall   2.564 s, {'prefill_tokens': 512, 'prefill_ms': 28.56, 'prefill_tps': 17925.3, 'decode_tokens': 512, 'decode_ms': 1386.69, 'decode_tps': 369.22}
+timed 13 B: exit 0, wall   2.590 s, {'prefill_tokens': 512, 'prefill_ms': 28.68, 'prefill_tps': 17855.21, 'decode_tokens': 512, 'decode_ms': 1386.51, 'decode_tps': 369.27}
+timed 13 D: exit 0, wall   2.540 s, {'prefill_tokens': 512, 'prefill_ms': 28.65, 'prefill_tps': 17870.0, 'decode_tokens': 512, 'decode_ms': 1293.85, 'decode_tps': 395.72}
+timed 13 C: exit 0, wall   2.496 s, {'prefill_tokens': 512, 'prefill_ms': 28.66, 'prefill_tps': 17866.86, 'decode_tokens': 512, 'decode_ms': 1300.09, 'decode_tps': 393.82}
+timed 14 B: exit 0, wall   2.587 s, {'prefill_tokens': 512, 'prefill_ms': 28.61, 'prefill_tps': 17896.49, 'decode_tokens': 512, 'decode_ms': 1387.71, 'decode_tps': 368.95}
+timed 14 C: exit 0, wall   2.499 s, {'prefill_tokens': 512, 'prefill_ms': 28.69, 'prefill_tps': 17843.69, 'decode_tokens': 512, 'decode_ms': 1295.75, 'decode_tps': 395.14}
+timed 14 A: exit 0, wall   2.570 s, {'prefill_tokens': 512, 'prefill_ms': 28.61, 'prefill_tps': 17896.39, 'decode_tokens': 512, 'decode_ms': 1387.27, 'decode_tps': 369.07}
+timed 14 D: exit 0, wall   2.469 s, {'prefill_tokens': 512, 'prefill_ms': 28.7, 'prefill_tps': 17836.69, 'decode_tokens': 512, 'decode_ms': 1294.03, 'decode_tps': 395.66}
+timed 15 C: exit 0, wall   2.472 s, {'prefill_tokens': 512, 'prefill_ms': 28.63, 'prefill_tps': 17885.56, 'decode_tokens': 512, 'decode_ms': 1291.91, 'decode_tps': 396.31}
+timed 15 D: exit 0, wall   2.469 s, {'prefill_tokens': 512, 'prefill_ms': 28.55, 'prefill_tps': 17932.73, 'decode_tokens': 512, 'decode_ms': 1294.84, 'decode_tps': 395.42}
+timed 15 B: exit 0, wall   2.566 s, {'prefill_tokens': 512, 'prefill_ms': 28.59, 'prefill_tps': 17906.01, 'decode_tokens': 512, 'decode_ms': 1387.78, 'decode_tps': 368.93}
+timed 15 A: exit 0, wall   2.561 s, {'prefill_tokens': 512, 'prefill_ms': 28.65, 'prefill_tps': 17869.18, 'decode_tokens': 512, 'decode_ms': 1387.24, 'decode_tps': 369.08}
+timed 16 D: exit 0, wall   2.471 s, {'prefill_tokens': 512, 'prefill_ms': 28.67, 'prefill_tps': 17859.75, 'decode_tokens': 512, 'decode_ms': 1294.83, 'decode_tps': 395.42}
+timed 16 A: exit 0, wall   2.563 s, {'prefill_tokens': 512, 'prefill_ms': 28.58, 'prefill_tps': 17915.49, 'decode_tokens': 512, 'decode_ms': 1386.63, 'decode_tps': 369.24}
+timed 16 C: exit 0, wall   2.471 s, {'prefill_tokens': 512, 'prefill_ms': 28.71, 'prefill_tps': 17832.09, 'decode_tokens': 512, 'decode_ms': 1299.81, 'decode_tps': 393.9}
+timed 16 B: exit 0, wall   2.563 s, {'prefill_tokens': 512, 'prefill_ms': 28.63, 'prefill_tps': 17885.72, 'decode_tokens': 512, 'decode_ms': 1387.28, 'decode_tps': 369.07}
+
+== Qwen3-1.7B-Q4_K_M.gguf, 1.11 GB, sha256 b139949c5bd74937
+parity A: exit 0, 128 tokens, 512 prompt tokens
+parity B: exit 0, 128 tokens, 512 prompt tokens
+parity C: exit 0, 128 tokens, 512 prompt tokens
+parity D: exit 0, 128 tokens, 512 prompt tokens
+parity criteria: strict [('B', 'A', True), ('D', 'C', True)], hold: True; recorded [('C', 'A', None), ('D', 'B', None)]
+warmup  A: exit 0, wall   5.253 s, {'prefill_tokens': 512, 'prefill_ms': 76.5, 'prefill_tps': 6692.74, 'decode_tokens': 512, 'decode_ms': 2490.49, 'decode_tps': 205.58}
+timed 1 A: exit 0, wall   5.249 s, {'prefill_tokens': 512, 'prefill_ms': 76.51, 'prefill_tps': 6692.11, 'decode_tokens': 512, 'decode_ms': 2492.73, 'decode_tps': 205.4}
+timed 1 B: exit 0, wall   5.216 s, {'prefill_tokens': 512, 'prefill_ms': 76.57, 'prefill_tps': 6686.81, 'decode_tokens': 512, 'decode_ms': 2470.65, 'decode_tps': 207.23}
+timed 1 D: exit 0, wall   5.184 s, {'prefill_tokens': 512, 'prefill_ms': 76.56, 'prefill_tps': 6687.39, 'decode_tokens': 512, 'decode_ms': 2430.77, 'decode_tps': 210.63}
+timed 1 C: exit 0, wall   5.202 s, {'prefill_tokens': 512, 'prefill_ms': 76.53, 'prefill_tps': 6690.52, 'decode_tokens': 512, 'decode_ms': 2449.61, 'decode_tps': 209.01}
+timed 2 B: exit 0, wall   5.226 s, {'prefill_tokens': 512, 'prefill_ms': 76.42, 'prefill_tps': 6700.15, 'decode_tokens': 512, 'decode_ms': 2471.24, 'decode_tps': 207.18}
+timed 2 C: exit 0, wall   5.195 s, {'prefill_tokens': 512, 'prefill_ms': 76.5, 'prefill_tps': 6692.59, 'decode_tokens': 512, 'decode_ms': 2449.0, 'decode_tps': 209.07}
+timed 2 A: exit 0, wall   5.244 s, {'prefill_tokens': 512, 'prefill_ms': 76.53, 'prefill_tps': 6690.17, 'decode_tokens': 512, 'decode_ms': 2491.8, 'decode_tps': 205.47}
+timed 2 D: exit 0, wall   5.183 s, {'prefill_tokens': 512, 'prefill_ms': 76.45, 'prefill_tps': 6697.07, 'decode_tokens': 512, 'decode_ms': 2436.38, 'decode_tps': 210.15}
+timed 3 C: exit 0, wall   5.201 s, {'prefill_tokens': 512, 'prefill_ms': 76.53, 'prefill_tps': 6690.24, 'decode_tokens': 512, 'decode_ms': 2450.38, 'decode_tps': 208.95}
+timed 3 D: exit 0, wall   5.194 s, {'prefill_tokens': 512, 'prefill_ms': 76.55, 'prefill_tps': 6688.0, 'decode_tokens': 512, 'decode_ms': 2437.42, 'decode_tps': 210.06}
+timed 3 B: exit 0, wall   5.222 s, {'prefill_tokens': 512, 'prefill_ms': 76.53, 'prefill_tps': 6690.13, 'decode_tokens': 512, 'decode_ms': 2470.45, 'decode_tps': 207.25}
+timed 3 A: exit 0, wall   5.237 s, {'prefill_tokens': 512, 'prefill_ms': 76.51, 'prefill_tps': 6691.76, 'decode_tokens': 512, 'decode_ms': 2493.84, 'decode_tps': 205.31}
+timed 4 D: exit 0, wall   5.192 s, {'prefill_tokens': 512, 'prefill_ms': 76.57, 'prefill_tps': 6686.28, 'decode_tokens': 512, 'decode_ms': 2437.83, 'decode_tps': 210.02}
+timed 4 A: exit 0, wall   5.249 s, {'prefill_tokens': 512, 'prefill_ms': 76.5, 'prefill_tps': 6692.58, 'decode_tokens': 512, 'decode_ms': 2495.91, 'decode_tps': 205.14}
+timed 4 C: exit 0, wall   5.192 s, {'prefill_tokens': 512, 'prefill_ms': 76.56, 'prefill_tps': 6687.33, 'decode_tokens': 512, 'decode_ms': 2448.08, 'decode_tps': 209.14}
+timed 4 B: exit 0, wall   5.171 s, {'prefill_tokens': 512, 'prefill_ms': 76.54, 'prefill_tps': 6689.28, 'decode_tokens': 512, 'decode_ms': 2471.68, 'decode_tps': 207.15}
+timed 5 A: exit 0, wall   5.245 s, {'prefill_tokens': 512, 'prefill_ms': 76.53, 'prefill_tps': 6690.31, 'decode_tokens': 512, 'decode_ms': 2495.47, 'decode_tps': 205.17}
+timed 5 B: exit 0, wall   5.212 s, {'prefill_tokens': 512, 'prefill_ms': 76.57, 'prefill_tps': 6686.75, 'decode_tokens': 512, 'decode_ms': 2466.62, 'decode_tps': 207.57}
+timed 5 D: exit 0, wall   5.191 s, {'prefill_tokens': 512, 'prefill_ms': 76.51, 'prefill_tps': 6691.61, 'decode_tokens': 512, 'decode_ms': 2437.16, 'decode_tps': 210.08}
+timed 5 C: exit 0, wall   5.199 s, {'prefill_tokens': 512, 'prefill_ms': 76.56, 'prefill_tps': 6687.32, 'decode_tokens': 512, 'decode_ms': 2452.08, 'decode_tps': 208.8}
+timed 6 B: exit 0, wall   5.224 s, {'prefill_tokens': 512, 'prefill_ms': 76.57, 'prefill_tps': 6686.87, 'decode_tokens': 512, 'decode_ms': 2472.67, 'decode_tps': 207.06}
+timed 6 C: exit 0, wall   5.190 s, {'prefill_tokens': 512, 'prefill_ms': 76.5, 'prefill_tps': 6693.21, 'decode_tokens': 512, 'decode_ms': 2444.01, 'decode_tps': 209.49}
+timed 6 A: exit 0, wall   5.245 s, {'prefill_tokens': 512, 'prefill_ms': 76.54, 'prefill_tps': 6689.13, 'decode_tokens': 512, 'decode_ms': 2496.12, 'decode_tps': 205.12}
+timed 6 D: exit 0, wall   5.181 s, {'prefill_tokens': 512, 'prefill_ms': 76.61, 'prefill_tps': 6682.78, 'decode_tokens': 512, 'decode_ms': 2436.2, 'decode_tps': 210.16}
+timed 7 C: exit 0, wall   5.201 s, {'prefill_tokens': 512, 'prefill_ms': 76.52, 'prefill_tps': 6691.35, 'decode_tokens': 512, 'decode_ms': 2449.89, 'decode_tps': 208.99}
+timed 7 D: exit 0, wall   5.179 s, {'prefill_tokens': 512, 'prefill_ms': 76.58, 'prefill_tps': 6685.41, 'decode_tokens': 512, 'decode_ms': 2433.46, 'decode_tps': 210.4}
+timed 7 B: exit 0, wall   5.223 s, {'prefill_tokens': 512, 'prefill_ms': 76.53, 'prefill_tps': 6689.84, 'decode_tokens': 512, 'decode_ms': 2474.07, 'decode_tps': 206.95}
+timed 7 A: exit 0, wall   5.242 s, {'prefill_tokens': 512, 'prefill_ms': 76.59, 'prefill_tps': 6685.04, 'decode_tokens': 512, 'decode_ms': 2495.52, 'decode_tps': 205.17}
+timed 8 D: exit 0, wall   5.182 s, {'prefill_tokens': 512, 'prefill_ms': 76.56, 'prefill_tps': 6687.39, 'decode_tokens': 512, 'decode_ms': 2437.11, 'decode_tps': 210.09}
+timed 8 A: exit 0, wall   5.248 s, {'prefill_tokens': 512, 'prefill_ms': 76.63, 'prefill_tps': 6681.52, 'decode_tokens': 512, 'decode_ms': 2493.43, 'decode_tps': 205.34}
+timed 8 C: exit 0, wall   5.207 s, {'prefill_tokens': 512, 'prefill_ms': 76.61, 'prefill_tps': 6682.84, 'decode_tokens': 512, 'decode_ms': 2454.23, 'decode_tps': 208.62}
+timed 8 B: exit 0, wall   5.221 s, {'prefill_tokens': 512, 'prefill_ms': 76.61, 'prefill_tps': 6683.39, 'decode_tokens': 512, 'decode_ms': 2474.09, 'decode_tps': 206.95}
+timed 9 A: exit 0, wall   5.241 s, {'prefill_tokens': 512, 'prefill_ms': 76.54, 'prefill_tps': 6689.24, 'decode_tokens': 512, 'decode_ms': 2487.83, 'decode_tps': 205.8}
+timed 9 B: exit 0, wall   5.223 s, {'prefill_tokens': 512, 'prefill_ms': 76.6, 'prefill_tps': 6683.85, 'decode_tokens': 512, 'decode_ms': 2473.19, 'decode_tps': 207.02}
+timed 9 D: exit 0, wall   5.180 s, {'prefill_tokens': 512, 'prefill_ms': 76.57, 'prefill_tps': 6686.46, 'decode_tokens': 512, 'decode_ms': 2436.07, 'decode_tps': 210.17}
+timed 9 C: exit 0, wall   5.157 s, {'prefill_tokens': 512, 'prefill_ms': 76.55, 'prefill_tps': 6688.17, 'decode_tokens': 512, 'decode_ms': 2451.21, 'decode_tps': 208.88}
+timed 10 B: exit 0, wall   5.169 s, {'prefill_tokens': 512, 'prefill_ms': 76.59, 'prefill_tps': 6685.29, 'decode_tokens': 512, 'decode_ms': 2468.69, 'decode_tps': 207.4}
+timed 10 C: exit 0, wall   5.156 s, {'prefill_tokens': 512, 'prefill_ms': 76.59, 'prefill_tps': 6684.79, 'decode_tokens': 512, 'decode_ms': 2453.61, 'decode_tps': 208.67}
+timed 10 A: exit 0, wall   5.192 s, {'prefill_tokens': 512, 'prefill_ms': 76.59, 'prefill_tps': 6684.8, 'decode_tokens': 512, 'decode_ms': 2497.77, 'decode_tps': 204.98}
+timed 10 D: exit 0, wall   5.140 s, {'prefill_tokens': 512, 'prefill_ms': 76.56, 'prefill_tps': 6687.67, 'decode_tokens': 512, 'decode_ms': 2436.99, 'decode_tps': 210.1}
+timed 11 C: exit 0, wall   5.183 s, {'prefill_tokens': 512, 'prefill_ms': 76.59, 'prefill_tps': 6684.85, 'decode_tokens': 512, 'decode_ms': 2447.38, 'decode_tps': 209.2}
+timed 11 D: exit 0, wall   5.176 s, {'prefill_tokens': 512, 'prefill_ms': 76.52, 'prefill_tps': 6691.31, 'decode_tokens': 512, 'decode_ms': 2437.6, 'decode_tps': 210.04}
+timed 11 B: exit 0, wall   5.213 s, {'prefill_tokens': 512, 'prefill_ms': 76.61, 'prefill_tps': 6683.36, 'decode_tokens': 512, 'decode_ms': 2476.38, 'decode_tps': 206.75}
+timed 11 A: exit 0, wall   5.230 s, {'prefill_tokens': 512, 'prefill_ms': 76.63, 'prefill_tps': 6681.75, 'decode_tokens': 512, 'decode_ms': 2495.96, 'decode_tps': 205.13}
+timed 12 D: exit 0, wall   5.171 s, {'prefill_tokens': 512, 'prefill_ms': 76.61, 'prefill_tps': 6683.58, 'decode_tokens': 512, 'decode_ms': 2435.36, 'decode_tps': 210.24}
+timed 12 A: exit 0, wall   5.237 s, {'prefill_tokens': 512, 'prefill_ms': 76.6, 'prefill_tps': 6684.34, 'decode_tokens': 512, 'decode_ms': 2497.68, 'decode_tps': 204.99}
+timed 12 C: exit 0, wall   5.185 s, {'prefill_tokens': 512, 'prefill_ms': 76.59, 'prefill_tps': 6684.67, 'decode_tokens': 512, 'decode_ms': 2450.39, 'decode_tps': 208.95}
+timed 12 B: exit 0, wall   5.202 s, {'prefill_tokens': 512, 'prefill_ms': 76.6, 'prefill_tps': 6684.33, 'decode_tokens': 512, 'decode_ms': 2470.8, 'decode_tps': 207.22}
+timed 13 A: exit 0, wall   5.248 s, {'prefill_tokens': 512, 'prefill_ms': 76.56, 'prefill_tps': 6687.27, 'decode_tokens': 512, 'decode_ms': 2494.96, 'decode_tps': 205.21}
+timed 13 B: exit 0, wall   5.232 s, {'prefill_tokens': 512, 'prefill_ms': 76.58, 'prefill_tps': 6685.4, 'decode_tokens': 512, 'decode_ms': 2476.13, 'decode_tps': 206.77}
+timed 13 D: exit 0, wall   5.190 s, {'prefill_tokens': 512, 'prefill_ms': 76.59, 'prefill_tps': 6685.1, 'decode_tokens': 512, 'decode_ms': 2436.89, 'decode_tps': 210.1}
+timed 13 C: exit 0, wall   5.201 s, {'prefill_tokens': 512, 'prefill_ms': 76.54, 'prefill_tps': 6689.34, 'decode_tokens': 512, 'decode_ms': 2448.11, 'decode_tps': 209.14}
+timed 14 B: exit 0, wall   5.225 s, {'prefill_tokens': 512, 'prefill_ms': 76.56, 'prefill_tps': 6687.29, 'decode_tokens': 512, 'decode_ms': 2474.43, 'decode_tps': 206.92}
+timed 14 C: exit 0, wall   5.205 s, {'prefill_tokens': 512, 'prefill_ms': 76.58, 'prefill_tps': 6685.82, 'decode_tokens': 512, 'decode_ms': 2451.93, 'decode_tps': 208.81}
+timed 14 A: exit 0, wall   5.254 s, {'prefill_tokens': 512, 'prefill_ms': 76.63, 'prefill_tps': 6681.15, 'decode_tokens': 512, 'decode_ms': 2496.96, 'decode_tps': 205.05}
+timed 14 D: exit 0, wall   5.186 s, {'prefill_tokens': 512, 'prefill_ms': 76.53, 'prefill_tps': 6689.98, 'decode_tokens': 512, 'decode_ms': 2431.95, 'decode_tps': 210.53}
+timed 15 C: exit 0, wall   5.163 s, {'prefill_tokens': 512, 'prefill_ms': 76.58, 'prefill_tps': 6685.69, 'decode_tokens': 512, 'decode_ms': 2454.68, 'decode_tps': 208.58}
+timed 15 D: exit 0, wall   5.173 s, {'prefill_tokens': 512, 'prefill_ms': 76.61, 'prefill_tps': 6683.23, 'decode_tokens': 512, 'decode_ms': 2438.09, 'decode_tps': 210.0}
+timed 15 B: exit 0, wall   5.212 s, {'prefill_tokens': 512, 'prefill_ms': 76.6, 'prefill_tps': 6684.34, 'decode_tokens': 512, 'decode_ms': 2474.33, 'decode_tps': 206.92}
+timed 15 A: exit 0, wall   5.229 s, {'prefill_tokens': 512, 'prefill_ms': 76.59, 'prefill_tps': 6684.8, 'decode_tokens': 512, 'decode_ms': 2494.71, 'decode_tps': 205.23}
+timed 16 D: exit 0, wall   5.144 s, {'prefill_tokens': 512, 'prefill_ms': 76.53, 'prefill_tps': 6690.5, 'decode_tokens': 512, 'decode_ms': 2438.43, 'decode_tps': 209.97}
+timed 16 A: exit 0, wall   5.202 s, {'prefill_tokens': 512, 'prefill_ms': 76.5, 'prefill_tps': 6692.55, 'decode_tokens': 512, 'decode_ms': 2497.31, 'decode_tps': 205.02}
+timed 16 C: exit 0, wall   5.163 s, {'prefill_tokens': 512, 'prefill_ms': 76.54, 'prefill_tps': 6689.34, 'decode_tokens': 512, 'decode_ms': 2450.96, 'decode_tps': 208.9}
+timed 16 B: exit 0, wall   5.185 s, {'prefill_tokens': 512, 'prefill_ms': 76.6, 'prefill_tps': 6684.43, 'decode_tokens': 512, 'decode_ms': 2474.58, 'decode_tps': 206.9}
+
+== Qwen3-4B-Q4_K_M.gguf, 2.50 GB, sha256 7485fe6f11af2943
+parity A: exit 0, 128 tokens, 512 prompt tokens
+parity B: exit 0, 128 tokens, 512 prompt tokens
+parity C: exit 0, 128 tokens, 512 prompt tokens
+parity D: exit 0, 128 tokens, 512 prompt tokens
+parity criteria: strict [('B', 'A', True), ('D', 'C', True)], hold: True; recorded [('C', 'A', None), ('D', 'B', None)]
+warmup  A: exit 0, wall  10.855 s, {'prefill_tokens': 512, 'prefill_ms': 180.47, 'prefill_tps': 2837.02, 'decode_tokens': 512, 'decode_ms': 5040.33, 'decode_tps': 101.58}
+timed 1 A: exit 0, wall  10.851 s, {'prefill_tokens': 512, 'prefill_ms': 182.97, 'prefill_tps': 2798.33, 'decode_tokens': 512, 'decode_ms': 5045.63, 'decode_tps': 101.47}
+timed 1 B: exit 0, wall  10.768 s, {'prefill_tokens': 512, 'prefill_ms': 183.06, 'prefill_tps': 2796.94, 'decode_tokens': 512, 'decode_ms': 5012.95, 'decode_tps': 102.14}
+timed 1 D: exit 0, wall  10.747 s, {'prefill_tokens': 512, 'prefill_ms': 183.02, 'prefill_tps': 2797.47, 'decode_tokens': 512, 'decode_ms': 4989.87, 'decode_tps': 102.61}
+timed 1 C: exit 0, wall  10.828 s, {'prefill_tokens': 512, 'prefill_ms': 183.02, 'prefill_tps': 2797.57, 'decode_tokens': 512, 'decode_ms': 5019.04, 'decode_tps': 102.01}
+timed 2 B: exit 0, wall  10.757 s, {'prefill_tokens': 512, 'prefill_ms': 178.32, 'prefill_tps': 2871.25, 'decode_tokens': 512, 'decode_ms': 5016.37, 'decode_tps': 102.07}
+timed 2 C: exit 0, wall  10.832 s, {'prefill_tokens': 512, 'prefill_ms': 183.07, 'prefill_tps': 2796.8, 'decode_tokens': 512, 'decode_ms': 5020.68, 'decode_tps': 101.98}
+timed 2 A: exit 0, wall  10.808 s, {'prefill_tokens': 512, 'prefill_ms': 179.52, 'prefill_tps': 2852.0, 'decode_tokens': 512, 'decode_ms': 5049.3, 'decode_tps': 101.4}
+timed 2 D: exit 0, wall  10.810 s, {'prefill_tokens': 512, 'prefill_ms': 182.98, 'prefill_tps': 2798.12, 'decode_tokens': 512, 'decode_ms': 4989.94, 'decode_tps': 102.61}
+timed 3 C: exit 0, wall  10.825 s, {'prefill_tokens': 512, 'prefill_ms': 180.19, 'prefill_tps': 2841.41, 'decode_tokens': 512, 'decode_ms': 5024.19, 'decode_tps': 101.91}
+timed 3 D: exit 0, wall  10.802 s, {'prefill_tokens': 512, 'prefill_ms': 183.07, 'prefill_tps': 2796.79, 'decode_tokens': 512, 'decode_ms': 4988.72, 'decode_tps': 102.63}
+timed 3 B: exit 0, wall  10.770 s, {'prefill_tokens': 512, 'prefill_ms': 179.59, 'prefill_tps': 2850.89, 'decode_tokens': 512, 'decode_ms': 5016.64, 'decode_tps': 102.06}
+timed 3 A: exit 0, wall  10.857 s, {'prefill_tokens': 512, 'prefill_ms': 183.14, 'prefill_tps': 2795.68, 'decode_tokens': 512, 'decode_ms': 5048.71, 'decode_tps': 101.41}
+timed 4 D: exit 0, wall  10.860 s, {'prefill_tokens': 512, 'prefill_ms': 183.07, 'prefill_tps': 2796.76, 'decode_tokens': 512, 'decode_ms': 4992.46, 'decode_tps': 102.55}
+timed 4 A: exit 0, wall  10.788 s, {'prefill_tokens': 512, 'prefill_ms': 183.13, 'prefill_tps': 2795.85, 'decode_tokens': 512, 'decode_ms': 5046.95, 'decode_tps': 101.45}
+timed 4 C: exit 0, wall  10.834 s, {'prefill_tokens': 512, 'prefill_ms': 176.7, 'prefill_tps': 2897.56, 'decode_tokens': 512, 'decode_ms': 5024.11, 'decode_tps': 101.91}
+timed 4 B: exit 0, wall  10.770 s, {'prefill_tokens': 512, 'prefill_ms': 182.85, 'prefill_tps': 2800.05, 'decode_tokens': 512, 'decode_ms': 5016.78, 'decode_tps': 102.06}
+timed 5 A: exit 0, wall  10.852 s, {'prefill_tokens': 512, 'prefill_ms': 178.89, 'prefill_tps': 2862.05, 'decode_tokens': 512, 'decode_ms': 5051.62, 'decode_tps': 101.35}
+timed 5 B: exit 0, wall  10.820 s, {'prefill_tokens': 512, 'prefill_ms': 182.84, 'prefill_tps': 2800.31, 'decode_tokens': 512, 'decode_ms': 5015.73, 'decode_tps': 102.08}
+timed 5 D: exit 0, wall  10.800 s, {'prefill_tokens': 512, 'prefill_ms': 183.05, 'prefill_tps': 2797.0, 'decode_tokens': 512, 'decode_ms': 4994.83, 'decode_tps': 102.51}
+timed 5 C: exit 0, wall  10.835 s, {'prefill_tokens': 512, 'prefill_ms': 181.73, 'prefill_tps': 2817.41, 'decode_tokens': 512, 'decode_ms': 5026.12, 'decode_tps': 101.87}
+timed 6 B: exit 0, wall  10.828 s, {'prefill_tokens': 512, 'prefill_ms': 183.08, 'prefill_tps': 2796.54, 'decode_tokens': 512, 'decode_ms': 5020.4, 'decode_tps': 101.98}
+timed 6 C: exit 0, wall  10.826 s, {'prefill_tokens': 512, 'prefill_ms': 178.29, 'prefill_tps': 2871.65, 'decode_tokens': 512, 'decode_ms': 5026.45, 'decode_tps': 101.86}
+timed 6 A: exit 0, wall  10.853 s, {'prefill_tokens': 512, 'prefill_ms': 182.98, 'prefill_tps': 2798.09, 'decode_tokens': 512, 'decode_ms': 5049.31, 'decode_tps': 101.4}
+timed 6 D: exit 0, wall  10.861 s, {'prefill_tokens': 512, 'prefill_ms': 182.87, 'prefill_tps': 2799.86, 'decode_tokens': 512, 'decode_ms': 4994.12, 'decode_tps': 102.52}
+timed 7 C: exit 0, wall  10.840 s, {'prefill_tokens': 512, 'prefill_ms': 183.04, 'prefill_tps': 2797.22, 'decode_tokens': 512, 'decode_ms': 5023.73, 'decode_tps': 101.92}
+timed 7 D: exit 0, wall  10.827 s, {'prefill_tokens': 512, 'prefill_ms': 183.06, 'prefill_tps': 2796.94, 'decode_tokens': 512, 'decode_ms': 4994.34, 'decode_tps': 102.52}
+timed 7 B: exit 0, wall  10.890 s, {'prefill_tokens': 512, 'prefill_ms': 181.39, 'prefill_tps': 2822.57, 'decode_tokens': 512, 'decode_ms': 5017.42, 'decode_tps': 102.04}
+timed 7 A: exit 0, wall  10.869 s, {'prefill_tokens': 512, 'prefill_ms': 182.61, 'prefill_tps': 2803.76, 'decode_tokens': 512, 'decode_ms': 5052.09, 'decode_tps': 101.34}
+timed 8 D: exit 0, wall  10.855 s, {'prefill_tokens': 512, 'prefill_ms': 183.1, 'prefill_tps': 2796.22, 'decode_tokens': 512, 'decode_ms': 4990.23, 'decode_tps': 102.6}
+timed 8 A: exit 0, wall  10.920 s, {'prefill_tokens': 512, 'prefill_ms': 183.18, 'prefill_tps': 2795.0, 'decode_tokens': 512, 'decode_ms': 5053.22, 'decode_tps': 101.32}
+timed 8 C: exit 0, wall  10.889 s, {'prefill_tokens': 512, 'prefill_ms': 183.09, 'prefill_tps': 2796.37, 'decode_tokens': 512, 'decode_ms': 5022.18, 'decode_tps': 101.95}
+timed 8 B: exit 0, wall  10.823 s, {'prefill_tokens': 512, 'prefill_ms': 177.83, 'prefill_tps': 2879.2, 'decode_tokens': 512, 'decode_ms': 5017.14, 'decode_tps': 102.05}
+timed 9 A: exit 0, wall  10.805 s, {'prefill_tokens': 512, 'prefill_ms': 183.21, 'prefill_tps': 2794.63, 'decode_tokens': 512, 'decode_ms': 5047.88, 'decode_tps': 101.43}
+timed 9 B: exit 0, wall  10.804 s, {'prefill_tokens': 512, 'prefill_ms': 176.96, 'prefill_tps': 2893.24, 'decode_tokens': 512, 'decode_ms': 5018.94, 'decode_tps': 102.01}
+timed 9 D: exit 0, wall  10.785 s, {'prefill_tokens': 512, 'prefill_ms': 183.13, 'prefill_tps': 2795.8, 'decode_tokens': 512, 'decode_ms': 4988.5, 'decode_tps': 102.64}
+timed 9 C: exit 0, wall  10.764 s, {'prefill_tokens': 512, 'prefill_ms': 177.17, 'prefill_tps': 2889.87, 'decode_tokens': 512, 'decode_ms': 5024.98, 'decode_tps': 101.89}
+timed 10 B: exit 0, wall  10.849 s, {'prefill_tokens': 512, 'prefill_ms': 183.22, 'prefill_tps': 2794.4, 'decode_tokens': 512, 'decode_ms': 5015.32, 'decode_tps': 102.09}
+timed 10 C: exit 0, wall  10.852 s, {'prefill_tokens': 512, 'prefill_ms': 183.17, 'prefill_tps': 2795.21, 'decode_tokens': 512, 'decode_ms': 5024.1, 'decode_tps': 101.91}
+timed 10 A: exit 0, wall  10.839 s, {'prefill_tokens': 512, 'prefill_ms': 179.2, 'prefill_tps': 2857.1, 'decode_tokens': 512, 'decode_ms': 5051.43, 'decode_tps': 101.36}
+timed 10 D: exit 0, wall  10.787 s, {'prefill_tokens': 512, 'prefill_ms': 182.9, 'prefill_tps': 2799.34, 'decode_tokens': 512, 'decode_ms': 4992.32, 'decode_tps': 102.56}
+timed 11 C: exit 0, wall  10.843 s, {'prefill_tokens': 512, 'prefill_ms': 182.95, 'prefill_tps': 2798.65, 'decode_tokens': 512, 'decode_ms': 5026.48, 'decode_tps': 101.86}
+timed 11 D: exit 0, wall  10.863 s, {'prefill_tokens': 512, 'prefill_ms': 182.96, 'prefill_tps': 2798.38, 'decode_tokens': 512, 'decode_ms': 4991.86, 'decode_tps': 102.57}
+timed 11 B: exit 0, wall  10.760 s, {'prefill_tokens': 512, 'prefill_ms': 182.61, 'prefill_tps': 2803.76, 'decode_tokens': 512, 'decode_ms': 5019.84, 'decode_tps': 102.0}
+timed 11 A: exit 0, wall  10.786 s, {'prefill_tokens': 512, 'prefill_ms': 178.27, 'prefill_tps': 2872.03, 'decode_tokens': 512, 'decode_ms': 5049.43, 'decode_tps': 101.4}
+timed 12 D: exit 0, wall  10.788 s, {'prefill_tokens': 512, 'prefill_ms': 182.97, 'prefill_tps': 2798.31, 'decode_tokens': 512, 'decode_ms': 4992.85, 'decode_tps': 102.55}
+timed 12 A: exit 0, wall  10.836 s, {'prefill_tokens': 512, 'prefill_ms': 180.11, 'prefill_tps': 2842.7, 'decode_tokens': 512, 'decode_ms': 5049.69, 'decode_tps': 101.39}
+timed 12 C: exit 0, wall  10.771 s, {'prefill_tokens': 512, 'prefill_ms': 182.86, 'prefill_tps': 2799.93, 'decode_tokens': 512, 'decode_ms': 5025.11, 'decode_tps': 101.89}
+timed 12 B: exit 0, wall  10.760 s, {'prefill_tokens': 512, 'prefill_ms': 177.85, 'prefill_tps': 2878.83, 'decode_tokens': 512, 'decode_ms': 5017.53, 'decode_tps': 102.04}
+timed 13 A: exit 0, wall  10.797 s, {'prefill_tokens': 512, 'prefill_ms': 183.17, 'prefill_tps': 2795.28, 'decode_tokens': 512, 'decode_ms': 5053.51, 'decode_tps': 101.32}
+timed 13 B: exit 0, wall  10.911 s, {'prefill_tokens': 512, 'prefill_ms': 183.09, 'prefill_tps': 2796.44, 'decode_tokens': 512, 'decode_ms': 5019.83, 'decode_tps': 102.0}
+timed 13 D: exit 0, wall  11.024 s, {'prefill_tokens': 512, 'prefill_ms': 176.48, 'prefill_tps': 2901.12, 'decode_tokens': 512, 'decode_ms': 4996.02, 'decode_tps': 102.48}
+timed 13 C: exit 0, wall  11.017 s, {'prefill_tokens': 512, 'prefill_ms': 183.22, 'prefill_tps': 2794.39, 'decode_tokens': 512, 'decode_ms': 5020.51, 'decode_tps': 101.98}
+timed 14 B: exit 0, wall  10.833 s, {'prefill_tokens': 512, 'prefill_ms': 183.12, 'prefill_tps': 2795.99, 'decode_tokens': 512, 'decode_ms': 5019.43, 'decode_tps': 102.0}
+timed 14 C: exit 0, wall  10.779 s, {'prefill_tokens': 512, 'prefill_ms': 177.2, 'prefill_tps': 2889.44, 'decode_tokens': 512, 'decode_ms': 5020.06, 'decode_tps': 101.99}
+timed 14 A: exit 0, wall  10.816 s, {'prefill_tokens': 512, 'prefill_ms': 183.07, 'prefill_tps': 2796.71, 'decode_tokens': 512, 'decode_ms': 5050.04, 'decode_tps': 101.39}
+timed 14 D: exit 0, wall  10.788 s, {'prefill_tokens': 512, 'prefill_ms': 176.81, 'prefill_tps': 2895.8, 'decode_tokens': 512, 'decode_ms': 4989.57, 'decode_tps': 102.61}
+timed 15 C: exit 0, wall  10.831 s, {'prefill_tokens': 512, 'prefill_ms': 183.23, 'prefill_tps': 2794.35, 'decode_tokens': 512, 'decode_ms': 5025.1, 'decode_tps': 101.89}
+timed 15 D: exit 0, wall  10.799 s, {'prefill_tokens': 512, 'prefill_ms': 183.11, 'prefill_tps': 2796.15, 'decode_tokens': 512, 'decode_ms': 4994.91, 'decode_tps': 102.5}
+timed 15 B: exit 0, wall  10.764 s, {'prefill_tokens': 512, 'prefill_ms': 179.94, 'prefill_tps': 2845.33, 'decode_tokens': 512, 'decode_ms': 5018.43, 'decode_tps': 102.02}
+timed 15 A: exit 0, wall  10.854 s, {'prefill_tokens': 512, 'prefill_ms': 183.1, 'prefill_tps': 2796.28, 'decode_tokens': 512, 'decode_ms': 5053.5, 'decode_tps': 101.32}
+timed 16 D: exit 0, wall  10.872 s, {'prefill_tokens': 512, 'prefill_ms': 183.05, 'prefill_tps': 2796.98, 'decode_tokens': 512, 'decode_ms': 4993.99, 'decode_tps': 102.52}
+timed 16 A: exit 0, wall  10.928 s, {'prefill_tokens': 512, 'prefill_ms': 183.07, 'prefill_tps': 2796.75, 'decode_tokens': 512, 'decode_ms': 5052.44, 'decode_tps': 101.34}
+timed 16 C: exit 0, wall  10.853 s, {'prefill_tokens': 512, 'prefill_ms': 183.06, 'prefill_tps': 2796.94, 'decode_tokens': 512, 'decode_ms': 5023.84, 'decode_tps': 101.91}
+timed 16 B: exit 0, wall  10.836 s, {'prefill_tokens': 512, 'prefill_ms': 183.14, 'prefill_tps': 2795.65, 'decode_tokens': 512, 'decode_ms': 5019.69, 'decode_tps': 102.0}
+--- end ---
+utc_end: 2026-12-14T17:18:08Z
+exit_code: 0
