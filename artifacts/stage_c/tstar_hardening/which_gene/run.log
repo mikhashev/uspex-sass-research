@@ -1,0 +1,269 @@
+cmd: --out-dir artifacts/stage_c/tstar_hardening/which_gene
+utc_start: 2026-12-14T10:54:13Z
+git_head: 713eb590f29639c1cd7e4eb92467e7565f839945
+git_dirty: False
+llm_asm_head: f7b06d2ef3ce98a09e7fc4d4a598528214cc0bb6
+search_sha256: {"__init__.py": "db7984ee5c00e963", "algorithms.py": "68f13da5ca83b0f5", "dag.py": "9f1a6697b81e612a", "emitter.py": "e3e3cc221980087e", "evaluator.py": "19c6afcc9e0c95c7", "genome.py": "db416c7836038c9b", "run_search.py": "2c447a6add7be116", "test_search.py": "42e9331457479304"}
+--- output ---
+{
+ "purpose": "an engineering run outside the registration: it changes nothing of Stage C",
+ "gpu": {
+  "source": "nvml",
+  "reading": {
+   "utc": "2026-12-14T10:54:13Z",
+   "sm_clock_mhz": 210,
+   "mem_clock_mhz": 405,
+   "temp_c": 30,
+   "power_w": 4.122,
+   "pstate": "P8",
+   "util_pct": 0,
+   "throttle_reasons": "0x0000000000000001"
+  },
+  "nvml": "agrees with nvidia-smi"
+ },
+ "shapes": [
+  "5120x2560",
+  "6144x2560",
+  "32768x2560",
+  "6144x4096",
+  "2560x9728",
+  "5120x25600"
+ ]
+}
+15 executables: the stock harness and 14 combinations, no two of the same source
+
+== stock
+      shape  B160MB engine    1w us    4w us   4w/1w  faster  behind %    GB/s  %peak
+  5120x2560    8.22     4w    26.45    29.41   1.112      1w      11.2   310.7   86.3
+  6144x2560    9.86     1w    31.26    34.83   1.114      1w       0.0   315.3   87.6
+ 32768x2560   52.56     1w   152.98   168.02   1.098      1w       0.0   343.6   95.4
+  6144x4096   15.76     1w    48.39    47.62   0.984      4w       1.6   330.9   91.9
+  2560x9728   15.59     4w    64.01    48.20   0.753      4w       0.0   323.4   89.8
+ 5120x25600   81.97     4w   291.86   261.55   0.896      4w       0.0   313.4   87.1
+
+the engine's pick is behind the faster kernel on 2 of 6 shapes, by up to 11.2 % (runs 5, rounds 6, iters 32, seed 1)
+wrote artifacts/stage_c/tstar_hardening/which_gene/stock.json
+
+== plain_plain_u1
+      shape  B160MB engine    1w us    4w us   4w/1w  faster  behind %    GB/s  %peak
+  5120x2560    8.22     4w    25.47    28.03   1.101      1w      10.1   322.6   89.6
+  6144x2560    9.86     1w    30.19    33.20   1.100      1w       0.0   326.6   90.7
+ 32768x2560   52.56     1w   152.22   168.60   1.108      1w       0.0   345.3   95.9
+  6144x4096   15.76     1w    47.19    46.86   0.993      4w       0.7   336.2   93.4
+  2560x9728   15.59     4w    50.66    47.06   0.929      4w       0.0   331.2   92.0
+ 5120x25600   81.97     4w   249.15   238.50   0.957      4w       0.0   343.7   95.5
+
+the engine's pick is behind the faster kernel on 2 of 6 shapes, by up to 10.1 % (runs 5, rounds 6, iters 32, seed 1)
+wrote artifacts/stage_c/tstar_hardening/which_gene/plain_plain_u1.json
+
+== ef_ltc256_plain_u1
+      shape  B160MB engine    1w us    4w us   4w/1w  faster  behind %    GB/s  %peak
+  5120x2560    8.22     4w    26.72    27.59   1.032      1w       3.2   307.4   85.4
+  6144x2560    9.86     1w    31.79    32.62   1.026      1w       0.0   310.1   86.1
+ 32768x2560   52.56     1w   158.63   166.19   1.048      1w       0.0   331.4   92.0
+  6144x4096   15.76     1w    46.74    46.40   0.993      4w       0.7   339.6   94.3
+  2560x9728   15.59     4w    48.98    46.91   0.958      4w       0.0   332.3   92.3
+ 5120x25600   81.97     4w   242.78   235.92   0.972      4w       0.0   347.5   96.5
+
+the engine's pick is behind the faster kernel on 2 of 6 shapes, by up to 3.2 % (runs 5, rounds 6, iters 32, seed 1)
+wrote artifacts/stage_c/tstar_hardening/which_gene/ef_ltc256_plain_u1.json
+
+== plain_el_u1
+      shape  B160MB engine    1w us    4w us   4w/1w  faster  behind %    GB/s  %peak
+  5120x2560    8.22     4w    25.49    28.07   1.101      1w      10.1   322.3   89.5
+  6144x2560    9.86     1w    30.19    33.27   1.102      1w       0.0   326.5   90.7
+ 32768x2560   52.56     1w   152.23   169.12   1.111      1w       0.0   345.3   95.9
+  6144x4096   15.76     1w    47.21    46.90   0.993      4w       0.7   336.0   93.3
+  2560x9728   15.59     4w    50.71    47.09   0.929      4w       0.0   331.0   91.9
+ 5120x25600   81.97     4w   249.21   238.52   0.957      4w       0.0   343.7   95.5
+
+the engine's pick is behind the faster kernel on 2 of 6 shapes, by up to 10.1 % (runs 5, rounds 6, iters 32, seed 1)
+wrote artifacts/stage_c/tstar_hardening/which_gene/plain_el_u1.json
+
+== plain_plain_u4
+      shape  B160MB engine    1w us    4w us   4w/1w  faster  behind %    GB/s  %peak
+  5120x2560    8.22     4w    25.20    27.81   1.104      1w      10.4   326.1   90.6
+  6144x2560    9.86     1w    29.86    32.86   1.100      1w       0.0   330.1   91.7
+ 32768x2560   52.56     1w   151.94   164.11   1.080      1w       0.0   345.9   96.1
+  6144x4096   15.76     1w    46.91    46.60   0.993      4w       0.7   338.2   93.9
+  2560x9728   15.59     4w    50.01    46.79   0.936      4w       0.0   333.1   92.5
+ 5120x25600   81.97     4w   248.92   238.18   0.957      4w       0.0   344.2   95.6
+
+the engine's pick is behind the faster kernel on 2 of 6 shapes, by up to 10.4 % (runs 5, rounds 6, iters 32, seed 1)
+wrote artifacts/stage_c/tstar_hardening/which_gene/plain_plain_u4.json
+
+== ef_ltc256_el_u1
+      shape  B160MB engine    1w us    4w us   4w/1w  faster  behind %    GB/s  %peak
+  5120x2560    8.22     4w    26.75    27.63   1.033      1w       3.3   307.1   85.3
+  6144x2560    9.86     1w    31.81    32.74   1.029      1w       0.0   309.9   86.1
+ 32768x2560   52.56     1w   158.65   166.86   1.052      1w       0.0   331.3   92.0
+  6144x4096   15.76     1w    46.76    46.41   0.993      4w       0.7   339.5   94.3
+  2560x9728   15.59     4w    48.98    46.94   0.958      4w       0.0   332.1   92.2
+ 5120x25600   81.97     4w   242.84   236.00   0.972      4w       0.0   347.3   96.5
+
+the engine's pick is behind the faster kernel on 2 of 6 shapes, by up to 3.3 % (runs 5, rounds 6, iters 32, seed 1)
+wrote artifacts/stage_c/tstar_hardening/which_gene/ef_ltc256_el_u1.json
+
+== ef_ltc256_plain_u4
+      shape  B160MB engine    1w us    4w us   4w/1w  faster  behind %    GB/s  %peak
+  5120x2560    8.22     4w    26.54    27.71   1.044      1w       4.4   309.5   86.0
+  6144x2560    9.86     1w    31.64    32.62   1.031      1w       0.0   311.6   86.5
+ 32768x2560   52.56     1w   158.51   162.40   1.025      1w       0.0   331.6   92.1
+  6144x4096   15.76     1w    46.60    46.14   0.990      4w       1.0   341.6   94.9
+  2560x9728   15.59     4w    48.72    46.80   0.961      4w       0.0   333.1   92.5
+ 5120x25600   81.97     4w   242.46   235.67   0.972      4w       0.0   347.8   96.6
+
+the engine's pick is behind the faster kernel on 2 of 6 shapes, by up to 4.4 % (runs 5, rounds 6, iters 32, seed 1)
+wrote artifacts/stage_c/tstar_hardening/which_gene/ef_ltc256_plain_u4.json
+
+== plain_el_u4
+      shape  B160MB engine    1w us    4w us   4w/1w  faster  behind %    GB/s  %peak
+  5120x2560    8.22     4w    25.21    27.87   1.105      1w      10.5   325.9   90.5
+  6144x2560    9.86     1w    29.87    32.92   1.102      1w       0.0   330.1   91.7
+ 32768x2560   52.56     1w   151.94   164.37   1.082      1w       0.0   346.0   96.1
+  6144x4096   15.76     1w    46.93    46.60   0.993      4w       0.7   338.2   93.9
+  2560x9728   15.59     4w    50.04    46.79   0.935      4w       0.0   333.2   92.5
+ 5120x25600   81.97     4w   248.91   238.15   0.957      4w       0.0   344.2   95.6
+
+the engine's pick is behind the faster kernel on 2 of 6 shapes, by up to 10.5 % (runs 5, rounds 6, iters 32, seed 1)
+wrote artifacts/stage_c/tstar_hardening/which_gene/plain_el_u4.json
+
+== ef_ltc256_el_u4
+      shape  B160MB engine    1w us    4w us   4w/1w  faster  behind %    GB/s  %peak
+  5120x2560    8.22     4w    26.52    27.55   1.039      1w       3.9   309.8   86.0
+  6144x2560    9.86     1w    31.62    32.43   1.026      1w       0.0   311.8   86.6
+ 32768x2560   52.56     1w   158.52   161.79   1.021      1w       0.0   331.6   92.1
+  6144x4096   15.76     1w    46.57    46.10   0.990      4w       1.0   341.8   94.9
+  2560x9728   15.59     4w    48.66    46.76   0.961      4w       0.0   333.4   92.6
+ 5120x25600   81.97     4w   242.45   235.64   0.972      4w       0.0   347.9   96.6
+
+the engine's pick is behind the faster kernel on 2 of 6 shapes, by up to 3.9 % (runs 5, rounds 6, iters 32, seed 1)
+wrote artifacts/stage_c/tstar_hardening/which_gene/ef_ltc256_el_u4.json
+
+== ef_ltc128_el_u4
+      shape  B160MB engine    1w us    4w us   4w/1w  faster  behind %    GB/s  %peak
+  5120x2560    8.22     4w    26.53    27.58   1.040      1w       4.0   309.6   86.0
+  6144x2560    9.86     1w    31.61    32.46   1.027      1w       0.0   311.9   86.6
+ 32768x2560   52.56     1w   158.44   162.28   1.024      1w       0.0   331.7   92.2
+  6144x4096   15.76     1w    46.59    46.11   0.990      4w       1.0   341.7   94.9
+  2560x9728   15.59     4w    48.69    46.78   0.961      4w       0.0   333.2   92.6
+ 5120x25600   81.97     4w   242.48   235.66   0.972      4w       0.0   347.8   96.6
+
+the engine's pick is behind the faster kernel on 2 of 6 shapes, by up to 4.0 % (runs 5, rounds 6, iters 32, seed 1)
+wrote artifacts/stage_c/tstar_hardening/which_gene/ef_ltc128_el_u4.json
+
+== na_ltc256_el_u4
+      shape  B160MB engine    1w us    4w us   4w/1w  faster  behind %    GB/s  %peak
+  5120x2560    8.22     4w    26.54    27.64   1.041      1w       4.1   309.6   86.0
+  6144x2560    9.86     1w    31.62    32.56   1.030      1w       0.0   311.8   86.6
+ 32768x2560   52.56     1w   158.28   162.21   1.025      1w       0.0   332.1   92.2
+  6144x4096   15.76     1w    46.58    46.13   0.990      4w       1.0   341.6   94.9
+  2560x9728   15.59     4w    48.73    46.82   0.961      4w       0.0   332.9   92.5
+ 5120x25600   81.97     4w   242.44   235.65   0.972      4w       0.0   347.9   96.6
+
+the engine's pick is behind the faster kernel on 2 of 6 shapes, by up to 4.1 % (runs 5, rounds 6, iters 32, seed 1)
+wrote artifacts/stage_c/tstar_hardening/which_gene/na_ltc256_el_u4.json
+
+== ef_el_u4
+      shape  B160MB engine    1w us    4w us   4w/1w  faster  behind %    GB/s  %peak
+  5120x2560    8.22     4w    24.91    27.62   1.109      1w      10.9   329.9   91.6
+  6144x2560    9.86     1w    29.55    32.60   1.103      1w       0.0   333.6   92.7
+ 32768x2560   52.56     1w   150.35   163.54   1.088      1w       0.0   349.6   97.1
+  6144x4096   15.76     1w    46.54    46.16   0.992      4w       0.8   341.4   94.8
+  2560x9728   15.59     4w    49.03    46.46   0.948      4w       0.0   335.5   93.2
+ 5120x25600   81.97     4w   245.99   236.24   0.960      4w       0.0   347.0   96.4
+
+the engine's pick is behind the faster kernel on 2 of 6 shapes, by up to 10.9 % (runs 5, rounds 6, iters 32, seed 1)
+wrote artifacts/stage_c/tstar_hardening/which_gene/ef_el_u4.json
+
+== ef_ltc128_plain_u1
+      shape  B160MB engine    1w us    4w us   4w/1w  faster  behind %    GB/s  %peak
+  5120x2560    8.22     4w    26.77    27.58   1.030      1w       3.0   306.9   85.3
+  6144x2560    9.86     1w    31.81    32.71   1.028      1w       0.0   309.9   86.1
+ 32768x2560   52.56     1w   158.63   166.95   1.052      1w       0.0   331.4   92.0
+  6144x4096   15.76     1w    46.76    46.41   0.992      4w       0.8   339.5   94.3
+  2560x9728   15.59     4w    49.03    46.94   0.957      4w       0.0   332.1   92.2
+ 5120x25600   81.97     4w   242.84   236.00   0.972      4w       0.0   347.3   96.5
+
+the engine's pick is behind the faster kernel on 2 of 6 shapes, by up to 3.0 % (runs 5, rounds 6, iters 32, seed 1)
+wrote artifacts/stage_c/tstar_hardening/which_gene/ef_ltc128_plain_u1.json
+
+== plain_plain_u2
+      shape  B160MB engine    1w us    4w us   4w/1w  faster  behind %    GB/s  %peak
+  5120x2560    8.22     4w    25.25    28.15   1.115      1w      11.5   325.3   90.4
+  6144x2560    9.86     1w    29.91    33.28   1.113      1w       0.0   329.6   91.5
+ 32768x2560   52.56     1w   151.99   167.52   1.102      1w       0.0   345.8   96.1
+  6144x4096   15.76     1w    46.95    46.62   0.993      4w       0.7   338.0   93.9
+  2560x9728   15.59     4w    50.14    46.83   0.934      4w       0.0   332.8   92.5
+ 5120x25600   81.97     4w   249.06   238.31   0.957      4w       0.0   344.0   95.5
+
+the engine's pick is behind the faster kernel on 2 of 6 shapes, by up to 11.5 % (runs 5, rounds 6, iters 32, seed 1)
+wrote artifacts/stage_c/tstar_hardening/which_gene/plain_plain_u2.json
+
+== ef_ltc256_el_u2
+      shape  B160MB engine    1w us    4w us   4w/1w  faster  behind %    GB/s  %peak
+  5120x2560    8.22     4w    26.58    28.03   1.055      1w       5.5   309.1   85.9
+  6144x2560    9.86     1w    31.64    33.04   1.044      1w       0.0   311.6   86.6
+ 32768x2560   52.56     1w   158.57   165.13   1.041      1w       0.0   331.5   92.1
+  6144x4096   15.76     1w    46.65    46.16   0.989      4w       1.1   341.4   94.8
+  2560x9728   15.59     4w    48.83    46.84   0.959      4w       0.0   332.8   92.4
+ 5120x25600   81.97     4w   242.65   235.80   0.972      4w       0.0   347.6   96.6
+
+the engine's pick is behind the faster kernel on 2 of 6 shapes, by up to 5.5 % (runs 5, rounds 6, iters 32, seed 1)
+wrote artifacts/stage_c/tstar_hardening/which_gene/ef_ltc256_el_u2.json
+
+us of the stock harness, T_ref and T*
+      shape k      stock    T_ref       T*
+  5120x2560 1w     26.45    25.47    26.52  
+  5120x2560 4w     29.41    28.03    27.55  engine
+  6144x2560 1w     31.26    30.19    31.62  engine
+  6144x2560 4w     34.83    33.20    32.43  
+ 32768x2560 1w    152.98   152.22   158.52  engine
+ 32768x2560 4w    168.02   168.60   161.79  
+  6144x4096 1w     48.39    47.19    46.57  engine
+  6144x4096 4w     47.62    46.86    46.10  
+  2560x9728 1w     64.01    50.66    48.66  
+  2560x9728 4w     48.20    47.06    46.76  engine
+ 5120x25600 1w    291.86   249.15   242.45  
+ 5120x25600 4w    261.55   238.50   235.64  engine
+
+every combination against T_ref, %
+
+1w
+combination          |   5120x2560   6144x2560  32768x2560   6144x4096   2560x9728  5120x25600
+stock                |       +3.8%       +3.6%       +0.5%       +2.5%      +26.3%      +17.1%
+plain_plain_u1       |       +0.0%       +0.0%       +0.0%       +0.0%       +0.0%       +0.0%
+ef_ltc256_plain_u1   |       +4.9%       +5.3%       +4.2%       -1.0%       -3.3%       -2.6%
+plain_el_u1          |       +0.1%       +0.0%       +0.0%       +0.0%       +0.1%       +0.0%
+plain_plain_u4       |       -1.1%       -1.1%       -0.2%       -0.6%       -1.3%       -0.1%
+ef_ltc256_el_u1      |       +5.0%       +5.4%       +4.2%       -0.9%       -3.3%       -2.5%
+ef_ltc256_plain_u4   |       +4.2%       +4.8%       +4.1%       -1.2%       -3.8%       -2.7%
+plain_el_u4          |       -1.0%       -1.1%       -0.2%       -0.6%       -1.2%       -0.1%
+ef_ltc256_el_u4      |       +4.1%       +4.7%       +4.1%       -1.3%       -4.0%       -2.7%
+ef_ltc128_el_u4      |       +4.2%       +4.7%       +4.1%       -1.3%       -3.9%       -2.7%
+na_ltc256_el_u4      |       +4.2%       +4.7%       +4.0%       -1.3%       -3.8%       -2.7%
+ef_el_u4             |       -2.2%       -2.1%       -1.2%       -1.4%       -3.2%       -1.3%
+ef_ltc128_plain_u1   |       +5.1%       +5.4%       +4.2%       -0.9%       -3.2%       -2.5%
+plain_plain_u2       |       -0.8%       -0.9%       -0.1%       -0.5%       -1.0%       -0.0%
+ef_ltc256_el_u2      |       +4.4%       +4.8%       +4.2%       -1.1%       -3.6%       -2.6%
+
+4w
+combination          |   5120x2560   6144x2560  32768x2560   6144x4096   2560x9728  5120x25600
+stock                |       +4.9%       +4.9%       -0.3%       +1.6%       +2.4%       +9.7%
+plain_plain_u1       |       +0.0%       +0.0%       +0.0%       +0.0%       +0.0%       +0.0%
+ef_ltc256_plain_u1   |       -1.6%       -1.7%       -1.4%       -1.0%       -0.3%       -1.1%
+plain_el_u1          |       +0.1%       +0.2%       +0.3%       +0.1%       +0.1%       +0.0%
+plain_plain_u4       |       -0.8%       -1.0%       -2.7%       -0.6%       -0.6%       -0.1%
+ef_ltc256_el_u1      |       -1.4%       -1.4%       -1.0%       -1.0%       -0.3%       -1.0%
+ef_ltc256_plain_u4   |       -1.1%       -1.7%       -3.7%       -1.6%       -0.6%       -1.2%
+plain_el_u4          |       -0.6%       -0.8%       -2.5%       -0.6%       -0.6%       -0.1%
+ef_ltc256_el_u4      |       -1.7%       -2.3%       -4.0%       -1.6%       -0.6%       -1.2%
+ef_ltc128_el_u4      |       -1.6%       -2.2%       -3.8%       -1.6%       -0.6%       -1.2%
+na_ltc256_el_u4      |       -1.4%       -1.9%       -3.8%       -1.6%       -0.5%       -1.2%
+ef_el_u4             |       -1.5%       -1.8%       -3.0%       -1.5%       -1.3%       -0.9%
+ef_ltc128_plain_u1   |       -1.6%       -1.5%       -1.0%       -1.0%       -0.3%       -1.0%
+plain_plain_u2       |       +0.4%       +0.2%       -0.6%       -0.5%       -0.5%       -0.1%
+ef_ltc256_el_u2      |       -0.0%       -0.5%       -2.1%       -1.5%       -0.5%       -1.1%
+--- end ---
+utc_end: 2026-12-14T10:56:14Z
+exit_code: 0

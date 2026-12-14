@@ -41,7 +41,33 @@ it gets before anyone proposes it for the engine.
     executable, and timed `T*` under the name of `T_ref` as well. It was caught before
     anything of it was committed; the driver builds each into a folder of its own now.
 
+- `which_gene.py` and `which_gene/` take that loss apart. `T*` is `T_ref` and three genes
+  more: the weights are read with `ef_ltc256` instead of `plain`, the activations with `el`
+  instead of `plain`, and the pointers stride four blocks instead of one. The three are
+  timed in all eight combinations, with `ef_ltc128`, `na_ltc256` and `ef` for the weights
+  beside them and the two ends at a stride of two: fourteen combinations and the stock
+  harness, both kernels, on six shapes, the three with K 2560, `6144x4096`, `2560x9728`
+  and `5120x25600`, five runs each, on a clean tree at the commit its `run.log` names.
+  - The loss at K 2560 is the L2 hint on the loads of the weights, `.LTC128B` or
+    `.LTC256B`. On the one-warp kernel of `5120x2560`, `6144x2560` and `32768x2560`,
+    against `T_ref`: the weights with `ef_ltc256` and nothing else, 4.2 % to 5.3 %
+    slower; with `ef_ltc128` and nothing else, 4.2 % to 5.4 %; every one of the eight
+    combinations with one of the two hints, 4.0 % to 5.4 % slower. The activations with
+    `el` and nothing else, 0.0 % to 0.1 % slower; the stride of four and nothing else,
+    0.2 % to 1.1 % faster; `ef` for the weights without the hint, with `el` and the
+    stride of four, 1.2 % to 2.2 % faster. `ltc128` and `ltc256` without `ef` or `na`
+    were not timed.
+  - `ef` for the weights, `el` for the activations and the stride of four is behind
+    `T_ref` on none of the twelve pairs of shape and kernel, by 0.9 % to 3.2 %, and
+    behind the stock harness on none, by 1.7 % to 23.4 %. Against `T*`, on the kernel
+    the engine gives each shape: 6.5 % and 5.2 % faster on the two shapes with K 2560
+    that go to the one-warp kernel, 0.6 % faster on `2560x9728`, within 0.1 % on
+    `6144x4096`, and 0.3 % slower on `5120x2560` and on `5120x25600`, the one shape the
+    scan of Phase 0 saw. It has been timed on these six shapes only: it has not had the
+    thirty-one shapes, the parity on six seeds or the stress that `T*` had in `run/`.
+
 ```bash
 python3 artifacts/stage_c/tstar_hardening/harden.py --out-dir artifacts/stage_c/tstar_hardening/run
 python3 artifacts/stage_c/tstar_hardening/shapes.py --out-dir artifacts/stage_c/tstar_hardening/shapes
+python3 artifacts/stage_c/tstar_hardening/which_gene.py --out-dir artifacts/stage_c/tstar_hardening/which_gene
 ```
