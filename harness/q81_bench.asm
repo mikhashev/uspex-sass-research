@@ -82,6 +82,7 @@ d_eight_pd:      dq 8.0, 8.0
 d_word_0f:      times 8 dw 0x000f
 align 16
 d_f32_abs:      times 4 dd 0x7fffffff
+h_digits:       db "0123456789abcdef"
 ; The twelve shapes of the plain Q4_K matvecs in the three files of the first model set,
 ; as artifacts/e2e_t_ef/plain_launches.txt reads them from the files: M and K
 pair_shapes:    dd 1024, 2048, 3072, 1024, 4096, 1024, 1024, 3072
@@ -162,7 +163,9 @@ j_pair_4:       db ',"words":', 0
 j_pair_5:       db ',"diff_words":', 0
 j_pair_6:       db ',"max_abs":', 0
 j_pair_7:       db ',"canary_ok":', 0
-j_pair_8:       db '}', 10, 0
+j_pair_8:       db ',"digest_4w":"', 0
+j_pair_9:       db '","digest_1w":"', 0
+j_pair_10:      db '"}', 10, 0
 
 j_bch_1:        db '{"kind":"bench","shape":"', 0
 j_bch_2:        db 'x', 0
@@ -266,6 +269,49 @@ out_bool:
 .f:
     lea     rdi, [rel j_false]
     jmp     out_cstr
+
+; out_hex64(rdi): the number as sixteen lowercase hexadecimal digits
+out_hex64:
+    sub     rsp, 40
+    mov     [rsp], rdi
+    lea     r8, [rel h_digits]
+    mov     ecx, 60                 ; the shift of the next nibble, from the top
+    lea     r9, [rsp + 8]
+.lp:
+    mov     rax, [rsp]
+    mov     rdx, rax
+    shr     rdx, cl
+    and     edx, 15
+    mov     al, [r8 + rdx]
+    mov     [r9], al
+    inc     r9
+    sub     ecx, 4
+    jns     .lp
+    mov     edi, 1
+    lea     rsi, [rsp + 8]
+    mov     edx, 16
+    call    sys_write_all
+    add     rsp, 40
+    ret
+
+; digest64(rdi = words, esi = their number): FNV-1a over the 4 * esi bytes of the words as
+; they lie in memory; in rax. Two binaries cannot share a buffer, so what they print of an
+; output is compared: the same digest is the same bits, bar a collision.
+digest64:
+    mov     rax, 0xcbf29ce484222325
+    mov     r8, 0x100000001b3
+    mov     ecx, esi
+    shl     ecx, 2
+    jecxz   .done
+.lp:
+    movzx   edx, byte [rdi]
+    xor     rax, rdx
+    imul    rax, r8
+    inc     rdi
+    dec     ecx
+    jnz     .lp
+.done:
+    ret
 
 ; SSE2 scalar f64 scientific-like fixed-exponent print: "0" or "N.NNNNNNe-K"
 out_f64:
@@ -1394,7 +1440,9 @@ run_parity_case:
 ; run_pair_case(edi = M, esi = K, edx = add_res): one shape, the four-warp and the one-warp
 ; kernel on the same weights, the same activations and the same initial y, their outputs
 ; compared word for word. It is no test with a verdict: it says how many output words differ
-; and by how much the worst pair does. A canary touched counts as a failure.
+; and by how much the worst pair does. A canary touched counts as a failure. Each output also
+; goes into the record as a digest, so that two packs of kernels, each in its own binary, can be
+; compared with each other through their records.
 ; Written for the rule of the search, which moves shapes from one kernel to the other: whether
 ; the two sum to the same bits is what decides if such a move may change what the engine prints.
 run_pair_case:
@@ -1404,7 +1452,7 @@ run_pair_case:
     push    r13
     push    r14
     push    r15
-    sub     rsp, 40
+    sub     rsp, 56
     mov     [rsp + 0], edi                ; M
     mov     [rsp + 4], esi                ; K
     mov     [rsp + 8], edx                ; add_res
@@ -1520,6 +1568,10 @@ run_pair_case:
     mov     ecx, [rsp + 0]
     shl     ecx, 2
     rep     movsb
+    mov     rdi, [rel g_host_y_rep0]
+    mov     esi, [rsp + 0]
+    call    digest64
+    mov     [rsp + 32], rax
     jmp     .next
 .compare:
     ; word for word against the first kernel's output
@@ -1544,6 +1596,11 @@ run_pair_case:
     mov     [rsp + 24], r12d
     cvtss2sd xmm5, xmm4
     movsd   [rsp + 16], xmm5
+    mov     rdi, [rel g_host_y_buf]
+    add     rdi, CANARY_BYTES
+    mov     esi, [rsp + 0]
+    call    digest64
+    mov     [rsp + 40], rax
 .next:
     inc     r13d
     jmp     .lp
@@ -1582,7 +1639,15 @@ run_pair_case:
     call    out_bool
     lea     rdi, [rel j_pair_8]
     call    out_cstr
-    add     rsp, 40
+    mov     rdi, [rsp + 32]
+    call    out_hex64
+    lea     rdi, [rel j_pair_9]
+    call    out_cstr
+    mov     rdi, [rsp + 40]
+    call    out_hex64
+    lea     rdi, [rel j_pair_10]
+    call    out_cstr
+    add     rsp, 56
     pop     r15
     pop     r14
     pop     r13
