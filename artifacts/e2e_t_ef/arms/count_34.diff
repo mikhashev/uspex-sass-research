@@ -1,0 +1,22 @@
+diff --git a/00-engine/kernels/sm86/dense/gpu_model.asm b/00-engine/kernels/sm86/dense/gpu_model.asm
+index fdc5d71..a2ac76d 100644
+--- a/00-engine/kernels/sm86/dense/gpu_model.asm
++++ b/00-engine/kernels/sm86/dense/gpu_model.asm
+@@ -2217,7 +2217,7 @@ gpu_model_init:
+     cmp     eax, QCLASS_Q6K
+     jne     .dec_emb_alloc
+     lea     rsi, [rel k_embed_q6_k]
+-    mov     r8d, 32
++    mov     r8d, 34                 ; register count: the kernel writes R30 and this host keeps the top two
+ .dec_emb_alloc:
+     mov     rdx, [rbx + CTX_DIM]
+     add     rdx, 255
+@@ -2943,7 +2943,7 @@ gpu_model_init:
+     cmp     eax, QCLASS_Q6K
+     jne     .bp_emb_alloc
+     lea     rsi, [rel k_embed_batch_q6_k]
+-    mov     r8d, 32
++    mov     r8d, 34                 ; register count: the kernel writes R30 and this host keeps the top two
+ .bp_emb_alloc:
+     mov     rdx, [rbx + CTX_DIM]
+     add     rdx, 255

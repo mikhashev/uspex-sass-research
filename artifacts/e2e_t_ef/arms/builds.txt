@@ -1,0 +1,30 @@
+== arm A stock
+branch: dense-q4k-embed-count-34 (a local branch of the clone of the engine; nothing pushed)
+7bf08c0 dense: register count of the two Q6_K embedding kernels 34: a test for hosts where the top two registers of the count are not usable
+build: make -C 00-engine/kernels/sm86/dense BUILD=build/sse2 SSE2=1
+asm-llm-gpu: 328208 bytes, sha256 8110490182dea34b6ca8be3e642bac67e5156b0f1b84de057a0a085b076d8983
+kernels_sm86.o: sha256 8e954896c39cdac3af247f01992bf07d87e08145a1680afca8e89fcb3737988a
+scan: 9509 instructions, 0 beyond SSE2
+== arm B the kernels of the candidate
+branch: dense-q4k-t-ef (a local branch of the clone of the engine; nothing pushed)
+03e1d2c tools: table entries for loads with eviction hints, so that the gate reads the candidate; an experiment
+0201be2 dense: the two plain Q4_K matvec kernels replaced by the candidate's, for the end-to-end check of the candidate
+7bf08c0 dense: register count of the two Q6_K embedding kernels 34: a test for hosts where the top two registers of the count are not usable
+build: make -C 00-engine/kernels/sm86/dense BUILD=build/sse2 SSE2=1
+asm-llm-gpu: 332304 bytes, sha256 7a1eeb5dcf2689774de95f5a35e4ae04f7d6f9d6eb7f522077dd0825741d37cb
+kernels_sm86.o: sha256 5c6abbb12fe288bbae316cc9dd070b1cd51f7b0566476ac6381b61386eeefa7f
+scan: 9509 instructions, 0 beyond SSE2
+== arm C the rule of Stage B in the dispatcher
+branch: dense-q4k-dispatch-stage-b (a local branch of the clone of the engine; nothing pushed)
+9d44fe0 dense: the four-warp Q4_K matvec where the rule of the research asks for it, for the end-to-end check of the rule
+7bf08c0 dense: register count of the two Q6_K embedding kernels 34: a test for hosts where the top two registers of the count are not usable
+build: make -C 00-engine/kernels/sm86/dense BUILD=build/sse2 SSE2=1
+asm-llm-gpu: 328208 bytes, sha256 f2d354e7fe67bdb501cb4c5f2525f7c6ffac7d4263a2e299589f6134930209cd
+kernels_sm86.o: sha256 8e954896c39cdac3af247f01992bf07d87e08145a1680afca8e89fcb3737988a
+scan: 9511 instructions, 0 beyond SSE2
+== arm B: the two kernels against a harness object built from the candidate file (graft.py check)
+k_matvec_q4_k_q8_1: engine 3328 bytes 1a2a16b2f1b37fdf189b93a318bbc56fcb123b2ac5b22739b449b727c187eb82; candidate 3328 bytes 1a2a16b2f1b37fdf189b93a318bbc56fcb123b2ac5b22739b449b727c187eb82; equal
+k_matvec_q4_k_q8_1_4w: engine 3584 bytes b4fc365544c4940c9e58b01fdbc644952f6df021231c3cdea6f2bdd27221d0f9; candidate 3584 bytes b4fc365544c4940c9e58b01fdbc644952f6df021231c3cdea6f2bdd27221d0f9; equal
+== arm A and arm C against the stock pack of the clone's main checkout
+8e954896c39cdac3af247f01992bf07d87e08145a1680afca8e89fcb3737988a  llm.asm-dense-q4k/00-engine/kernels/sm86/dense/build/sse2/kernels_sm86.o
+== GPU calls made on these binaries: arm A, one (the first start of the hang section); arm B and arm C, none

@@ -160,6 +160,34 @@ guarded loads of its loop go to R24, R28, R16 and R20, and its loads of R30 and 
 predicate; no load of the loop touches R14, which is an address before the loop and the flag
 after it. It raises nothing.
 
+## The three arms as checkouts: `arms/`
+
+Three worktrees of the clone of the engine, each built with
+`make -C 00-engine/kernels/sm86/dense BUILD=build/sse2 SSE2=1`. `arms/builds.txt` holds the
+branches, the commits, the sizes and the hashes of the binaries and of their kernel packs, and
+the engine's scan for instructions beyond SSE2 (none in the three). Nothing of this has run on
+the GPU except the one call of arm A told in the section on the hang.
+
+All three carry the same host change, the register count 34 at the two Q6_K embedding kernels
+(`arms/count_34.diff`), so that the arms differ in one thing each:
+
+- **Arm A, stock**: the engine as shipped, with that host change. Its kernel pack is the stock
+  pack by bytes.
+- **Arm B, the kernels of the candidate**: arm A with the two plain Q4_K matvecs replaced
+  (`graft.py write`). The branch holds a second commit with the gate's table entries for the
+  loads of the candidate; it serves `make verify-sass` only and is not in the binary. The two
+  kernels of the built pack equal the candidate's by bytes (`graft.py check`: 3328 and 3584
+  bytes).
+- **Arm C, the rule of Stage B**: arm A with the `Q4_K` branch of `bake_decode_matvec` taking the
+  four-warp kernel where the rule of Stage B does, `K >= 4096 and M >= 1536` in place of
+  `M <= 5120` (`arms/dispatch_stage_b.diff`); Q6_K and Q8_0 keep the choice of the engine. The
+  kernel pack is the stock pack by bytes.
+
+What the arms should differ by in the plain Q4_K launches of a decode token is in the table of
+sums below: on stock kernels the rule of Stage B against the rule of the engine, and on the
+kernels of the candidate the same against the same. Those are sums of standalone launches, not
+decode time.
+
 ## The grid of Stage B with the kernels of the candidate: `crossover/`
 
 `crossover_t_ef.py` times the stock harness and a harness with the two kernels of the candidate
