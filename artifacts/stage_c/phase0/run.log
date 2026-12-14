@@ -1,0 +1,114 @@
+cmd: --require-clean --out-dir artifacts/stage_c/phase0
+utc_start: 2026-12-14T09:27:39Z
+git_head: 72be84f74580bf9ea80935d9b256fe48aba7b047
+git_dirty: False
+llm_asm_head: f7b06d2ef3ce98a09e7fc4d4a598528214cc0bb6
+search_sha256: {"__init__.py": "db7984ee5c00e963", "algorithms.py": "68f13da5ca83b0f5", "dag.py": "9f1a6697b81e612a", "emitter.py": "e3e3cc221980087e", "evaluator.py": "19c6afcc9e0c95c7", "genome.py": "db416c7836038c9b", "run_search.py": "2c447a6add7be116", "test_search.py": "42e9331457479304"}
+--- output ---
+{
+ "registration": {
+  "registered": true,
+  "purpose": "registered",
+  "freezing_commit": "72be84f74580bf9ea80935d9b256fe48aba7b047"
+ },
+ "settings": {
+  "shape": [
+   5120,
+   25600
+  ],
+  "variant": "4w",
+  "l2_mb": 3,
+  "iters": 32,
+  "rounds": 4,
+  "aa_pairs": 5,
+  "aa_rounds": 4,
+  "stock_every": 24,
+  "retimed": 10,
+  "passes": 5,
+  "shuffle_seed": 20261214,
+  "floor_pct": 1.0,
+  "budget": 300,
+  "pipelines": [
+   "wx_xds_pp",
+   "wx_xds_pp_split"
+  ]
+ },
+ "gpu": {
+  "source": "nvml",
+  "reading": {
+   "utc": "2026-12-14T09:27:39Z",
+   "sm_clock_mhz": 210,
+   "mem_clock_mhz": 405,
+   "temp_c": 31,
+   "power_w": 4.22,
+   "pstate": "P8",
+   "util_pct": 0,
+   "throttle_reasons": "0x0000000000000001"
+  },
+  "nvml": "agrees with nvidia-smi"
+ }
+}
+--test-only: {'status': 'ok', 'parity_rows': 10, 'failed': [], 'telemetry': {'before': {'utc': '2026-12-14T09:27:39Z', 'sm_clock_mhz': 210, 'mem_clock_mhz': 405, 'temp_c': 31, 'power_w': 4.22, 'pstate': 'P8', 'util_pct': 0, 'throttle_reasons': '0x0000000000000001'}, 'after': {'utc': '2026-12-14T09:27:39Z', 'sm_clock_mhz': 210, 'mem_clock_mhz': 405, 'temp_c': 31, 'power_w': 4.22, 'pstate': 'P8', 'util_pct': 0, 'throttle_reasons': '0x0000000000000000'}}}
+stock is the upstream kernel: True
+warm-up call before aa_floor: stock 263.18 us, enters nothing
+A/A pair 1: A 261.49 us, B 261.40 us
+A/A pair 2: A 261.40 us, B 261.51 us
+A/A pair 3: A 261.33 us, B 261.31 us
+A/A pair 4: A 261.38 us, B 261.31 us
+A/A pair 5: A 261.39 us, B 261.33 us
+scan: 864 combinations, stock every 24
+warm-up call before scan: stock 261.41 us, enters nothing
+  24/864: stock 261.47 us, fastest so far 235.62 us, 24 timed
+  48/864: stock 261.74 us, fastest so far 235.61 us, 48 timed
+  72/864: stock 261.76 us, fastest so far 235.61 us, 72 timed
+  96/864: stock 261.78 us, fastest so far 235.61 us, 96 timed
+  120/864: stock 261.54 us, fastest so far 235.56 us, 120 timed
+  144/864: stock 261.45 us, fastest so far 235.56 us, 144 timed
+  168/864: stock 261.45 us, fastest so far 235.56 us, 168 timed
+  192/864: stock 261.52 us, fastest so far 235.56 us, 192 timed
+  216/864: stock 261.51 us, fastest so far 235.56 us, 216 timed
+  240/864: stock 261.60 us, fastest so far 235.56 us, 240 timed
+  264/864: stock 261.60 us, fastest so far 235.56 us, 264 timed
+  288/864: stock 261.77 us, fastest so far 235.56 us, 288 timed
+  312/864: stock 261.69 us, fastest so far 235.56 us, 312 timed
+  336/864: stock 261.76 us, fastest so far 235.56 us, 336 timed
+  360/864: stock 261.78 us, fastest so far 235.56 us, 360 timed
+  384/864: stock 261.60 us, fastest so far 235.56 us, 384 timed
+  408/864: stock 261.87 us, fastest so far 235.56 us, 408 timed
+  432/864: stock 261.86 us, fastest so far 235.56 us, 432 timed
+  456/864: stock 261.83 us, fastest so far 235.56 us, 456 timed
+  480/864: stock 261.86 us, fastest so far 235.56 us, 480 timed
+  504/864: stock 261.75 us, fastest so far 235.56 us, 504 timed
+  528/864: stock 261.49 us, fastest so far 235.56 us, 528 timed
+  552/864: stock 261.81 us, fastest so far 235.56 us, 552 timed
+  576/864: stock 261.79 us, fastest so far 235.56 us, 576 timed
+  600/864: stock 261.77 us, fastest so far 235.56 us, 600 timed
+  624/864: stock 261.82 us, fastest so far 235.56 us, 624 timed
+  648/864: stock 261.71 us, fastest so far 235.56 us, 648 timed
+  672/864: stock 261.61 us, fastest so far 235.56 us, 672 timed
+  696/864: stock 261.81 us, fastest so far 235.56 us, 696 timed
+  720/864: stock 261.55 us, fastest so far 235.56 us, 720 timed
+  744/864: stock 261.68 us, fastest so far 235.56 us, 744 timed
+  768/864: stock 261.72 us, fastest so far 235.56 us, 768 timed
+  792/864: stock 261.62 us, fastest so far 235.56 us, 792 timed
+  816/864: stock 261.72 us, fastest so far 235.56 us, 816 timed
+  840/864: stock 261.87 us, fastest so far 235.56 us, 840 timed
+  864/864: stock 261.67 us, fastest so far 235.56 us, 864 timed
+warm-up call before retiming 1: stock 261.75 us, enters nothing
+warm-up call before retiming 2: stock 261.74 us, enters nothing
+warm-up call before retiming 3: stock 261.69 us, enters nothing
+warm-up call before retiming 4: stock 261.72 us, enters nothing
+warm-up call before retiming 5: stock 261.78 us, enters nothing
+T* 235.61 us, T_ref 238.47 us, stock 261.69 us
+
+noise 0.027 %, E 1.000 %
+warm-up calls of stock, entering nothing: A/A 263.18 us, scan 261.41 us, re-timing 261.75, 261.74, 261.69, 261.72, 261.78 us
+scan: 864 of 864 timed, rejected {}
+T* 235.61 us, T_ref 238.47 us, stock 261.69 us
+gate A (signal): G +1.203 % against E 1.000 %: pass
+gate B (power): q 0.5787, P 1.0000: FAIL
+verdict: UNINFORMATIVE, decided by gate B; Phase 1 is not run
+GPU after each call, read through nvml and recorded, not weighed: SM clock 210-1935 MHz, 31-67 degrees C, 4.2-82.6 W (after 978 of 978 calls); performance states P0, P8; throttle reasons 0x0000000000000000, 0x0000000000000004.
+--- end ---
+utc_end: 2026-12-14T09:39:59Z
+exit_code: 0

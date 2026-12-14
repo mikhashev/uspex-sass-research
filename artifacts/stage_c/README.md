@@ -25,3 +25,14 @@ for what it is, never for what it found.
   combination has taken such a time: neither the twelve of the two passes, nor any of the 193
   evaluations of `wx_xds_pp` in `stage_b_search_native/`, which lie between 238.33 and
   239.06 us.
+- `phase0/`: the registered Phase 0, on a clean tree at the freezing commit its `run.log`
+  names: 978 calls of the harness, every one timed and read. The A/A floor, the scan of all
+  864 macro combinations, none rejected, and the re-timing of the ten fastest, the default
+  combination and stock over five passes. Of the 864, 500 scan within 1 % of the fastest
+  re-timed median and 533 below the default combination. The ten fastest re-timed lie between
+  235.61 and 235.62 us, the default combination at 238.48 us and stock at 261.69 us. By the
+  median of the scan, the axis of the weight cache policy makes the difference that matters:
+  its three slowest levels and the last level of the activation cache policy are 8 % and 37 %
+  slower than the rest, and all the levels of the other axes are within 0.2 % of one another.
+- `analysis.md`: what `stage_c_analyze.py` prints on `phase0/`, every number recomputed from
+  the raw files: gate A passed, gate B did not, so Phase 1 was not run.
