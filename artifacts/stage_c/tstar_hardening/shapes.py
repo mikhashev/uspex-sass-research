@@ -6,11 +6,14 @@ The table of the hardening run covers the nine shapes of the harness. The engine
 reaches thirty-one. This times the stock harness, the default combination T_ref and
 T*, both kernels, on all of them with scripts/shape_sweep.py, five runs each, from a
 clean tree, and writes what T* and T_ref cost against the stock harness on every shape
-and kernel. Nothing here is a registered run, and it changes nothing of Stage C.
+and kernel. T* is built and timed twice, once more under its own name: what the two
+readings of one kernel differ by on a shape is the least a difference on that shape
+has to be to mean anything. Nothing here is a registered run, and it changes nothing
+of Stage C.
 
 Usage: shapes.py --out-dir <dir>
 
-The output folder gets the sweep of each of the three, summary.json and run.log.
+The output folder gets the sweep of each, summary.json and run.log.
 """
 
 from __future__ import annotations
@@ -60,9 +63,11 @@ def main(argv: list[str] | None = None) -> int:
     args.out_dir.mkdir(parents=True)
     with open_run_log(args.out_dir, raw_argv, utc_start, provenance), tempfile.TemporaryDirectory(prefix="stage_c_shapes_") as tmp:
         print(json.dumps({"purpose": PURPOSE, "gpu": gpu, "shapes": len(shapes)}, indent=1))
+        # Each into a folder of its own: the build writes fixed names into the folder it is given.
         built = {"stock": BUILD_DIR / "q81_bench"}
-        for name in ("t_ref", "t_star"):
-            built[name] = build(SOURCES / f"{name}.asm", Path(tmp))
+        for name, source in (("t_ref", "t_ref.asm"), ("t_star", "t_star.asm"), ("t_star_again", "t_star.asm")):
+            (Path(tmp) / name).mkdir()
+            built[name] = build(SOURCES / source, Path(tmp) / name)
         sweeps = {}
         for name, exe in built.items():
             out = args.out_dir / f"{name}.json"
@@ -83,9 +88,10 @@ def main(argv: list[str] | None = None) -> int:
                 stock = sweeps["stock"]["shapes"][key]["ns_per_launch"][kernel]
                 t_ref = sweeps["t_ref"]["shapes"][key]["ns_per_launch"][kernel]
                 t_star = sweeps["t_star"]["shapes"][key]["ns_per_launch"][kernel]
-                row[kernel] = {"stock_ns": stock, "t_ref_ns": t_ref, "t_star_ns": t_star,
+                again = sweeps["t_star_again"]["shapes"][key]["ns_per_launch"][kernel]
+                row[kernel] = {"stock_ns": stock, "t_ref_ns": t_ref, "t_star_ns": t_star, "t_star_again_ns": again,
                                "t_star_vs_stock_pct": (t_star / stock - 1) * 100, "t_star_vs_t_ref_pct": (t_star / t_ref - 1) * 100,
-                               "t_ref_vs_stock_pct": (t_ref / stock - 1) * 100}
+                               "t_ref_vs_stock_pct": (t_ref / stock - 1) * 100, "again_vs_t_star_pct": (again / t_star - 1) * 100}
             table[key] = row
         summary = {
             "stage": "tstar_shapes",
@@ -102,15 +108,19 @@ def main(argv: list[str] | None = None) -> int:
         }
         (args.out_dir / "summary.json").write_text(json.dumps(summary, indent=1) + "\n", encoding="utf-8")
 
-        print(f"\n{'shape':>11} {'k':3} {'stock':>9} {'T_ref':>9} {'T*':>9} {'T* vs stock':>11} {'T* vs T_ref':>11} {'T_ref vs stock':>13}  us")
+        print(f"\n{'shape':>11} {'k':3} {'stock':>9} {'T_ref':>9} {'T*':>9} {'again':>9} {'T* vs stock':>11} {'T* vs T_ref':>11} "
+              f"{'T_ref vs stock':>13} {'again vs T*':>11}  us")
         for key, row in table.items():
             for kernel in ("1w", "4w"):
                 c = row[kernel]
                 mark = "engine" if kernel == row["engine"] else ""
                 print(f"{key:>11} {kernel:3} {c['stock_ns']/1e3:9.2f} {c['t_ref_ns']/1e3:9.2f} {c['t_star_ns']/1e3:9.2f} "
-                      f"{c['t_star_vs_stock_pct']:+10.1f} % {c['t_star_vs_t_ref_pct']:+10.1f} % {c['t_ref_vs_stock_pct']:+12.1f} %  {mark}")
+                      f"{c['t_star_again_ns']/1e3:9.2f} {c['t_star_vs_stock_pct']:+10.1f} % {c['t_star_vs_t_ref_pct']:+10.1f} % "
+                      f"{c['t_ref_vs_stock_pct']:+12.1f} % {c['again_vs_t_star_pct']:+10.1f} %  {mark}")
         engine_rows = [row[row["engine"]] for row in table.values()]
-        print(f"\non the engine's kernel of each of the {len(table)} shapes: T* against stock from "
+        every = [row[kernel] for row in table.values() for kernel in ("1w", "4w")]
+        print(f"\nthe two readings of T* differ by at most {max(abs(r['again_vs_t_star_pct']) for r in every):.1f} % over every shape and kernel")
+        print(f"on the engine's kernel of each of the {len(table)} shapes: T* against stock from "
               f"{min(r['t_star_vs_stock_pct'] for r in engine_rows):+.1f} % to {max(r['t_star_vs_stock_pct'] for r in engine_rows):+.1f} %; "
               f"T* against T_ref from {min(r['t_star_vs_t_ref_pct'] for r in engine_rows):+.1f} % to "
               f"{max(r['t_star_vs_t_ref_pct'] for r in engine_rows):+.1f} %")
