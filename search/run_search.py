@@ -22,6 +22,7 @@ SCRIPTS_DIR = REPO_ROOT / "scripts"
 if str(SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPTS_DIR))
 
+import gpu_telemetry  # noqa: E402
 from paths import LLM_ASM_DIR  # noqa: E402
 from search.algorithms import run_local_search, run_random_search, run_uspex_search  # noqa: E402
 from search.emitter import render_candidate_asm  # noqa: E402
@@ -70,6 +71,7 @@ def _build_backend(args: argparse.Namespace, M: int, K: int, seed_offset: int):
         iters=args.iters,
         rounds=args.rounds,
         interleave_baseline=args.interleave_baseline,
+        record_telemetry=True,
     )
 
 
@@ -207,22 +209,26 @@ def main(argv: list[str] | None = None) -> int:
     if args.out_dir.exists() and not args.overwrite:
         raise FileExistsError(f"Output directory already exists: {args.out_dir} (pass --overwrite to allow)")
 
-    # 2. Pre-run clean-tree snapshot before creating the output directory.
+    # 2. Pre-run clean-tree snapshot and GPU telemetry requirement before creating out_dir.
     provenance = _collect_provenance()
     if args.require_clean and provenance["git_dirty"]:
         raise RuntimeError("Refusing run under --require-clean: git working tree is dirty")
+    gpu_start = gpu_telemetry.require() if args.mode == "gpu" else None
 
     # 3. Create out_dir and open streaming run.log.
     args.out_dir.mkdir(parents=True, exist_ok=True)
     with _RunLogContext(args.out_dir / "run.log", raw_argv, utc_start, provenance):
         base_backend = _build_backend(args, M, K, 0)
         base_res = base_backend.evaluate(Genome.baseline())
+        base_tel_end = len(getattr(base_backend, "telemetry_log", []))
+        baseline_telemetry = list(getattr(base_backend, "telemetry_log", []))[:base_tel_end]
         if base_res.status != "ok" or base_res.elapsed_us is None:
             raise RuntimeError(f"Baseline failed correctness gate: {base_res}")
 
         outcomes = []
         run_order: list[dict[str, object]] = []
         excluded_runs: list[dict[str, object]] = []
+        search_telemetry: list[dict[str, object]] = []
 
         # Seed-outer loop with per-seed rotated method order.
         for seed_idx, seed in enumerate(seeds):
@@ -232,6 +238,7 @@ def main(argv: list[str] | None = None) -> int:
                 run_order.append({"seed": seed, "method": method, "rotation": rot})
                 trace_path = args.out_dir / f"{method}_seed{seed}.jsonl"
                 for attempt in (1, 2):
+                    backend = None
                     try:
                         backend = _build_backend(args, M, K, seed)
                         evaluator = BudgetedEvaluator(
@@ -281,6 +288,9 @@ def main(argv: list[str] | None = None) -> int:
                                     "reason": str(exc),
                                 }
                             )
+                    finally:
+                        if backend is not None:
+                            search_telemetry.extend(getattr(backend, "telemetry_log", []))
 
         summary_rows = []
         by_method: dict[str, list] = {}
@@ -310,6 +320,19 @@ def main(argv: list[str] | None = None) -> int:
                     "multiseed_reason": ms_reason,
                 }
             )
+        multiseed_telemetry = list(getattr(base_backend, "telemetry_log", []))[base_tel_end:]
+        if args.mode == "gpu":
+            telemetry_block: dict[str, object] | None = {
+                "source": gpu_telemetry.source(),
+                "start": gpu_start,
+                "fields": list(gpu_telemetry.FIELDS),
+                "baseline": gpu_telemetry.summarize(baseline_telemetry),
+                "search": gpu_telemetry.summarize(search_telemetry),
+                "multiseed": gpu_telemetry.summarize(multiseed_telemetry),
+                "all": gpu_telemetry.summarize(baseline_telemetry + search_telemetry + multiseed_telemetry),
+            }
+        else:
+            telemetry_block = None
 
         aggregates = {}
         for m in methods:
@@ -339,6 +362,7 @@ def main(argv: list[str] | None = None) -> int:
             "budget": args.budget,
             "baseline_us": round(base_res.elapsed_us, 4),
             "baseline_gb_s": round(base_res.gb_s or 0.0, 3),
+            "telemetry": telemetry_block,
             "provenance": provenance,
             "utc_start": utc_start,
             "utc_end": utc_end,

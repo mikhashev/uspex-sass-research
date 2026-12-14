@@ -8,10 +8,16 @@ from pathlib import Path
 import random
 import statistics
 import subprocess
+import sys
 import tempfile
 import time
 from typing import Any, Protocol, Sequence
 
+SCRIPTS_DIR = Path(__file__).resolve().parent.parent / "scripts"
+if str(SCRIPTS_DIR) not in sys.path:
+    sys.path.insert(0, str(SCRIPTS_DIR))
+
+import gpu_telemetry  # noqa: E402
 from paths import REPO_ROOT  # noqa: E402
 from search.dag import COMPUTE_OPS, NUM_COMPUTE_OPS  # noqa: E402
 from search.emitter import assemble_candidate  # noqa: E402
@@ -36,6 +42,7 @@ class EvalResult:
     compile_ms: float
     eval_ms: float
     paired_baseline_us: float | None = None
+    telemetry: dict[str, Any] | None = None
 
 
 class EvalBackend(Protocol):
@@ -154,6 +161,7 @@ class GpuHarnessBackend:
         harness_dir: Path | None = None,
         interleave_baseline: bool = False,
         paired_rounds: int = 2,
+        record_telemetry: bool = False,
     ) -> None:
         self.M = M
         self.K = K
@@ -167,6 +175,8 @@ class GpuHarnessBackend:
         self.build_dir = self.harness_dir / "build"
         self.interleave_baseline = interleave_baseline
         self.paired_rounds = paired_rounds
+        self.record_telemetry = bool(record_telemetry)
+        self.telemetry_log: list[dict[str, Any]] = []
         self._baseline_dir: tempfile.TemporaryDirectory[str] | None = None
         self._baseline_exe: Path | None = None
 
@@ -174,6 +184,23 @@ class GpuHarnessBackend:
         bench_src = (self.harness_dir / "q81_bench.asm").read_text(encoding="utf-8", errors="replace")
         self._has_seed_flag = "arg_seed" in bench_src or "--seed" in bench_src
         self._has_shape_flag = "arg_shape" in bench_src or "--shape" in bench_src
+
+    def _run_harness(
+        self, cmd: list[str], *, timeout: int
+    ) -> tuple[subprocess.CompletedProcess[str], dict[str, Any] | None]:
+        """Run a harness executable, optionally reading GPU telemetry before and after."""
+        if not getattr(self, "record_telemetry", False):
+            res = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, check=False)
+            return res, None
+        before = gpu_telemetry.sample()
+        try:
+            res = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, check=False)
+        finally:
+            pair = {"before": before, "after": gpu_telemetry.sample()}
+            log = getattr(self, "telemetry_log", None)
+            if log is not None:
+                log.append(pair)
+        return res, pair
 
     def _ensure_support_objects(self) -> None:
         needed = [self.build_dir / f"{name}.o" for name in ("q81_bench", "nvrm", "syscalls", "math")]
@@ -254,7 +281,7 @@ class GpuHarnessBackend:
             cmd = [str(exe_path), "--test-only"]
             if self._has_seed_flag:
                 cmd.extend(["--seed", str(self.parity_seeds[0])])
-            res = subprocess.run(cmd, capture_output=True, text=True, timeout=15, check=False)
+            res, _ = self._run_harness(cmd, timeout=15)
             rows = self._parse_ndjson(res.stdout)
             ok_par, _ = self._check_parity_rows(rows, res.returncode)
             return ok_par
@@ -278,7 +305,7 @@ class GpuHarnessBackend:
         if self._has_shape_flag:
             cmd.extend(["--shape", str(self.M), str(self.K)])
         try:
-            res = subprocess.run(cmd, capture_output=True, text=True, timeout=30, check=False)
+            res, _ = self._run_harness(cmd, timeout=30)
         except subprocess.TimeoutExpired:
             return None
         rows = self._parse_ndjson(res.stdout)
@@ -321,6 +348,7 @@ class GpuHarnessBackend:
                 return EvalResult(genome.key(), sha, "rejected_error", f"ld_fail:{ld_err}", None, None, False, compile_ms, 0.0)
 
             t_ev0 = time.perf_counter()
+            last_tel: dict[str, Any] | None = None
             if self._has_seed_flag and self._has_shape_flag:
                 # Single-process fail-closed harness invocation (parity + repeat -> bench).
                 cmd = [
@@ -338,17 +366,25 @@ class GpuHarnessBackend:
                     str(self.K),
                 ]
                 try:
-                    res = subprocess.run(cmd, capture_output=True, text=True, timeout=60, check=False)
+                    res, last_tel = self._run_harness(cmd, timeout=60)
                 except subprocess.TimeoutExpired as exc:
                     eval_ms = (time.perf_counter() - t_ev0) * 1000.0
+                    log = getattr(self, "telemetry_log", None)
+                    timeout_tel = log[-1] if (getattr(self, "record_telemetry", False) and log) else None
                     if self._check_device_health():
-                        return EvalResult(genome.key(), sha, "rejected_timeout", "gpu_timeout_candidate", None, None, False, compile_ms, eval_ms)
+                        return EvalResult(
+                            genome.key(), sha, "rejected_timeout", "gpu_timeout_candidate",
+                            None, None, False, compile_ms, eval_ms, telemetry=timeout_tel,
+                        )
                     raise DeviceFaultError(f"GPU eval timeout for {genome.key()[:12]}") from exc
                 eval_ms = (time.perf_counter() - t_ev0) * 1000.0
                 b_rows = self._parse_ndjson(res.stdout)
                 ok_par, par_reason = self._check_parity_rows(b_rows, res.returncode)
                 if not ok_par:
-                    return EvalResult(genome.key(), sha, "rejected_parity", par_reason, None, None, False, compile_ms, eval_ms)
+                    return EvalResult(
+                        genome.key(), sha, "rejected_parity", par_reason,
+                        None, None, False, compile_ms, eval_ms, telemetry=last_tel,
+                    )
             else:
                 seeds_to_run = self.parity_seeds if self._has_seed_flag else (101,)
                 for pseed in seeds_to_run:
@@ -356,16 +392,24 @@ class GpuHarnessBackend:
                     if self._has_seed_flag:
                         cmd.extend(["--seed", str(pseed)])
                     try:
-                        t_res = subprocess.run(cmd, capture_output=True, text=True, timeout=15, check=False)
+                        t_res, last_tel = self._run_harness(cmd, timeout=15)
                     except subprocess.TimeoutExpired as exc:
                         eval_ms = (time.perf_counter() - t_ev0) * 1000.0
+                        log = getattr(self, "telemetry_log", None)
+                        timeout_tel = log[-1] if (getattr(self, "record_telemetry", False) and log) else None
                         if self._check_device_health():
-                            return EvalResult(genome.key(), sha, "rejected_timeout", "gpu_timeout_candidate", None, None, False, compile_ms, eval_ms)
+                            return EvalResult(
+                                genome.key(), sha, "rejected_timeout", "gpu_timeout_candidate",
+                                None, None, False, compile_ms, eval_ms, telemetry=timeout_tel,
+                            )
                         raise DeviceFaultError(f"Parity timeout on GPU for {genome.key()[:12]}") from exc
                     rows = self._parse_ndjson(t_res.stdout)
                     ok_par, par_reason = self._check_parity_rows(rows, t_res.returncode)
                     if not ok_par:
-                        return EvalResult(genome.key(), sha, "rejected_parity", par_reason, None, None, False, compile_ms, (time.perf_counter() - t_ev0) * 1000.0)
+                        return EvalResult(
+                            genome.key(), sha, "rejected_parity", par_reason,
+                            None, None, False, compile_ms, (time.perf_counter() - t_ev0) * 1000.0, telemetry=last_tel,
+                        )
 
                 b_cmd = [
                     str(exe_path),
@@ -380,11 +424,16 @@ class GpuHarnessBackend:
                 if self._has_shape_flag:
                     b_cmd.extend(["--shape", str(self.M), str(self.K)])
                 try:
-                    b_res = subprocess.run(b_cmd, capture_output=True, text=True, timeout=30, check=False)
+                    b_res, last_tel = self._run_harness(b_cmd, timeout=30)
                 except subprocess.TimeoutExpired as exc:
                     eval_ms = (time.perf_counter() - t_ev0) * 1000.0
+                    log = getattr(self, "telemetry_log", None)
+                    timeout_tel = log[-1] if (getattr(self, "record_telemetry", False) and log) else None
                     if self._check_device_health():
-                        return EvalResult(genome.key(), sha, "rejected_timeout", "gpu_timeout_candidate", None, None, False, compile_ms, eval_ms)
+                        return EvalResult(
+                            genome.key(), sha, "rejected_timeout", "gpu_timeout_candidate",
+                            None, None, False, compile_ms, eval_ms, telemetry=timeout_tel,
+                        )
                     raise DeviceFaultError(f"Bench timeout on GPU for {genome.key()[:12]}") from exc
                 eval_ms = (time.perf_counter() - t_ev0) * 1000.0
                 b_rows = self._parse_ndjson(b_res.stdout)
@@ -392,7 +441,10 @@ class GpuHarnessBackend:
                     if row.get("kind") == "error":
                         raise DeviceFaultError(f"GPU bench error: {row}")
                 if b_res.returncode != 0:
-                    return EvalResult(genome.key(), sha, "rejected_error", f"bench_exit_{b_res.returncode}", None, None, True, compile_ms, eval_ms)
+                    return EvalResult(
+                        genome.key(), sha, "rejected_error", f"bench_exit_{b_res.returncode}",
+                        None, None, True, compile_ms, eval_ms, telemetry=last_tel,
+                    )
 
             target_shape = f"{self.M}x{self.K}"
             samples_us = [
@@ -404,12 +456,17 @@ class GpuHarnessBackend:
                 and float(row.get("iters", 0)) > 0
             ]
             if not samples_us:
-                return EvalResult(genome.key(), sha, "rejected_error", "missing_bench_samples", None, None, True, compile_ms, eval_ms)
+                return EvalResult(
+                    genome.key(), sha, "rejected_error", "missing_bench_samples",
+                    None, None, True, compile_ms, eval_ms, telemetry=last_tel,
+                )
 
             median_us = statistics.median(samples_us)
             gb_s = self.bytes_160 / (median_us * 1e3)
             paired_us = self._time_paired_baseline() if self.interleave_baseline else None
-            return EvalResult(genome.key(), sha, "ok", "ok", median_us, gb_s, True, compile_ms, eval_ms, paired_us)
+            return EvalResult(
+                genome.key(), sha, "ok", "ok", median_us, gb_s, True, compile_ms, eval_ms, paired_us, last_tel
+            )
 
     def verify_multiseed(self, genome: Genome, seeds: Sequence[int] = (101, 202, 303)) -> tuple[bool, str]:
         """Run --test-only across multiple data seeds for winner verification."""
@@ -429,7 +486,7 @@ class GpuHarnessBackend:
                 if self._has_shape_flag:
                     cmd.extend(["--shape", str(self.M), str(self.K)])
                 try:
-                    t_res = subprocess.run(cmd, capture_output=True, text=True, timeout=60, check=False)
+                    t_res, _ = self._run_harness(cmd, timeout=60)
                 except subprocess.TimeoutExpired as exc:
                     raise DeviceFaultError(f"Multiseed verify timeout on seed={pseed}") from exc
                 rows = self._parse_ndjson(t_res.stdout)
@@ -530,7 +587,7 @@ class BudgetedEvaluator:
             if res.elapsed_us is not None and res.paired_baseline_us and res.paired_baseline_us > 0
             else None
         )
-        return {
+        rec = {
             "eval_idx": self.evals_used,
             "method": self.method,
             "seed": self.seed,
@@ -550,3 +607,6 @@ class BudgetedEvaluator:
             "eval_ms": round(res.eval_ms, 2),
             "genome": genome.to_dict(),
         }
+        if res.telemetry is not None:
+            rec["telemetry"] = res.telemetry
+        return rec

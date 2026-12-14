@@ -21,6 +21,7 @@ SCRIPTS_DIR = REPO_ROOT / "scripts"
 if str(SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPTS_DIR))
 
+import gpu_telemetry  # noqa: E402
 from paths import ARTIFACTS_DIR, LLM_ASM_DIR, find_tool  # noqa: E402
 
 LLM_DENSE_DIR = LLM_ASM_DIR / "00-engine" / "kernels" / "sm86" / "dense"
@@ -720,6 +721,175 @@ class SearchOfflineTests(unittest.TestCase):
         self.assertEqual(len(seen_cmds), 3)
         for seed, cmd in zip((101, 202, 303), seen_cmds):
             self.assertEqual(cmd[1:], ["--test-only", "--seed", str(seed), "--shape", "5120", "25600"])
+
+    def test_gpu_harness_records_telemetry_around_every_call(self) -> None:
+        sample_reading = {
+            "utc": "2026-12-14T06:30:00Z",
+            "sm_clock_mhz": 1777,
+            "mem_clock_mhz": 7501,
+            "temp_c": 52,
+            "power_w": 110.0,
+            "pstate": "P2",
+            "util_pct": 95,
+            "throttle_reasons": "0x0000000000000000",
+        }
+
+        def _fake_subprocess(cmd, **kwargs):
+            del kwargs
+            stdout = "\n".join(
+                [
+                    json.dumps({"kind": "parity", "name": "shape", "pass": True, "canary_ok": True}),
+                    json.dumps({"kind": "repeat", "name": "rep_4w", "bit_exact": True, "canary_ok": True}),
+                    json.dumps({"kind": "bench", "shape": "5120x25600", "variant": "4w", "iters": 32, "elapsed_ns": 8000000}),
+                ]
+            )
+            return subprocess.CompletedProcess(cmd, 0, stdout=stdout, stderr="")
+
+        def _make_backend(record_telemetry: bool) -> GpuHarnessBackend:
+            b = GpuHarnessBackend.__new__(GpuHarnessBackend)
+            b.M, b.K, b.variant = 5120, 25600, "4w"
+            b.l2_mb, b.iters, b.rounds = 3, 32, 4
+            b.parity_seeds = (101,)
+            b.bytes_160 = 1
+            b.harness_dir = REPO_ROOT / "harness"
+            b.build_dir = b.harness_dir / "build"
+            b.interleave_baseline = True
+            b.paired_rounds = 2
+            b.record_telemetry = record_telemetry
+            b.telemetry_log = []
+            b._has_seed_flag = True
+            b._has_shape_flag = True
+            return b
+
+        b_on = _make_backend(record_telemetry=True)
+        eval_kw = {"prebuilt_obj": Path("cand.o"), "prebuilt_sha": "deadbeef", "compile_ms_override": 1.0}
+        with (
+            mock.patch("search.evaluator.assemble_candidate", return_value=(True, Path("cand.o"), {}, "deadbeef", "ok")),
+            mock.patch.object(b_on, "_link_executable", return_value=(True, "", 1.0)),
+            mock.patch.object(b_on, "_get_baseline_exe", return_value=Path("base_exe")),
+            mock.patch("search.evaluator.subprocess.run", side_effect=_fake_subprocess),
+            mock.patch("search.evaluator.gpu_telemetry.sample", return_value=sample_reading) as mock_sample,
+        ):
+            res = b_on.evaluate(Genome.baseline(), **eval_kw)
+            ms_ok, _ = b_on.verify_multiseed(Genome.baseline(), seeds=(101, 202))
+            health_ok = b_on._check_device_health()
+
+        self.assertEqual(res.status, "ok")
+        self.assertIsNotNone(res.telemetry)
+        assert res.telemetry is not None
+        self.assertEqual(res.telemetry["before"]["sm_clock_mhz"], 1777)
+        self.assertEqual(res.telemetry["after"]["pstate"], "P2")
+        self.assertTrue(ms_ok)
+        self.assertTrue(health_ok)
+        self.assertEqual(len(b_on.telemetry_log), 5)
+        self.assertEqual(mock_sample.call_count, 10)
+
+        b_off = _make_backend(record_telemetry=False)
+        with (
+            mock.patch("search.evaluator.assemble_candidate", return_value=(True, Path("cand.o"), {}, "deadbeef", "ok")),
+            mock.patch.object(b_off, "_link_executable", return_value=(True, "", 1.0)),
+            mock.patch.object(b_off, "_get_baseline_exe", return_value=Path("base_exe")),
+            mock.patch("search.evaluator.subprocess.run", side_effect=_fake_subprocess),
+            mock.patch("search.evaluator.gpu_telemetry.sample", return_value=sample_reading) as mock_sample_off,
+        ):
+            res_off = b_off.evaluate(Genome.baseline(), **eval_kw)
+
+        self.assertEqual(res_off.status, "ok")
+        self.assertIsNone(res_off.telemetry)
+        self.assertEqual(mock_sample_off.call_count, 0)
+
+    def test_run_search_gpu_telemetry_refusal_and_summary(self) -> None:
+        reading_before = {
+            "utc": "2026-12-14T06:31:00Z",
+            "sm_clock_mhz": 210,
+            "mem_clock_mhz": 405,
+            "temp_c": 30,
+            "power_w": 12.0,
+            "pstate": "P8",
+            "util_pct": 0,
+            "throttle_reasons": "0x0000000000000001",
+        }
+        reading_after = {
+            "utc": "2026-12-14T06:31:01Z",
+            "sm_clock_mhz": 1777,
+            "mem_clock_mhz": 7501,
+            "temp_c": 54,
+            "power_w": 118.5,
+            "pstate": "P2",
+            "util_pct": 98,
+            "throttle_reasons": "0x0000000000000000",
+        }
+        pair = {"before": reading_before, "after": reading_after}
+
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_dir = Path(tmp)
+            refused_dir = tmp_dir / "refused_gpu"
+            with mock.patch("search.run_search.gpu_telemetry.require", side_effect=RuntimeError("no gpu")):
+                with self.assertRaises(RuntimeError):
+                    run_search_main(["--mode", "gpu", "--budget", "2", "--out-dir", str(refused_dir)])
+            self.assertFalse(refused_dir.exists())
+
+            real_mock = MockBackend(M=5120, K=25600, variant="4w", seed=101)
+
+            class _TelemetryBackend:
+                def __init__(self) -> None:
+                    self.telemetry_log: list[dict] = []
+
+                def evaluate(self, genome, **kwargs):
+                    del kwargs
+                    r = real_mock.evaluate(genome)
+                    self.telemetry_log.append(pair)
+                    return replace(r, telemetry=pair)
+
+                def verify_multiseed(self, genome, seeds=(101, 202, 303)):
+                    del genome
+                    for _ in seeds:
+                        self.telemetry_log.append(pair)
+                    return True, "ok"
+
+            out_dir = tmp_dir / "gpu_tel"
+            with (
+                mock.patch(
+                    "search.run_search.gpu_telemetry.require",
+                    return_value={"source": "nvml", "reading": reading_before, "nvml": "agrees with nvidia-smi"},
+                ),
+                mock.patch("search.run_search.gpu_telemetry.source", return_value="nvml"),
+                mock.patch("search.run_search._build_backend", side_effect=lambda *a, **kw: _TelemetryBackend()),
+                mock.patch("sys.stdout", new=io.StringIO()),
+            ):
+                rc = run_search_main(
+                    [
+                        "--mode",
+                        "gpu",
+                        "--methods",
+                        "random",
+                        "--seeds",
+                        "101",
+                        "--pipelines",
+                        "wx_xds_pp,wx_xds_pp_split",
+                        "--budget",
+                        "3",
+                        "--out-dir",
+                        str(out_dir),
+                    ]
+                )
+
+            self.assertEqual(rc, 0)
+            summary = json.loads((out_dir / "summary.json").read_text(encoding="utf-8"))
+            tel = summary["telemetry"]
+            self.assertIsNotNone(tel)
+            self.assertEqual(tel["source"], "nvml")
+            self.assertEqual(tel["baseline"]["calls"], 1)
+            self.assertEqual(tel["search"]["calls"], 3)
+            self.assertEqual(tel["multiseed"]["calls"], 3)
+            self.assertEqual(tel["all"]["calls"], 7)
+            self.assertIn("nvml", gpu_telemetry.describe(tel))
+            trace_rows = [
+                json.loads(line) for line in (out_dir / "random_seed101.jsonl").read_text(encoding="utf-8").splitlines()
+            ]
+            self.assertEqual(len(trace_rows), 3)
+            for row in trace_rows:
+                self.assertEqual(row["telemetry"], pair)
 
 
 if __name__ == "__main__":
