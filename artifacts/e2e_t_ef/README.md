@@ -210,10 +210,13 @@ decode time.
 
 **The driver of the main run is a draft.** `three_arms.py` takes three or four binaries and,
 per model, makes one call of every engine outside the bench on the synthesized prompt of the
-bench (`--bench-pp`, `--tokens`) or on a fixed prompt (`--parity-prompt`), and compares the
-token sequences with the stock engine's; then blocks of one call per engine, the order inside a
-block turning ABC, BCA, CAB from block to block with three engines, and ABCD, BADC, CDAB, DCBA
-with four. The summary holds per engine the median, the least and the greatest of prefill and of
+bench (`--bench-pp`, `--tokens`, `--seed`) or on a fixed prompt (`--parity-prompt`); the token
+sequences go against the stock engine's under the criteria written below. Then one warm-up call
+of the stock engine, and blocks of one call per engine. The order inside a block turns through
+orders in which every engine stands once in each place and every pair of neighbours occurs as
+often as every other, since one call heats the card for the next: all six permutations with
+three engines, ABDC, BCAD, CDBA, DACB with four (a Williams square; the driver checks the
+balance). The summary holds per engine the median, the least and the greatest of prefill and of
 decode time and, block by block, the difference of each other engine against the stock engine in
 percent of the stock engine; every call is in `calls.jsonl`. It has been dry-run on fake engines
 only, with three and with four, and its design is to be fixed by the registration before it
@@ -251,6 +254,19 @@ three calls exited normally, with no Xid line; 10.4 s of wall time in all.
 
 The generated ids are in `sanity_arm_a/calls.jsonl`; the same call on the other arms is to give
 theirs, and `sanity_compare.py` sets them against these, call by call and model by model.
+
+**The criterion for those calls, written before the first of them** (the proposal of one
+reviewer in the group, seconded by another; no arm but A has been called on the GPU at the time
+of writing):
+
+- **Held:** B against A, and D against C, the same ids token for token. B has A's dispatcher and
+  kernels that the search found equal to the stock kernels' output bit for bit on every shape it
+  compared them on (the record of Stage C); D has C's dispatcher and B's kernels. Anything else
+  is a stop.
+- **Recorded, not held:** C against A, and D against B: the length of the common prefix of the
+  ids. The rule of Stage B moves shapes from the four-warp kernel to the one-warp kernel, and the
+  two sum in different orders, so their outputs need not be the same bits; whether they are, on
+  the shapes of these files, is what the pair mode of the harness below is for.
 
 ## The stock engine against itself: `shakedown_a_tg128/`, `shakedown_a_tg512/`
 

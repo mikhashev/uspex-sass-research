@@ -7,12 +7,17 @@ DRAFT, written before the registration of the end-to-end check: nothing in it is
 the registration says so. Per model, in this order:
 
   parity   one call of every engine outside the bench, on the synthesized prompt of the bench
-           (`--bench-pp`), token ids printed (`--tokens`), the stock engine's `A` taken as the
-           reference; the token sequences are compared and the first difference is reported;
-  timed    blocks of one call per engine; the order of the engines inside a block turns from
-           block to block, ABC, BCA, CAB with three engines and ABCD, BADC, CDAB, DCBA with
-           four, so that every engine stands once in each place; every call is one run of the
-           engine's bench (`--bench-pp`, `--bench-tg`);
+           (`--bench-pp`) or on a fixed prompt, token ids printed (`--tokens`), the stock
+           engine's `A` taken as the reference. B against A (and D against C with a fourth
+           engine) must give the same ids: same kernels by bytes or same dispatcher. C against A
+           (and D against B) is recorded, not held: the rule moves shapes from the four-warp
+           kernel to the one-warp kernel, which sums in another order;
+  timed    one warm-up call of the stock engine, then blocks of one call per engine. The order
+           inside a block turns through orders in which every engine stands once in each place
+           and every pair of neighbours occurs as often as every other, since one call heats the
+           card for the next: all six permutations with three engines, and ABDC, BCAD, CDBA,
+           DACB with four; every call is one run of the engine's bench (`--bench-pp`,
+           `--bench-tg`);
   summary  per engine the median, the least and the greatest of prefill and of decode time;
            per block the difference of each other engine against the stock engine, in percent
            of the stock engine; every call is kept in calls.jsonl, failed ones too.
@@ -37,6 +42,7 @@ import statistics
 import subprocess
 import sys
 import time
+from collections import Counter
 from pathlib import Path
 
 from shakedown import PERF, spread, without_paths
@@ -49,9 +55,25 @@ import gpu_telemetry  # noqa: E402
 from stage_c_common import _utc_now, open_run_log, stage_provenance  # noqa: E402
 
 NAMES = ("A", "B", "C", "D")
-# With three engines a design of three orders, with four of four: every engine once in each place of a block.
-ORDERS = {3: (("A", "B", "C"), ("B", "C", "A"), ("C", "A", "B")),
-          4: (("A", "B", "C", "D"), ("B", "A", "D", "C"), ("C", "D", "A", "B"), ("D", "C", "B", "A"))}
+# Orders balanced for what stands next to what, since one call heats the card for the next:
+# every engine once in each place of an order, and every ordered pair of neighbours as often
+# as every other. With four engines a Williams square; with three, all six permutations (no
+# design of three orders is balanced).
+ORDERS = {3: (("A", "B", "C"), ("B", "C", "A"), ("C", "A", "B"), ("A", "C", "B"), ("B", "A", "C"), ("C", "B", "A")),
+          4: (("A", "B", "D", "C"), ("B", "C", "A", "D"), ("C", "D", "B", "A"), ("D", "A", "C", "B"))}
+# What the parity calls are held to, and only recorded for. An engine whose kernels are the
+# stock engine's by bytes and whose dispatcher is the same must give the stock engine's tokens;
+# an engine that moves shapes from the four-warp kernel to the one-warp kernel sums in another
+# order, and there the length of the common prefix is recorded.
+STRICT = {3: (("B", "A"),), 4: (("B", "A"), ("D", "C"))}
+RECORDED = {3: (("C", "A"),), 4: (("C", "A"), ("D", "B"))}
+
+
+def balanced(orders) -> bool:
+    names = sorted(orders[0])
+    places = all(sorted(order) == names for order in orders) and all(len({order[i] for order in orders}) == len(names) for i in range(len(names)))
+    pairs = Counter(a + b for order in orders for a, b in zip(order, order[1:]))
+    return places and len(pairs) == len(names) * (len(names) - 1) and len(set(pairs.values())) == 1
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
@@ -60,10 +82,11 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     p.add_argument("--models", type=Path, required=True)
     p.add_argument("--out-dir", type=Path, required=True)
     p.add_argument("--names", default="", help="model files to run, comma-separated; default: every .gguf of the folder, smallest first")
-    p.add_argument("--blocks", type=int, default=12, help="blocks of one call per engine per model; a multiple of the number of orders (three, or four with a fourth engine)")
+    p.add_argument("--blocks", type=int, default=12, help="blocks of one call per engine per model; a multiple of the number of orders (six with three engines, four with a fourth)")
     p.add_argument("--bench-pp", type=int, default=512)
     p.add_argument("--bench-tg", type=int, default=128)
     p.add_argument("--parity-tokens", type=int, default=128, help="tokens asked of every engine outside the bench")
+    p.add_argument("--parity-seed", type=int, default=42, help="the seed passed with --tokens")
     p.add_argument("--parity-prompt", default="", help="a fixed prompt for the parity calls, in place of the synthesized prompt of the bench")
     p.add_argument("--gpu", type=int, default=0)
     p.add_argument("--timeout", type=float, default=600.0)
@@ -139,10 +162,10 @@ def engines_record(arms: dict[str, Path]) -> dict:
 
 
 def parity(arms: dict[str, Path], model: Path, args: argparse.Namespace, redact: list[Path], rows) -> dict:
-    """One call of every engine outside the bench; the token sequences against the stock engine's."""
+    """One call of every engine outside the bench: every engine against the stock engine's tokens, and the criteria on top."""
     prompt = ["-p", args.parity_prompt] if args.parity_prompt else ["--bench-pp", str(args.bench_pp)]
-    setting = ["-m", str(model), "--gpu", str(args.gpu), *prompt, "--tokens", "-n", str(args.parity_tokens)]
-    tokens, out = {}, {}
+    setting = ["-m", str(model), "--gpu", str(args.gpu), *prompt, "--tokens", "--seed", str(args.parity_seed), "-n", str(args.parity_tokens)]
+    tokens, exits, out = {}, {}, {}
     for name in arms:
         row = clean(run(arms[name], setting, args.timeout), *redact)
         ids = token_ids(row.pop("stdout"))
@@ -150,7 +173,7 @@ def parity(arms: dict[str, Path], model: Path, args: argparse.Namespace, redact:
         rows.write(json.dumps({"kind": "parity", "model": model.name, "arm": name, "setting": without_paths(" ".join(setting), *redact),
                                "token_ids": ids, **row}) + "\n")
         rows.flush()
-        tokens[name] = ids
+        tokens[name], exits[name] = ids, row["returncode"]
         print(f"parity {name}: exit {row['returncode']}, {len(ids)} tokens", flush=True)
     for name in arms:
         same = tokens[name] == tokens["A"]
@@ -161,25 +184,43 @@ def parity(arms: dict[str, Path], model: Path, args: argparse.Namespace, redact:
             how = f"first difference at token {d['first_difference']}" if d["first_difference"] is not None else \
                 f"the common part is equal and {abs(d['tokens_more'])} tokens {'more' if d['tokens_more'] > 0 else 'fewer'} than A"
             print(f"parity {name}: DIFFERENT from A: {how}", flush=True)
-    return out
+    criteria = {}
+    for kind, pairs in (("strict", STRICT[len(arms)]), ("recorded", RECORDED[len(arms)])):
+        criteria[kind] = []
+        for arm, against in pairs:
+            equal = exits[arm] == 0 and exits[against] == 0 and tokens[arm] == tokens[against]
+            criteria[kind].append({"arm": arm, "against": against, "equal": equal, **difference(tokens[arm], tokens[against])})
+    criteria["strict_hold"] = all(c["equal"] for c in criteria["strict"])
+    print(f"parity criteria: strict {[(c['arm'], c['against'], c['equal']) for c in criteria['strict']]}, hold: {criteria['strict_hold']}; "
+          f"recorded {[(c['arm'], c['against'], c['first_difference']) for c in criteria['recorded']]}", flush=True)
+    return {"against_A": out, "criteria": criteria}
 
 
 def timed(arms: dict[str, Path], model: Path, args: argparse.Namespace, redact: list[Path], rows) -> list[dict]:
-    """The blocks of one call per engine; every call kept."""
+    """One warm-up call of the stock engine, then the blocks of one call per engine; every call kept."""
     setting = ["-m", str(model), "--gpu", str(args.gpu), "--bench-pp", str(args.bench_pp), "--bench-tg", str(args.bench_tg)]
     orders, blocks = ORDERS[len(arms)], []
+
+    def call_of(name: str) -> dict:
+        row = clean(run(arms[name], setting, args.timeout), *redact)
+        row.pop("stdout")
+        perf = PERF.search(row.pop("stderr"))
+        row["perf"] = None if perf is None else {"prefill_tokens": int(perf[1]), "prefill_ms": float(perf[2]), "prefill_tps": float(perf[3]),
+                                                 "decode_tokens": int(perf[4]), "decode_ms": float(perf[5]), "decode_tps": float(perf[6])}
+        return row
+
+    # The first call after the load is slower than the rest: one call of the stock engine before the first block, kept and in no table.
+    warm = call_of("A")
+    rows.write(json.dumps({"kind": "warmup", "model": model.name, "arm": "A", **warm}) + "\n")
+    rows.flush()
+    print(f"warm-up A: exit {warm['returncode']}, wall {warm['wall_s']:7.3f} s, {warm['perf']}", flush=True)
     for i in range(args.blocks):
         order = orders[i % len(orders)]
         block = {"block": i + 1, "order": list(order), "calls": {}}
         for name in order:
-            row = clean(run(arms[name], setting, args.timeout), *redact)
-            row.pop("stdout")
-            perf = PERF.search(row.pop("stderr"))
-            row["perf"] = None if perf is None else {"prefill_tokens": int(perf[1]), "prefill_ms": float(perf[2]), "prefill_tps": float(perf[3]),
-                                                     "decode_tokens": int(perf[4]), "decode_ms": float(perf[5]), "decode_tps": float(perf[6])}
+            row = block["calls"][name] = call_of(name)
             rows.write(json.dumps({"kind": "timed", "model": model.name, "block": i + 1, "arm": name, **row}) + "\n")
             rows.flush()
-            block["calls"][name] = row
             print(f"block {i + 1:3} {''.join(order)} {name}: exit {row['returncode']}, wall {row['wall_s']:7.3f} s, {row['perf']}", flush=True)
         blocks.append(block)
     return blocks
@@ -220,6 +261,8 @@ def main(argv: list[str] | None = None) -> int:
         raise FileExistsError(f"Output directory already exists: {args.out_dir}")
     arms = {name: path.resolve() for name, path in arms_of(args.arm).items()}
     orders = ORDERS[len(arms)]
+    if not balanced(orders):
+        raise ValueError("the orders are not balanced")
     if args.blocks % len(orders):
         raise ValueError(f"--blocks must be a multiple of {len(orders)} for the orders to balance; got {args.blocks}")
     models = sorted((args.models.resolve() / n for n in args.names.split(",") if n), key=lambda p: p.name) if args.names \
@@ -237,9 +280,10 @@ def main(argv: list[str] | None = None) -> int:
     with open_run_log(args.out_dir, recorded_argv, utc_start, provenance):
         print(json.dumps({"purpose": f"{len(arms)} engines on the engine's bench: the stock engine and the engines compared with it", "orders": [list(o) for o in orders],
                           "draft": True, "gpu": gpu, "engines": provenance["engines"], "setting": {"gpu": args.gpu, "bench_pp": args.bench_pp, "bench_tg": args.bench_tg,
-                          "parity_tokens": args.parity_tokens, "parity_prompt": args.parity_prompt or None, "blocks": args.blocks}, "models": [m.name for m in models]}, indent=1))
+                          "parity_tokens": args.parity_tokens, "parity_seed": args.parity_seed, "parity_prompt": args.parity_prompt or None, "blocks": args.blocks}, "models": [m.name for m in models]}, indent=1))
         summary = {"stage": "e2e_arms_draft", "utc_start": utc_start, "engines": provenance["engines"],
-                   "setting": {"gpu": args.gpu, "bench_pp": args.bench_pp, "bench_tg": args.bench_tg, "parity_tokens": args.parity_tokens, "parity_prompt": args.parity_prompt or None, "blocks": args.blocks}, "orders": [list(o) for o in orders],
+                   "setting": {"gpu": args.gpu, "bench_pp": args.bench_pp, "bench_tg": args.bench_tg, "parity_tokens": args.parity_tokens, "parity_seed": args.parity_seed, "parity_prompt": args.parity_prompt or None, "blocks": args.blocks},
+                   "orders": [list(o) for o in orders], "strict": [list(x) for x in STRICT[len(arms)]], "recorded": [list(x) for x in RECORDED[len(arms)]],
                    "models": {}}
         rows_path = args.out_dir / "calls.jsonl"
         with rows_path.open("w", encoding="utf-8") as rows:
