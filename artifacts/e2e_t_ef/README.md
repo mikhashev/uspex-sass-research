@@ -340,7 +340,8 @@ and the entry code differs by the option and by one branch. Nothing beyond SSE2 
 Built for SSE2 with the stock kernels (`harness/build/pair/`, sha256 `d8f1a5c9…`) and with the
 kernels of the candidate (`harness/build/pair_t_ef/`, sha256 `c11c653f…`, its two kernels of 3328
 and 3584 bytes). **Not run**: it takes the GPU, and the word for it has not been given. Seconds,
-when it is.
+when it is. `pair_bitwise.py` runs both packs, keeps what they printed, and sets their records
+side by side; it has been dry-run on fake harnesses only.
 
 ## The grid of Stage B with the kernels of the candidate: `crossover/`
 
