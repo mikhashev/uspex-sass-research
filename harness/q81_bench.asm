@@ -2339,7 +2339,7 @@ _start:
     lea     rsi, [rel arg_regs]
     call    str_eq
     test    eax, eax
-    jz      .chk_shape
+    jz      .chk_pair
     inc     r14
     cmp     r14, r12
     jae     args_bad             ; the value is missing
