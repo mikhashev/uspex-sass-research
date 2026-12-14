@@ -14,7 +14,9 @@ prints on the streams the engine prints on, for dry-runs; `test_three_arms.py` a
 records of step 0 and to dry-runs. `profile_decode.py` drives the decode profile on a profiling
 build of the engine (made once; its section is the last one), `stand_in_profile_engine.py` is
 its stand-in and `test_profile_decode.py` holds it to the record format of the engine and to
-dry-runs. `ci_steps.sh` runs, in a worktree of a clone of the engine's repository, the steps of
+dry-runs; `profile_bandwidth.py` reads from the profile what each kernel is bound by, and
+`profile_compare.py` sets two arms of a profile side by side, by time and by the tokens
+generated. `ci_steps.sh` runs, in a worktree of a clone of the engine's repository, the steps of
 that repository's CI that this host can run and hashes every built file; `snapshots_compare.py`
 sets two such runs against each other.
 The main run (`main_run/`) is the registered end-to-end check, completed; the rest is not registered.
@@ -795,7 +797,11 @@ where the time goes and are not the speed of the engine.
 
 It is dry-run on a stand-in that writes the records in the format the engine's source has, with
 a kernel pack the test assembles, so that the names are read with `nm` as in a run; the reader
-is held to figures worked out by hand.
+is held to figures worked out by hand. One binary can be run under a second name with other
+words on its command line (`--arm F=<binary> --engine-arg F=--kv-fp16`), which is how the same
+engine is read two ways; `profile_compare.py <folder> --a C --b F` prints two arms side by
+side: the step, the stages and the kernels that differ, the decode time of the engine's own
+perf block, and whether the two generated the same tokens.
 
 **The run**, on the word for it: started at 18:01:18Z, over at 18:02:24Z, the tree clean at
 `de0d57d` with `--require-clean`, the exit code 0, no stop. Twelve calls, two engines, three

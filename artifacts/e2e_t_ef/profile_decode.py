@@ -24,13 +24,17 @@ unordered or has no decode steps.
 Usage: profile_decode.py --arm A=<asm-llm-gpu> [--arm C=<asm-llm-gpu>] --models <dir>
                          --names <a.gguf,b.gguf,...> --layers 28,28,36 [--rounds 2]
                          [--bench-pp 512 --tokens 128 --seed 42] [--gpu 0] --out-dir <dir>
-                         [--require-clean]
+                         [--engine-arg NAME=<words>]... [--keep-stdout] [--require-clean]
 
 The engines are built by `make -C 00-engine/kernels/sm86/dense BUILD=build/profile
 SASS_DEFINES=-DPROFILE_QMD SSE2=1` in the checkout of an arm; the binary is given here out of
 the folder of that build, where the kernel pack lies next to it. With `--require-clean` the run
 is refused, before its folder exists, unless the tree is clean and the checkout of every engine
 is clean. The exit code is 0 when every call was made and read, and 3 when the run stopped.
+
+One binary can be run under a second name with other words on its command line, `--arm F=<binary>
+--engine-arg F=--kv-fp16`: the two arms are then the same engine two ways, read side by side.
+What the engine prints as text is kept as it came, `<call>.stdout.bin`, with `--keep-stdout`.
 """
 
 from __future__ import annotations
@@ -40,6 +44,7 @@ import hashlib
 import json
 import os
 import re
+import shlex
 import statistics
 import struct
 import subprocess
@@ -71,6 +76,8 @@ SCRIPT = 'exec "$0" "$@" 3>"$TRACE" 4>"$SELECT" 2>"$STDERR"'
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     p.add_argument("--arm", action="append", required=True, metavar="NAME=BINARY", help="a profiling build, as many as wanted, as A=..., C=...")
+    p.add_argument("--engine-arg", action="append", default=[], metavar="NAME=WORDS", help="words added to the command line of the engine of arm NAME, once for an arm given: F=--kv-fp16")
+    p.add_argument("--keep-stdout", action="store_true", help="keep what the engine prints as text, <call>.stdout.bin, beside its descriptors")
     p.add_argument("--models", type=Path, required=True)
     p.add_argument("--names", required=True, help="model files to run, comma-separated, smallest first")
     p.add_argument("--layers", required=True, help="the layers of every file, comma-separated, in the order of --names")
@@ -93,6 +100,17 @@ def arms_of(values: list[str]) -> dict[str, Path]:
         if not ARM.match(name) or not path or name in out:
             raise ValueError(f"--arm takes NAME=BINARY with NAME one capital letter, once each; got {value!r}")
         out[name] = Path(path)
+    return dict(sorted(out.items()))
+
+
+def engine_args_of(values: list[str], arms: dict) -> dict[str, list[str]]:
+    """The words added to the command line of an engine, by the name of its arm, in alphabetical order."""
+    out: dict[str, list[str]] = {}
+    for value in values:
+        name, _, text = value.partition("=")
+        if not ARM.match(name) or name not in arms or name in out or not text.strip():
+            raise ValueError(f"--engine-arg takes NAME=WORDS, once, for an arm given with --arm, NAME one capital letter; got {value!r}")
+        out[name] = shlex.split(text)
     return dict(sorted(out.items()))
 
 
@@ -231,12 +249,13 @@ def table(title: str, values: dict, share: dict, launches: dict | None = None) -
     return out
 
 
-def one_call(engine: Path, model: Path, args: argparse.Namespace, stems: dict, log: three_arms.KernelLog, since: float) -> dict:
-    """One call of the engine, its descriptors kept in the folder; the GPU is read before and after it. A call that does not end in time stops the run."""
+def one_call(engine: Path, model: Path, args: argparse.Namespace, stems: dict, log: three_arms.KernelLog, since: float, extra: tuple = ()) -> dict:
+    """One call of the engine, its descriptors kept in the folder; the GPU is read before and after it. A call that does not end in time stops the run.
+    `extra` goes on the command line of the engine after the driver's own words."""
     before = gpu_telemetry.sample()
     start = time.monotonic()
     env = dict(os.environ, TRACE=str(stems["trace"]), SELECT=str(stems["select"]), STDERR=str(stems["stderr"]))
-    arguments = ["-m", str(model), "--gpu", str(args.gpu), "--bench-pp", str(args.bench_pp), "--tokens", "--seed", str(args.seed), "-n", str(args.tokens)]
+    arguments = ["-m", str(model), "--gpu", str(args.gpu), "--bench-pp", str(args.bench_pp), "--tokens", "--seed", str(args.seed), "-n", str(args.tokens), *extra]
     try:
         # what the engine prints as text need not be well-formed UTF-8, so its stdout is kept as a hash and a length
         proc = subprocess.run(["sh", "-c", SCRIPT, str(engine), *arguments], capture_output=True, env=env, stdin=subprocess.DEVNULL,
@@ -256,6 +275,8 @@ def one_call(engine: Path, model: Path, args: argparse.Namespace, stems: dict, l
     if not PERF.search(stderr):
         raise three_arms.Stop(f"{engine.name} printed no perf block on {model.name}: {stderr[-300:]!r}", model=model.name)
     perf = PERF.search(stderr)
+    if args.keep_stdout:
+        stems["stdout"].write_bytes(proc.stdout)
     return {"returncode": proc.returncode, "wall_s": round(wall, 3), "telemetry": {"before": before, "after": after},
             "perf": {"prefill_tokens": int(perf[1]), "prefill_ms": float(perf[2]), "decode_tokens": int(perf[4]), "decode_ms": float(perf[5])},
             "stdout_bytes": len(proc.stdout), "stdout_sha256": hashlib.sha256(proc.stdout).hexdigest(),
@@ -269,6 +290,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.out_dir.exists():
         raise FileExistsError(f"Output directory already exists: {args.out_dir}")
     arms = {name: path.resolve() for name, path in arms_of(args.arm).items()}
+    engine_args = engine_args_of(args.engine_arg, arms)
     models = models_of(args)
     missing = [str(m) for m, _ in models if not m.is_file()] + [str(e.with_name("kernels_sm86.o")) for e in arms.values() if not e.with_name("kernels_sm86.o").is_file()]
     if missing:
@@ -289,7 +311,7 @@ def main(argv: list[str] | None = None) -> int:
     gpu = gpu_telemetry.require()
     redact = [*arms.values(), args.models.resolve(), args.out_dir.resolve()]
     recorded_argv = [without_paths(a, *redact) for a in raw_argv]
-    setting = {"gpu": args.gpu, "bench_pp": args.bench_pp, "tokens": args.tokens, "seed": args.seed, "rounds": args.rounds}
+    setting = {"gpu": args.gpu, "bench_pp": args.bench_pp, "tokens": args.tokens, "seed": args.seed, "rounds": args.rounds, "engine_args": engine_args}
 
     args.out_dir.mkdir(parents=True)
     with tempfile.TemporaryDirectory() as tmp:          # the journal's own output stays here: it carries the name of the host
@@ -310,8 +332,8 @@ def main(argv: list[str] | None = None) -> int:
                         for round_no in range(args.rounds):
                             for name in (list(arms) if round_no % 2 == 0 else list(arms)[::-1]):
                                 stem = args.out_dir / f"{model.stem}.{name}{round_no + 1}"
-                                stems = {key: Path(f"{stem}.{ext}") for key, ext in (("trace", "fd3.bin"), ("select", "fd4.bin"), ("stderr", "stderr.txt"))}
-                                row = one_call(arms[name], model, args, stems, log, since)
+                                stems = {key: Path(f"{stem}.{ext}") for key, ext in (("trace", "fd3.bin"), ("select", "fd4.bin"), ("stderr", "stderr.txt"), ("stdout", "stdout.bin"))}
+                                row = one_call(arms[name], model, args, stems, log, since, tuple(engine_args.get(name, ())))
                                 row.update({"arm": name, "round": round_no + 1, "model": model.name, "trace": stems["trace"].name})
                                 try:
                                     row["read"] = read_trace(stems["trace"].read_bytes(), packs[name], layers)
@@ -337,7 +359,8 @@ def main(argv: list[str] | None = None) -> int:
         report.append(f"\n== {model['file']}")
         for name, e in model["engines"].items():
             report.append(f"    {name}: {e['step_us']['mean']:.0f} us a decode step, embedding to the last kernel (profiled; by call {e['step_us_by_call']}); "
-                          f"{e['records_per_step']} kernels a step, {e['decode_steps']} steps read in {e['calls']} call(s)")
+                          f"{e['records_per_step']} kernels a step, {e['decode_steps']} steps read in {e['calls']} call(s)"
+                          + (f"; with {' '.join(setting['engine_args'][name])}" if name in setting["engine_args"] else ""))
         for name, e in model["engines"].items():
             report += table(f"    {name}, by stage", e["stage_us"], e["stage_share_pct"])
         for name, e in model["engines"].items():

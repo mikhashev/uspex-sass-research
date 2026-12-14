@@ -10,7 +10,8 @@ the host took to select a token, eight bytes a step. The offsets are those of a 
 A decode step takes, in nanoseconds: embedding 500, then per layer RMSNorm 1000, Q, K and V 2000, RoPE 500,
 attention 800, RMSNorm 1000, Gate and Up 3000, SwiGLU 700, Down 2500; then RMSNorm 1000, LM head 4000, argmax
 600. FAKE_LAYERS sets the layers (2), FAKE_PREFILL_CHAINS the chains of the prefill (2). With
-FAKE_TRACE_BROKEN set, the stamps of one chain go backwards, as a trace that cannot be read.
+FAKE_TRACE_BROKEN set, the stamps of one chain go backwards, as a trace that cannot be read. A call
+with `--kv-fp16` on its command line takes 400 ns, not 800, for attention: the engine's option made visible.
 
 Usage: a wrapper per engine, `FAKE_ARM=A exec python3 stand_in_profile_engine.py "$@"`, given to the driver
 in place of the engine's binary, with a kernel pack next to it.
@@ -51,10 +52,11 @@ def pack_source() -> str:
     return "\n".join(["section .rodata"] + [f"global {name}\n{name}: times {size} db 0" for name, size in KERNELS]) + "\n"
 
 
-def trace(layers: int, steps: int, prefill: int, broken: bool) -> bytes:
+def trace(layers: int, steps: int, prefill: int, broken: bool, cache_half: bool = False) -> bytes:
     offsets_, out, stamp = offsets(), bytearray(), 10_000_000
+    step = [part if part[0] != "k_gqa" or not cache_half else ("k_gqa", 400) for part in STEP]
     chains = [[("k_embed_batch_q6_k", 9000), ("k_gemm_hmma", 20000), ("k_gemm_hmma", 20000), ("k_rmsnorm", 1000)]] * prefill
-    chains += [(STEP[:1] + STEP[1:] * layers + END) for _ in range(steps)]
+    chains += [(step[:1] + step[1:] * layers + END) for _ in range(steps)]
     for number, chain in enumerate(chains):
         for position, (name, took) in enumerate(chain):
             stamp += took
@@ -67,7 +69,7 @@ def main(argv: list[str]) -> int:
     code = stand_in_engine.main(argv)
     try:
         os.write(3, trace(int(os.environ.get("FAKE_LAYERS", "2")), int(argv[argv.index("-n") + 1]) if "-n" in argv else 64,
-                          int(os.environ.get("FAKE_PREFILL_CHAINS", "2")), bool(os.environ.get("FAKE_TRACE_BROKEN"))))
+                          int(os.environ.get("FAKE_PREFILL_CHAINS", "2")), bool(os.environ.get("FAKE_TRACE_BROKEN")), "--kv-fp16" in argv))
         os.write(4, struct.pack("<Q", 2500) * 8)
     except OSError:
         pass                                     # the descriptors are not open: a dry-run that reads nothing

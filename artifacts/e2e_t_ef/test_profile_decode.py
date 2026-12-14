@@ -14,6 +14,8 @@ Run from this folder: python3 -m unittest test_profile_decode
 
 from __future__ import annotations
 
+import contextlib
+import io
 import json
 import os
 import shutil
@@ -27,6 +29,7 @@ HERE = Path(__file__).resolve().parent
 if str(HERE) not in sys.path:
     sys.path.insert(0, str(HERE))
 
+import profile_compare  # noqa: E402
 import profile_decode  # noqa: E402
 import stand_in_profile_engine as stand_in  # noqa: E402
 
@@ -95,6 +98,13 @@ class Design(unittest.TestCase):
         for bad in (["c=x"], ["A=x", "A=y"], ["A"], ["AB=x"], [""]):
             with self.assertRaises(ValueError):
                 profile_decode.arms_of(bad)
+
+        arms = {"A": Path("x"), "C": Path("y")}
+        self.assertEqual(profile_decode.engine_args_of(["C=--kv-fp16", "A=--bench 2048 --raw"], arms), {"A": ["--bench", "2048", "--raw"], "C": ["--kv-fp16"]})
+        self.assertEqual(profile_decode.engine_args_of([], arms), {})
+        for bad in (["F=--kv-fp16"], ["A=--kv-fp16", "A=--raw"], ["a=--kv-fp16"], ["A"], ["A=   "]):
+            with self.assertRaises(ValueError):
+                profile_decode.engine_args_of(bad, arms)
 
         class Args:
             names, layers, models, rounds = "a.gguf,b.gguf", "28,36", Path("/m"), 2
@@ -179,6 +189,36 @@ class DryRun(unittest.TestCase):
         self.assertIn("A, by stage", text)
         self.assertIn("C, by kernel", text)
         self.assertIn("k_matvec_q4_k_q8_1_4w", text)
+
+    def test_the_same_engine_two_ways(self):
+        out = Path(self.folder.name) / "two-ways"
+        self.engines["F"] = self.engines["C"]                                  # the binary of C under another name
+        self.assertEqual(self.run_driver(out, arms=("C", "F"), rounds=1, extra=("--engine-arg", "F=--kv-fp16", "--keep-stdout")), 0)
+        rows = [json.loads(line) for line in (out / "calls.jsonl").read_text(encoding="utf-8").splitlines() if line.strip()]
+        self.assertEqual([(r["arm"], r["round"]) for r in rows], [("C", 1), ("F", 1)])
+        kept = [p for p in out.iterdir() if p.name.endswith(".stdout.bin")]
+        self.assertEqual(sorted(p.name for p in kept), ["tiny.C1.stdout.bin", "tiny.F1.stdout.bin"])   # the text of the engine is kept as it came
+        self.assertTrue(all(p.stat().st_size > 0 for p in kept))
+        self.assertTrue(all("stdout.bin" not in json.dumps(r) for r in rows))   # the rows of the calls are as before, and without a path
+        self.assertTrue(all(str(self.folder.name) not in json.dumps(r) for r in rows))
+        summary = json.loads((out / "summary.json").read_text(encoding="utf-8"))
+        self.assertEqual(summary["setting"]["engine_args"], {"F": ["--kv-fp16"]})
+        engines = summary["models"]["tiny.gguf"]["engines"]
+        self.assertEqual((engines["C"]["kernel_us"]["k_gqa"], engines["F"]["kernel_us"]["k_gqa"]), (1.6, 0.8))     # two layers a step
+        self.assertEqual((engines["C"]["step_us"]["mean"], engines["F"]["step_us"]["mean"]), (28.6, 27.8))
+        self.assertEqual(summary["provenance"]["engines"]["F"]["sha256"], summary["provenance"]["engines"]["C"]["sha256"])
+        self.assertIn("steps read in 1 call(s); with --kv-fp16", (out / "profile.txt").read_text(encoding="utf-8"))
+        printed = io.StringIO()
+        with contextlib.redirect_stdout(printed):
+            self.assertEqual(profile_compare.main([str(out), "--a", "C", "--b", "F"]), 0)          # the two arms side by side
+        lines = printed.getvalue().splitlines()
+        self.assertIn("      k_gqa                                                 1.60      0.80     -0.80", lines)
+        self.assertEqual(sum("the two generated the same 128 tokens" in line for line in lines), 1)
+        self.assertTrue(any("by kernel, us a step: 1 differ" in line for line in lines))
+        self.assertFalse((Path(self.folder.name) / "run-none").exists())
+        plain = Path(self.folder.name) / "plain"                             # without the option nothing of stdout is kept
+        self.assertEqual(self.run_driver(plain, arms=("C",), rounds=1), 0)
+        self.assertEqual([p.name for p in plain.iterdir() if p.name.endswith(".stdout.bin")], [])
 
     def test_a_trace_that_cannot_be_read_stops_the_run_and_what_came_before_stands(self):
         out = Path(self.folder.name) / "stopped"
