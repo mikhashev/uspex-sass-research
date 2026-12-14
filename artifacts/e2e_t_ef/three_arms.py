@@ -7,11 +7,13 @@ DRAFT, written before the registration of the end-to-end check: nothing in it is
 the registration says so. Per model, in this order:
 
   parity   one call of every engine outside the bench, on the synthesized prompt of the bench
-           (`--bench-pp`) or on a fixed prompt, token ids printed (`--tokens`), the stock
-           engine's `A` taken as the reference. B against A (and D against C with a fourth
-           engine) must give the same ids: same kernels by bytes or same dispatcher. C against A
-           (and D against B) is recorded, not held: the rule moves shapes from the four-warp
-           kernel to the one-warp kernel, which sums in another order;
+           (`--bench-pp`) or on a fixed prompt, token ids printed (`--tokens`) and read from the
+           engine's stderr, under its `Gen token IDs` header and nowhere else; the stderr of each
+           call is kept in the folder; the stock engine's `A` taken as the reference. B against A
+           (and D against C with a fourth engine) must give the same ids: same kernels by bytes
+           or same dispatcher. C against A (and D against B) is recorded, not held: the rule
+           moves shapes from the four-warp kernel to the one-warp kernel, which sums in another
+           order;
   timed    one warm-up call of the stock engine, then blocks of one call per engine. The order
            inside a block turns through orders in which every engine stands once in each place
            and every pair of neighbours occurs as often as every other, since one call heats the
@@ -214,7 +216,8 @@ def run(engine: Path, arguments: list[str], timeout: float, log: KernelLog, sinc
     before = gpu_telemetry.sample()
     start = time.monotonic()
     try:
-        proc = subprocess.run([str(engine), *arguments], capture_output=True, text=True, timeout=timeout)
+        # what the engine prints as text need not be well-formed UTF-8 (the decoded pieces of a synthesized prompt), so nothing stops on it
+        proc = subprocess.run([str(engine), *arguments], capture_output=True, text=True, errors="replace", timeout=timeout)
     except subprocess.TimeoutExpired:
         try:
             guard(log, since)
@@ -228,9 +231,27 @@ def run(engine: Path, arguments: list[str], timeout: float, log: KernelLog, sinc
             "telemetry": {"before": before, "after": after}}
 
 
-def token_ids(stdout: str) -> list[int]:
-    """The token ids of a call with `--tokens`: every integer on stdout."""
-    return [int(t) for t in re.findall(r"-?\d+", stdout)]
+# What the engine prints for a call with `--tokens`, on stderr, once the generation is over: the ids of the prompt
+# under one header and those generated under another; stdout carries the decoded text only.
+IDS = re.compile(r"^(Prompt token IDs|Gen token IDs): ([0-9 ]*)", re.M)
+
+
+def token_ids(stderr: str) -> dict[str, list[int]]:
+    """The token ids a call with `--tokens` printed on stderr, by the header they stand under; a header that is not there is not a key."""
+    found: dict[str, list[int]] = {}
+    for header, digits in IDS.findall(stderr):
+        found.setdefault(header, []).extend(int(t) for t in digits.split())
+    return found
+
+
+def criteria_of(tokens: dict[str, list[int]]) -> dict:
+    """The strict and the recorded pairs on the generated ids of the engines, and whether every strict pair holds."""
+    criteria = {}
+    for kind, pairs in (("strict", STRICT[len(tokens)]), ("recorded", RECORDED[len(tokens)])):
+        criteria[kind] = [{"arm": arm, "against": against, "equal": tokens[arm] == tokens[against], **difference(tokens[arm], tokens[against])}
+                          for arm, against in pairs]
+    criteria["strict_hold"] = all(c["equal"] for c in criteria["strict"])
+    return criteria
 
 
 def difference(a: list[int], b: list[int]) -> dict:
@@ -266,16 +287,20 @@ def parity(arms: dict[str, Path], model: Path, args: argparse.Namespace, redact:
     """One call of every engine outside the bench: every engine against the stock engine's tokens, and the criteria on top."""
     prompt = ["-p", args.parity_prompt] if args.parity_prompt else ["--bench-pp", str(args.bench_pp)]
     setting = ["-m", str(model), "--gpu", str(args.gpu), *prompt, "--tokens", "--seed", str(args.parity_seed), "-n", str(args.parity_tokens)]
-    tokens, exits, out = {}, {}, {}
+    tokens, out, stderr = {}, {}, {}
     for name in arms:
         row = clean(run(arms[name], setting, args.timeout, log, since), *redact)
-        ids = token_ids(row.pop("stdout"))
-        row.pop("stderr")
+        stderr[name] = row.pop("stderr")
+        row.pop("stdout")
+        # the engine's stderr as it came, the paths taken out: what went from the engine to this driver can be read after the fact
+        (Path(rows.name).parent / f"parity_{name}_{model.stem}.stderr.txt").write_text(stderr[name], encoding="utf-8")
+        printed = token_ids(stderr[name])
+        ids = printed.get("Gen token IDs", [])
         rows.write(json.dumps({"kind": "parity", "model": model.name, "arm": name, "setting": without_paths(" ".join(setting), *redact),
-                               "token_ids": ids, **row}) + "\n")
+                               "token_ids": ids, "prompt_ids": printed.get("Prompt token IDs", []), **row}) + "\n")
         rows.flush()
-        tokens[name], exits[name] = ids, row["returncode"]
-        print(f"parity {name}: exit {row['returncode']}, {len(ids)} tokens", flush=True)
+        tokens[name] = ids
+        print(f"parity {name}: exit {row['returncode']}, {len(ids)} tokens, {len(printed.get('Prompt token IDs', []))} prompt tokens", flush=True)
         if row["returncode"] != 0:
             raise Stop(f"the parity call of {name} on {model.name} exited {row['returncode']}")
     for name in arms:
@@ -287,16 +312,15 @@ def parity(arms: dict[str, Path], model: Path, args: argparse.Namespace, redact:
             how = f"first difference at token {d['first_difference']}" if d["first_difference"] is not None else \
                 f"the common part is equal and {abs(d['tokens_more'])} tokens {'more' if d['tokens_more'] > 0 else 'fewer'} than A"
             print(f"parity {name}: DIFFERENT from A: {how}", flush=True)
-    criteria = {}
-    for kind, pairs in (("strict", STRICT[len(arms)]), ("recorded", RECORDED[len(arms)])):
-        criteria[kind] = [{"arm": arm, "against": against, "equal": tokens[arm] == tokens[against], **difference(tokens[arm], tokens[against])}
-                          for arm, against in pairs]
-    criteria["strict_hold"] = all(c["equal"] for c in criteria["strict"])
+    criteria = criteria_of(tokens)
     print(f"parity criteria: strict {[(c['arm'], c['against'], c['equal']) for c in criteria['strict']]}, hold: {criteria['strict_hold']}; "
           f"recorded {[(c['arm'], c['against'], c['first_difference']) for c in criteria['recorded']]}", flush=True)
     result = {"against_A": out, "criteria": criteria}
     if not tokens["A"]:
-        raise Stop(f"the stock engine printed no token ids outside the bench on {model.name}: nothing to hold the others to", model=model.name, parity=result)
+        first = next((name for name in arms if tokens[name]), None)
+        raise Stop(f"the stock engine printed no `Gen token IDs` on stderr outside the bench on {model.name}: nothing to hold the others to"
+                   f"{f'; {first} printed {len(tokens[first])}' if first else ''}; the last lines of its stderr: {stderr['A'].strip()[-300:]!r}",
+                   model=model.name, parity=result)
     if not criteria["strict_hold"]:
         bad = "; ".join(f"{c['arm']} against {c['against']} " + (
             f"first differs at token {c['first_difference']}" if c["first_difference"] is not None else

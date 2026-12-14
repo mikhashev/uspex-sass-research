@@ -1,21 +1,29 @@
 # End-to-end check of the candidate in the engine
 
 The drivers are `shakedown.py` (one engine against itself on the engine's own bench),
-`sanity.py` (one engine, once per model, on a fixed prompt), `pair_bitwise.py` (the pair mode of
+`sanity.py` (one engine, once per model, on a fixed prompt or on the synthesized prompt of the
+bench), `pair_bitwise.py` (the pair mode of
 the harness on two kernel packs) and `crossover_t_ef.py` (the choice between the two kernels on
 the grid of Stage B, once more with the kernels of the candidate); the readers of records and of
 the engine are `crossover_report.py`, `plain_launches.py`, `register_scan.py`, `graft.py`,
 `kernel_listing.py`, `tokenizer_check.py`, `sanity_compare.py` and `shakedown_report.py`; of
-two builds of the harness, `compare_objects.py`; and `three_arms.py` is a draft of the driver
-of the main run; each is described in its section.
-Nothing here is a registered run.
+two builds of the harness, `compare_objects.py`; and `three_arms.py` is the driver of the main
+run; each is described in its section. `stand_in_engine.py` is a stand-in for the engine that
+prints on the streams the engine prints on, for dry-runs; `test_three_arms.py` and
+`test_e2e_analyze.py` hold the reader of the driver, its criteria and the analysis to the real
+records of step 0 and to dry-runs.
+Nothing here is a registered run that was completed.
 
 **Step 0, made on the word for it**: the nine parity calls of arms B, C and D against the ids of
 arm A (the section on `sanity_arm_a/`), and the pair mode of the harness on the two kernel packs
 (its own section). Every strict pair holds. The four-warp and the one-warp kernel are not the
 same bits on most of the twelve shapes, so the rule of Stage B does change what the engine
 computes: on most of the shapes it touches a part of the output words comes out different, by
-up to 3.1e-5 in absolute value. The main run is not made.
+up to 3.1e-5 in absolute value.
+
+**The main run, first start** (`main_run_first_start/`, its section): stopped by the driver at
+the parity calls of the first model, before any timed call, on a defect of the driver's reader.
+Fixed and held by tests; the start is to be made again.
 
 ## The stock engine does not run on this host
 
@@ -240,14 +248,61 @@ check reads FROZEN at the commit, the checkout of every engine is clean, and the
 engine's binary, and of the kernel pack next to it, begins as the table of the registration
 says (a build of another hash is not the registration). The models run smallest first, in
 whatever order they are named.
-It has been dry-run on fake engines only, with three and with four; and in a copy of the
+It is dry-run on `stand_in_engine.py`, which prints on the streams the engine prints on, with
+three and with four; and in a copy of the
 repository with the registration set to FROZEN by hand: `--require-clean` accepts four engines
 that stand in the registration's table and refuses a dirty tree, a dirty checkout of an engine,
 a registration that is not FROZEN, a registration without the table, and two engines given in
 each other's place, each before the folder exists. The records of a complete dry-run and of a
 stopped one were read by the analysis script of the registration's draft (`e2e_analyze.py`)
 without a change: a report and the exit code 0 for the first, the exit code 2 and the reasons
-for the second. The design is fixed by the registration, and the run itself is not made.
+for the second. The reader of the token ids and the criteria are held by `test_three_arms.py`
+to the real records of step 0. The design is fixed by the registration; the first start of the
+run, and the defect it found, are in the next section.
+
+## The main run, first start: `main_run_first_start/`
+
+Made on the word for it at 16:37:38Z, with the registration FROZEN at `5e8c9b8` (the commit
+recorded as `git_head`, the tree clean) and the four engines equal to the table of the
+registration. **Stopped by the driver after eleven seconds, before any timed call.**
+
+What ran: the four parity calls of the first model, Qwen3-0.6B-Q4_K_M, in the order A, B, C, D
+(`-m <model> --gpu 0 --bench-pp 512 --tokens --seed 42 -n 128`); all exited 0, 1.5 to 1.8 s of
+wall time each. The driver had read no token id from any of the four and stopped by its own rule,
+with the exit code 3 and the reason in `summary.json`. No warm-up call, no block, no time was
+measured. The kernel log of the window holds 96 lines, none with Xid.
+
+The cause was in the driver. For a call with `--tokens` the engine prints the ids on stderr,
+each list under its header (`Prompt token IDs: ...`, then `Gen token IDs: ...` once the
+generation is over), and prints on stdout the decoded text only. The driver took every integer
+of stdout for an id. The stand-ins the dry-runs had been made on printed bare ids on stdout, the
+same wrong idea, so they could not catch it: the reader had never been held to what the engine
+prints. The raw stderr of the four calls was not kept either, so the reader cannot be checked on
+them.
+
+The fix, and what it is held to:
+
+- **The driver reads the list under `Gen token IDs` on stderr, and nothing else**: not the 512
+  ids of the prompt under their own header, not the numbers of the perf block. The ids of the
+  prompt are kept in the row as `prompt_ids`.
+- **`test_three_arms.py` holds the reader to the twelve real records of step 0**, where the
+  stderr has the prompt, the generated ids and the perf block: it gives exactly the ids that
+  `sanity.py` kept then; and the criteria, computed as the driver computes them, reproduce
+  `sanity_compare_step0.txt`. It also holds the driver end to end on `stand_in_engine.py`: the
+  parity rows carry the ids read from stderr, the frozen analysis reads the records, and a strict
+  pair that does not hold stops the driver before the first block, with the reason kept.
+- **The driver keeps the stderr of every parity call in its folder**
+  (`parity_<arm>_<model>.stderr.txt`), so that what went from the engine to the driver can be
+  read after any run.
+
+**Not verified on the real engine: the output of the parity call of the registration**, on the
+synthesized prompt of 512 tokens. Read in the engine's source (by me, and by a reviewer
+independently), the line `Gen token IDs: ...` is printed there as in any other call; but the
+records of step 0 are calls on a short question, 19 tokens. One call of that setting on arm A
+with its stderr kept settles it before a second start: `sanity.py --bench-pp 512 -n 128 --seed 42`
+(now an option of `sanity.py`; it keeps the stderr, and of stdout the hash and the length, since
+the decoded pieces of a synthesized prompt are not a text to keep). It takes the GPU, about two
+seconds, and waits for the word for it.
 
 ## Does arm A compute correctly on this host: `sanity_arm_a/`
 
@@ -341,7 +396,11 @@ Measured, then:
   exception: one run of the 0.6B file at 128 tokens, 5.0 % slower than its median, the other
   nine lying within 0.6 % of each other. Nothing in the record says what it was. The card read
   68 W before that call against 36 to 51 W before the others, so something had used the card a
-  moment before; the display is on the same card.
+  moment before; what, is not known. (This text, and the registration after it, said that the
+  display was on this card. It is not. Read on the day of the first start of the main run: the
+  connected output, `HDMI-A-3`, belongs to the device on `i915`, the graphics of the processor;
+  every output of the card under test is disconnected. The X server holds that card open, 4 MiB,
+  and prints nothing on it. So the desktop does not explain that reading.)
 - **Prefill.** Within 0.4 % for the 0.6B and the 1.7B file. The 4B file has runs 1.3 to 3.1 %
   faster than its median in both settings, next to runs that agree to 0.05 %; no relation to the
   reading before the call was found.
