@@ -357,7 +357,7 @@ def run_phase0(args: argparse.Namespace, registration: dict, provenance: dict, u
     for i in range(args.aa_pairs):
         sides = {}
         for side in ("A", "B"):
-            row = timed(aa_backend, stock)
+            row = timed(aa_backend, stock, telemetry)
             if row["status"] != "ok":
                 raise RuntimeError(f"the stock did not time in the A/A floor: {row['reason']}")
             sides[side] = row["elapsed_us"]
@@ -377,6 +377,7 @@ def run_phase0(args: argparse.Namespace, registration: dict, provenance: dict, u
     scanned = len(order)
     print(f"scan: {scanned} combinations, stock every {args.stock_every}", flush=True)
     scan_rows: list[dict] = []
+    stock_rows: list[dict] = []
     stock_us: list[float] = []
     for i, genome in enumerate(order, 1):
         record = {"kind": "candidate", "scan_index": i, "genome": genome.to_dict(), **timed(backend, genome, telemetry)}
@@ -387,7 +388,8 @@ def run_phase0(args: argparse.Namespace, registration: dict, provenance: dict, u
             if s["status"] != "ok":
                 raise RuntimeError(f"the stock did not time in the scan: {s['reason']}")
             stock_us.append(s["elapsed_us"])
-            append_jsonl(args.out_dir / "scan.jsonl", [{"kind": "stock", "after": i, "elapsed_us": s["elapsed_us"], **telemetry_of(s)}])
+            stock_rows.append({"kind": "stock", "after": i, "elapsed_us": s["elapsed_us"], **telemetry_of(s)})
+            append_jsonl(args.out_dir / "scan.jsonl", stock_rows[-1:])
             timed_so_far = [r["elapsed_us"] for r in scan_rows if r["status"] == "ok"]
             print(f"  {i}/{scanned}: stock {s['elapsed_us']:.2f} us, fastest so far "
                   f"{min(timed_so_far) if timed_so_far else float('nan'):.2f} us, {len(timed_so_far)} timed", flush=True)
@@ -431,7 +433,7 @@ def run_phase0(args: argparse.Namespace, registration: dict, provenance: dict, u
         "settings": settings_of(args),
         "instrument_check": checks,
         "stock_check": is_stock,
-        "telemetry": telemetry_summary({"instrument_check": [checks], "aa_floor": aa_rows, "scan": scan_rows,
+        "telemetry": telemetry_summary({"instrument_check": [checks], "aa_floor": aa_rows, "scan": scan_rows + stock_rows,
                                         "retiming": retiming_rows}, gpu) if telemetry else None,
         "aa_floor": {"pairs_us": pairs, "diff_pct": [abs(x - y) / ((x + y) / 2) * 100 for x, y in pairs], "noise_pct": noise},
         "scan": {"scanned": scanned, "timed": len(scan_times), "rejected": rejected, "stock_us": stock_us,

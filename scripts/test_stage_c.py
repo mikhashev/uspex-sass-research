@@ -669,6 +669,49 @@ class Confirmation(unittest.TestCase):
         self.assertEqual((failures, runs[1]["T_w"]), (0, 220.0))
 
 
+class ReadingsOfEveryCall(unittest.TestCase):
+    """A run as on the GPU, on a backend that needs no GPU: every call of the harness has its
+    two readings, in the A/A floor and around the stock of the scan too, and the summary
+    counts every call."""
+
+    def test_every_call_of_a_run_is_read_and_counted(self):
+        reading = {"utc": "2026-12-14T00:00:00Z", "sm_clock_mhz": 1935, "mem_clock_mhz": 7500, "temp_c": 40,
+                   "power_w": 60.0, "pstate": "P0", "util_pct": 100, "throttle_reasons": "0x0000000000000000"}
+        real = phase0.make_backend, phase0.assemble_candidate, phase0.stock_check, gpu_telemetry.sample, gpu_telemetry.source
+        phase0.make_backend = lambda a, rounds: FakeBackend({})
+        phase0.assemble_candidate = lambda genome, work, sm120=False: (True, Path(work) / "candidate_kernels.o", None, "sha", "ok")
+        phase0.stock_check = lambda work: {"ok": True, "kernels": {}}  # of its own elsewhere
+        gpu_telemetry.sample = lambda timeout=10.0: dict(reading)
+        gpu_telemetry.source = lambda: "nvml"
+        try:
+            args = phase0.parse_args(["--mode", "gpu", "--limit", "6", "--aa-pairs", "2", "--passes", "2", "--retimed", "3",
+                                      "--stock-every", "3", "--out-dir", "unused"])
+            with tempfile.TemporaryDirectory(prefix="stage_c_read_") as tmp:
+                out = args.out_dir = Path(tmp) / "run"
+                out.mkdir()
+                with contextlib.redirect_stdout(io.StringIO()):
+                    summary = phase0.run_phase0(args, {"registered": False, "purpose": "test"}, {"git_dirty": True}, "utc", instrument=False,
+                                                gpu={"source": "nvml", "reading": reading, "nvml": "agrees with nvidia-smi"})
+                files = {name: [json.loads(l) for l in (out / name).read_text(encoding="utf-8").splitlines()]
+                         for name in ("aa_floor.jsonl", "scan.jsonl", "retiming.jsonl")}
+        finally:
+            phase0.make_backend, phase0.assemble_candidate, phase0.stock_check, gpu_telemetry.sample, gpu_telemetry.source = real
+        calls = sum(len(v) for v in files.values())
+        for name, rows in files.items():
+            self.assertTrue(all(r.get("telemetry") == {"before": reading, "after": reading} for r in rows), name)
+        t = summary["telemetry"]
+        self.assertEqual((t["source"], t["start"]["source"]), ("nvml", "nvml"))
+        self.assertEqual((t["aa_floor"]["calls"], len(files["aa_floor.jsonl"])), (4, 4))
+        self.assertEqual((t["scan"]["calls"], len(files["scan.jsonl"])), (8, 8))  # six candidates and the stock after every three
+        retimed = 2 * len(summary["retiming"]["items"])  # two passes over stock, the fastest and the default combination
+        self.assertEqual((t["retiming"]["calls"], len(files["retiming.jsonl"])), (retimed, retimed))
+        self.assertEqual(t["all"], {**t["all"], "calls": calls})
+        self.assertEqual(t["all"]["readings"], {"before": calls, "after": calls})
+        self.assertEqual((t["all"]["temp_c"]["min"], t["all"]["power_w"]["max"], t["all"]["pstates_after"]), (40, 60.0, ["P0"]))
+        self.assertEqual(summary["aa_floor"]["noise_pct"], 0.0)  # stock against the same stock
+        self.assertIn("read through nvml", gpu_telemetry.describe(t))
+
+
 class FakeBackend:
     """Timings chosen by genome, no assembly: the gates and the analysis on known numbers."""
 
