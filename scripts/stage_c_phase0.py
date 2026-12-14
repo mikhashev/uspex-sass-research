@@ -13,6 +13,11 @@ Usage: stage_c_phase0.py --out-dir <dir> [--shape 5120 25600] [--variant 4w]
    and as they are tracked. The A/A floor: stock against stock, interleaved, 5
    pairs of runs of 4 rounds; noise is the median absolute paired difference,
    in percent.
+
+Every block of timings, the A/A floor, the scan and every re-timing pass,
+begins with one call of stock. The first call after the GPU has idled is
+slower than the rest; that one is this call, which is recorded and enters no
+median.
 2. Exhaustive macro scan: all 864 macro combinations, micro genes at baseline,
    each timed once, in an order shuffled with the seed; stock is timed after
    every 24 candidates.
@@ -146,6 +151,25 @@ def timed(backend, genome: Genome, telemetry: bool = False) -> dict:
 def telemetry_of(row: dict) -> dict:
     """The readings around a timing, where there are any."""
     return {"telemetry": row["telemetry"]} if "telemetry" in row else {}
+
+
+def warm_up(backend, block: str, telemetry: bool, number: int | None = None, rounds: int | None = None) -> dict:
+    """One call of stock before a block of timings: the first call after the GPU has idled
+    is slower, and this one is that call. Recorded, and in no median. The row says which
+    block it opens, the pass where the block is one, and the rounds where they are not the
+    run's."""
+    timed_row = timed(backend, Genome.baseline(), telemetry)
+    if timed_row["status"] != "ok":
+        raise RuntimeError(f"the stock did not time in the warm-up call before {block}: {timed_row['reason']}")
+    print(f"warm-up call before {block}{f' {number}' if number is not None else ''}: stock {timed_row['elapsed_us']:.2f} us, "
+          "enters nothing", flush=True)
+    row = {"kind": "warmup", "block": block, "genome_key": timed_row["genome_key"], "elapsed_us": timed_row["elapsed_us"],
+           **telemetry_of(timed_row)}
+    if number is not None:
+        row["pass"] = number
+    if rounds is not None:
+        row["rounds"] = rounds
+    return row
 
 
 def telemetry_summary(groups: dict[str, list[dict]], start: dict | None = None) -> dict:
@@ -353,6 +377,8 @@ def run_phase0(args: argparse.Namespace, registration: dict, provenance: dict, u
     if not is_stock["ok"]:
         raise RuntimeError(f"the baseline genome is not the upstream kernel: {json.dumps(is_stock['kernels'], indent=1)}")
     aa_backend = make_backend(args, args.aa_rounds)
+    warm_aa = warm_up(aa_backend, "aa_floor", telemetry, rounds=args.aa_rounds)
+    append_jsonl(args.out_dir / "aa_floor.jsonl", [warm_aa])
     aa_rows, pairs = [], []
     for i in range(args.aa_pairs):
         sides = {}
@@ -376,6 +402,8 @@ def run_phase0(args: argparse.Namespace, registration: dict, provenance: dict, u
         order = order[: args.limit]
     scanned = len(order)
     print(f"scan: {scanned} combinations, stock every {args.stock_every}", flush=True)
+    warm_scan = warm_up(backend, "scan", telemetry)
+    append_jsonl(args.out_dir / "scan.jsonl", [warm_scan])
     scan_rows: list[dict] = []
     stock_rows: list[dict] = []
     stock_us: list[float] = []
@@ -405,17 +433,19 @@ def run_phase0(args: argparse.Namespace, registration: dict, provenance: dict, u
     items = retimed_items(scan_rows, t_ref, args.retimed)
     seeds = pass_seeds(args.shuffle_seed, args.passes)
     retiming_rows: list[dict] = []
+    warm_retiming: list[dict] = []
     for p, seed in enumerate(seeds, 1):
         passes_order = list(items)
         random.Random(seed).shuffle(passes_order)
+        warm_retiming.append(warm_up(backend, "retiming", telemetry, number=p))
         for position, item in enumerate(passes_order, 1):
             genome = stock if item["item"] == "stock" else Genome.from_dict(item["genome"])
             row = timed(backend, genome, telemetry)
             if row["status"] != "ok":
                 raise RuntimeError(f"a re-timed item did not time: {item['item'][:12]} {row['reason']}")
-            retiming_rows.append({"pass": p, "position": position, "item": item["item"], "genome": item["genome"],
+            retiming_rows.append({"kind": "retimed", "pass": p, "position": position, "item": item["item"], "genome": item["genome"],
                                   "seed": seed, "elapsed_us": row["elapsed_us"], **telemetry_of(row)})
-        append_jsonl(args.out_dir / "retiming.jsonl", [r for r in retiming_rows if r["pass"] == p])
+        append_jsonl(args.out_dir / "retiming.jsonl", warm_retiming[-1:] + [r for r in retiming_rows if r["pass"] == p])
     medians = {item["item"]: statistics.median(pass_times(retiming_rows, item["item"])) for item in items}
     candidates = [item for item in items if item["item"] != "stock"]
     best = min(candidates, key=lambda it: (medians[it["item"]], it["item"]))
@@ -433,13 +463,17 @@ def run_phase0(args: argparse.Namespace, registration: dict, provenance: dict, u
         "settings": settings_of(args),
         "instrument_check": checks,
         "stock_check": is_stock,
-        "telemetry": telemetry_summary({"instrument_check": [checks], "aa_floor": aa_rows, "scan": scan_rows + stock_rows,
-                                        "retiming": retiming_rows}, gpu) if telemetry else None,
-        "aa_floor": {"pairs_us": pairs, "diff_pct": [abs(x - y) / ((x + y) / 2) * 100 for x, y in pairs], "noise_pct": noise},
-        "scan": {"scanned": scanned, "timed": len(scan_times), "rejected": rejected, "stock_us": stock_us,
-                 "min_us": min(scan_times), "median_us": statistics.median(scan_times), "max_us": max(scan_times)},
+        "telemetry": telemetry_summary({"instrument_check": [checks], "aa_floor": [warm_aa] + aa_rows,
+                                        "scan": [warm_scan] + scan_rows + stock_rows, "retiming": warm_retiming + retiming_rows},
+                                       gpu) if telemetry else None,
+        "aa_floor": {"warmup_us": warm_aa["elapsed_us"], "pairs_us": pairs,
+                     "diff_pct": [abs(x - y) / ((x + y) / 2) * 100 for x, y in pairs], "noise_pct": noise},
+        "scan": {"scanned": scanned, "timed": len(scan_times), "rejected": rejected, "warmup_us": warm_scan["elapsed_us"],
+                 "stock_us": stock_us, "min_us": min(scan_times), "median_us": statistics.median(scan_times),
+                 "max_us": max(scan_times)},
         "retiming": {
             "pass_seeds": seeds,
+            "warmup_us": [w["elapsed_us"] for w in warm_retiming],
             "items": [{"item": it["item"], "median_us": medians[it["item"]], "passes_us": pass_times(retiming_rows, it["item"])}
                       for it in items],
             "t_star": {"item": best["item"], "genome": best["genome"], "median_us": t_star},
@@ -459,6 +493,9 @@ def run_phase0(args: argparse.Namespace, registration: dict, provenance: dict, u
 def print_report(summary: dict) -> None:
     a, b, ret = summary["gate_a"], summary["gate_b"], summary["retiming"]
     print(f"\nnoise {summary['aa_floor']['noise_pct']:.3f} %, E {summary['E_pct']:.3f} %")
+    print(f"warm-up calls of stock, entering nothing: A/A {summary['aa_floor']['warmup_us']:.2f} us, "
+          f"scan {summary['scan']['warmup_us']:.2f} us, re-timing "
+          f"{', '.join(f'{x:.2f}' for x in summary['retiming']['warmup_us'])} us")
     print(f"scan: {summary['scan']['timed']} of {summary['scan']['scanned']} timed, rejected {summary['scan']['rejected']}")
     print(f"T* {ret['t_star']['median_us']:.2f} us, T_ref {ret['t_ref']['median_us']:.2f} us, stock {ret['stock']['median_us']:.2f} us")
     print(f"gate A (signal): G {a['G_pct']:+.3f} % against E {a['E_pct']:.3f} %: {'pass' if a['pass'] else 'FAIL'}")

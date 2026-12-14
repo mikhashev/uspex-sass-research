@@ -322,8 +322,20 @@ class MockRun(unittest.TestCase):
         self.assertIn("utc_start: ", log)
         self.assertTrue(log.rstrip().endswith("exit_code: 0"))
         self.assertNotIn("\r", log)
-        scan = [json.loads(l) for l in (self.out / "scan.jsonl").read_text().splitlines()]
-        self.assertEqual([r["kind"] for r in scan], ["candidate"] * 3 + ["stock"] + ["candidate"] * 3 + ["stock"])
+        # Every block of timings opens with one call of stock, which is on record and in no median.
+        aa = [json.loads(l) for l in (self.out / "aa_floor.jsonl").read_text(encoding="utf-8").splitlines()]
+        self.assertEqual([r["kind"] for r in aa], ["warmup"] + ["aa"] * 4)
+        self.assertEqual((aa[0]["block"], aa[0]["genome_key"], aa[0]["rounds"]), ("aa_floor", Genome.baseline().key(), s["settings"]["aa_rounds"]))
+        self.assertEqual([r["pair"] for r in aa if r["kind"] == "aa"], [1, 1, 2, 2])
+        scan = [json.loads(l) for l in (self.out / "scan.jsonl").read_text(encoding="utf-8").splitlines()]
+        self.assertEqual([r["kind"] for r in scan], ["warmup"] + ["candidate"] * 3 + ["stock"] + ["candidate"] * 3 + ["stock"])
+        retiming = [json.loads(l) for l in (self.out / "retiming.jsonl").read_text(encoding="utf-8").splitlines()]
+        for p in (1, 2):
+            self.assertEqual([r["kind"] for r in retiming if r["pass"] == p][0], "warmup")
+        self.assertEqual((s["aa_floor"]["warmup_us"], s["scan"]["warmup_us"], s["retiming"]["warmup_us"]),
+                         (aa[0]["elapsed_us"], scan[0]["elapsed_us"], [r["elapsed_us"] for r in retiming if r["kind"] == "warmup"]))
+        self.assertTrue(all(w["genome_key"] == Genome.baseline().key() for w in [aa[0], scan[0]]))
+        self.assertEqual([x for pair in s["aa_floor"]["pairs_us"] for x in pair], [r["elapsed_us"] for r in aa if r["kind"] == "aa"])
 
     def test_the_refusals_leave_no_folder(self):
         fresh = Path(self.tmp.name) / "fresh"
@@ -355,7 +367,10 @@ class MockRun(unittest.TestCase):
 
     def test_the_analysis_stops_when_a_raw_file_disagrees(self):
         for name, change in (("retiming.jsonl", lambda rows: rows[:1] + [dict(rows[1], elapsed_us=rows[1]["elapsed_us"] * 1.01)] + rows[2:]),
-                             ("scan.jsonl", lambda rows: [dict(r, elapsed_us=r["elapsed_us"] * 1.01) if r["kind"] == "stock" else r for r in rows])):
+                             ("scan.jsonl", lambda rows: [dict(r, elapsed_us=r["elapsed_us"] * 1.01) if r["kind"] == "stock" else r for r in rows]),
+                             ("aa_floor.jsonl", lambda rows: rows[1:]),  # the warm-up call taken out of the record
+                             ("aa_floor.jsonl", lambda rows: [dict(rows[0], elapsed_us=rows[0]["elapsed_us"] * 1.5)] + rows[1:]),
+                             ("retiming.jsonl", lambda rows: [dict(r, elapsed_us=r["elapsed_us"] * 1.5) if r["kind"] == "warmup" else r for r in rows])):
             path = self.out / name
             keep = path.read_text(encoding="utf-8")
             rows = [json.loads(l) for l in keep.splitlines()]
@@ -701,15 +716,42 @@ class ReadingsOfEveryCall(unittest.TestCase):
             self.assertTrue(all(r.get("telemetry") == {"before": reading, "after": reading} for r in rows), name)
         t = summary["telemetry"]
         self.assertEqual((t["source"], t["start"]["source"]), ("nvml", "nvml"))
-        self.assertEqual((t["aa_floor"]["calls"], len(files["aa_floor.jsonl"])), (4, 4))
-        self.assertEqual((t["scan"]["calls"], len(files["scan.jsonl"])), (8, 8))  # six candidates and the stock after every three
-        retimed = 2 * len(summary["retiming"]["items"])  # two passes over stock, the fastest and the default combination
+        self.assertEqual((t["aa_floor"]["calls"], len(files["aa_floor.jsonl"])), (5, 5))  # the call of stock that opens the floor, and two pairs
+        self.assertEqual((t["scan"]["calls"], len(files["scan.jsonl"])), (9, 9))  # the call that opens the scan, six candidates, the stock after every three
+        retimed = 2 * (1 + len(summary["retiming"]["items"]))  # two passes, each opened by a call of stock
+        self.assertTrue(all(r["genome_key"] == Genome.baseline().key() and "telemetry" in r
+                            for rows in files.values() for r in rows if r.get("kind") == "warmup"))
         self.assertEqual((t["retiming"]["calls"], len(files["retiming.jsonl"])), (retimed, retimed))
         self.assertEqual(t["all"], {**t["all"], "calls": calls})
         self.assertEqual(t["all"]["readings"], {"before": calls, "after": calls})
         self.assertEqual((t["all"]["temp_c"]["min"], t["all"]["power_w"]["max"], t["all"]["pstates_after"]), (40, 60.0, ["P0"]))
         self.assertEqual(summary["aa_floor"]["noise_pct"], 0.0)  # stock against the same stock
         self.assertIn("read through nvml", gpu_telemetry.describe(t))
+
+
+class WarmUp(unittest.TestCase):
+    def test_the_warm_up_is_one_call_of_stock_and_a_rejection_stops_the_run(self):
+        calls = []
+
+        class Backend(FakeBackend):
+            def evaluate(self, genome, **_):
+                calls.append(genome.key())
+                return super().evaluate(genome)
+
+        with contextlib.redirect_stdout(io.StringIO()):
+            row = phase0.warm_up(Backend({}), "scan", False)
+            numbered = phase0.warm_up(Backend({}), "retiming", False, number=3, rounds=4)
+        self.assertEqual(calls, [Genome.baseline().key()] * 2)
+        self.assertEqual(row, {"kind": "warmup", "block": "scan", "genome_key": Genome.baseline().key(), "elapsed_us": 261.5})
+        self.assertEqual((numbered["pass"], numbered["rounds"]), (3, 4))
+
+        class Rejecting(FakeBackend):
+            def evaluate(self, genome, **_):
+                return EvalResult(genome.key(), "fake", "rejected_parity", "parity_bench", None, None, False, 0.0, 0.0)
+
+        with contextlib.redirect_stdout(io.StringIO()):
+            with self.assertRaises(RuntimeError):
+                phase0.warm_up(Rejecting({}), "scan", False)
 
 
 class FakeBackend:
@@ -782,12 +824,21 @@ class Chain(unittest.TestCase):
         self.assertEqual(s["retiming"]["t_star"]["genome"], self.fastest[0])
         self.assertEqual(len(s["retiming"]["items"]), 12)
         rows = [json.loads(l) for l in (self.phase0 / "retiming.jsonl").read_text().splitlines()]
-        self.assertEqual(len(rows), 60)
+        self.assertEqual(len(rows), 65)  # five passes of twelve items, and the call of stock that opens each
+        warm = [r for r in rows if r["kind"] == "warmup"]
+        self.assertEqual([(w["pass"], w["block"], w["genome_key"], w["elapsed_us"]) for w in warm],
+                         [(p, "retiming", Genome.baseline().key(), 261.5) for p in range(1, 6)])
         for p in range(1, 6):
-            positions = sorted(r["position"] for r in rows if r["pass"] == p)
-            self.assertEqual(positions, list(range(1, 13)))
+            block = [r for r in rows if r["pass"] == p]
+            self.assertEqual(block[0]["kind"], "warmup")  # first in its pass, in the order of the file
+            self.assertEqual(sorted(r["position"] for r in block[1:]), list(range(1, 13)))
+        rows = [r for r in rows if r["kind"] != "warmup"]
         orders = [tuple(r["item"] for r in sorted((r for r in rows if r["pass"] == p), key=lambda r: r["position"])) for p in range(1, 6)]
         self.assertGreater(len(set(orders)), 1)
+        # The warm-up calls are on record and in no median.
+        self.assertEqual((s["aa_floor"]["warmup_us"], s["scan"]["warmup_us"], s["retiming"]["warmup_us"]), (261.5, 261.5, [261.5] * 5))
+        self.assertTrue(all(len(it["passes_us"]) == 5 for it in s["retiming"]["items"]))
+        self.assertEqual(s["retiming"]["stock"]["median_us"], 261.5)
         text, code = analyze.analyze(analyze.parse_args(["--phase0", str(self.phase0)]))
         self.assertEqual(code, 2)
         self.assertIn("Phase 0 verdict: both gates pass", text)
@@ -817,6 +868,15 @@ class Chain(unittest.TestCase):
         self.assertEqual(len(summary["runs"]), 30)
         self.assertEqual(len(summary["items"]), 4)  # one winner binary for all thirty runs
         self.assertEqual(summary["parity_failures"], 0)
+        # Each pass opens with one call of stock: on record, and in no median.
+        rows = [json.loads(l) for l in (out / "confirmation.jsonl").read_text(encoding="utf-8").splitlines()]
+        self.assertEqual(summary["warmup_us"], [r["elapsed_us"] for r in rows if r["kind"] == "warmup"])
+        for p in (1, 2):
+            block = [r for r in rows if r["pass"] == p]
+            self.assertEqual((block[0]["kind"], block[0]["genome_key"]), ("warmup", Genome.baseline().key()))
+            self.assertEqual(sorted(r["position"] for r in block[1:]), [1, 2, 3, 4])
+        self.assertTrue(all(len(it["passes_us"]) == 2 for it in summary["items"]))
+        self.assertNotIn(summary["warmup_us"][0], [it["median_us"] for it in summary["items"] if it["item"] != "stock"])
         curves = (self.root / "curves_10.csv").read_text(encoding="utf-8").splitlines()
         self.assertEqual(len(curves), 1 + 30 * 300)
         # Without the flag a mock chain is exploratory and exits with 2.

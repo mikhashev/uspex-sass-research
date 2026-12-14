@@ -3,6 +3,8 @@
 T* and every distinct winner binary of Phase 1, 5 passes, each pass in a fresh
 shuffled order; each winner also passes parity at the target shape on data
 seeds 101, 202, 303; and 5000 chained launches on the best confirmed winner.
+Every pass begins with one call of stock, recorded and in no median: the first
+call after the GPU has idled is slower than the rest.
 
 Usage: stage_c_confirm.py --phase0 <dir> --phase1 <dir> --out-dir <dir>
                           [--passes 5] [--shuffle-seed 20261214] [--stress 5000]
@@ -45,7 +47,7 @@ from hw_pipelines import run, tests_failed  # noqa: E402
 from search.emitter import assemble_candidate, render_candidate_asm  # noqa: E402
 from search.evaluator import GpuHarnessBackend, MockBackend  # noqa: E402
 from search.genome import Genome  # noqa: E402
-from stage_c_phase0 import append_jsonl, pass_seeds, telemetry_of, timed  # noqa: E402
+from stage_c_phase0 import append_jsonl, pass_seeds, telemetry_of, timed, warm_up  # noqa: E402
 
 REGISTERED = {"passes": 5, "shuffle_seed": 20261214, "stress": 5000, "parity_seeds": (101, 202, 303)}
 
@@ -264,16 +266,18 @@ def run_confirmation(args: argparse.Namespace, seeds: tuple[int, ...], phase0: d
     # The passes.
     seeds_of_passes = pass_seeds(args.shuffle_seed, args.passes)
     rows: list[dict] = []
+    warm_rows: list[dict] = []
     for p, seed in enumerate(seeds_of_passes, 1):
         order = list(items)
         random.Random(seed).shuffle(order)
-        for position, it in enumerate(order):
+        warm_rows.append(warm_up(backend, "confirmation", telemetry, number=p))
+        for position, it in enumerate(order, 1):
             row = timed(backend, Genome.from_dict(it["genome"]), telemetry)
             if row["status"] != "ok":
                 raise RuntimeError(f"{it['item']} did not time: {row['reason']}")
-            rows.append({"pass": p, "position": position, "item": it["item"], "seed": seed, "elapsed_us": row["elapsed_us"],
-                         **telemetry_of(row)})
-        append_jsonl(args.out_dir / "confirmation.jsonl", [r for r in rows if r["pass"] == p])
+            rows.append({"kind": "timed", "pass": p, "position": position, "item": it["item"], "seed": seed,
+                         "elapsed_us": row["elapsed_us"], **telemetry_of(row)})
+        append_jsonl(args.out_dir / "confirmation.jsonl", warm_rows[-1:] + [r for r in rows if r["pass"] == p])
         print(f"pass {p}/{args.passes}", flush=True)
     for it in items:
         it["passes_us"] = [r["elapsed_us"] for r in rows if r["item"] == it["item"]]
@@ -296,10 +300,11 @@ def run_confirmation(args: argparse.Namespace, seeds: tuple[int, ...], phase0: d
         "items": [{k: it.get(k) for k in ("item", "sha256", "median_us", "passes_us", "runs", "parity")} for it in items],
         "genomes": {it["item"]: it["genome"] for it in items},
         "runs": runs,
+        "warmup_us": [w["elapsed_us"] for w in warm_rows],
         "parity_failures": failures,
         "telemetry": {
             "source": gpu_telemetry.source(), "start": gpu, "fields": list(gpu_telemetry.FIELDS),
-            "passes": gpu_telemetry.summarize(gpu_telemetry.all_readings(rows)),
+            "passes": gpu_telemetry.summarize(gpu_telemetry.all_readings(rows + warm_rows)),
             "parity": {it["item"]: gpu_telemetry.summarize(it["telemetry_readings"]) for it in items},
         } if telemetry else None,
         "stock_median_us": by_item["stock"]["median_us"],
@@ -325,6 +330,7 @@ def run_confirmation(args: argparse.Namespace, seeds: tuple[int, ...], phase0: d
 
 def print_report(summary: dict) -> None:
     print(f"\nstock {summary['stock_median_us']:.2f} us, T_ref {summary['t_ref_median_us']:.2f} us, T* {summary['t_star_median_us']:.2f} us")
+    print(f"warm-up calls of stock, entering nothing: {', '.join(f'{x:.2f}' for x in summary['warmup_us'])} us")
     for it in summary["items"]:
         if it["runs"]:
             print(f"  {it['item']}: {it['median_us']:.2f} us, {len(it['runs'])} run(s), parity {it['parity']}")

@@ -99,6 +99,8 @@ def registration_of(summaries: dict[str, dict], folders: dict[str, Path]) -> dic
         prov = summary.get("provenance", {})
         if summary.get("mode") != "gpu":
             problems.append(f"{name} is a {summary.get('mode')} run")
+        elif summary.get("registration", {}).get("purpose") == "shakedown":
+            problems.append(f"{name} is a shakedown, the default combination and stock only")
         if prov.get("git_dirty"):
             problems.append(f"{name} was recorded from a dirty tree")
         head = str(prov.get("llm_asm_head") or "")
@@ -163,14 +165,19 @@ def recompute_phase0(summary: dict, folder: Path) -> dict:
     aa = load_jsonl(folder / "aa_floor.jsonl")
     pairs = []
     for i in range(1, settings["aa_pairs"] + 1):
-        sides = {r["side"]: r["elapsed_us"] for r in aa if r["pair"] == i}
+        sides = {r["side"]: r["elapsed_us"] for r in aa if r.get("pair") == i}
         pairs.append((sides["A"], sides["B"]))
     scan = load_jsonl(folder / "scan.jsonl")
     candidates = [r for r in scan if r["kind"] == "candidate"]
     retiming = load_jsonl(folder / "retiming.jsonl")
     medians: dict[str, float] = {}
     for r in retiming:
-        medians.setdefault(r["item"], []).append(r["elapsed_us"])
+        if r.get("kind") != "warmup":
+            medians.setdefault(r["item"], []).append(r["elapsed_us"])
+    # The calls of stock that begin every block, in the order of the files.
+    warmup = {"aa_floor": next((r["elapsed_us"] for r in aa if r.get("kind") == "warmup"), None),
+              "scan": next((r["elapsed_us"] for r in scan if r.get("kind") == "warmup"), None),
+              "retiming": [r["elapsed_us"] for r in retiming if r.get("kind") == "warmup"]}
     medians = {item: statistics.median(v) for item, v in medians.items()}
     t_ref_key = Genome.from_dict(summary["retiming"]["t_ref"]["genome"]).key()
     t_star = min(v for item, v in medians.items() if item != "stock")
@@ -178,7 +185,7 @@ def recompute_phase0(summary: dict, folder: Path) -> dict:
     e = effect_threshold(noise, settings["floor_pct"])
     a = gate_a(medians[t_ref_key], t_star, e)
     b = gate_b([r["elapsed_us"] for r in candidates if r["status"] == "ok"], len(candidates), t_star, e, settings["budget"])
-    return {"noise_pct": noise, "E_pct": e, "T_star": t_star, "T_ref": medians[t_ref_key], "stock": medians["stock"],
+    return {"warmup": warmup, "noise_pct": noise, "E_pct": e, "T_star": t_star, "T_ref": medians[t_ref_key], "stock": medians["stock"],
             "medians": medians, "stock_scan_us": [r["elapsed_us"] for r in scan if r["kind"] == "stock"],
             "G_pct": a["G_pct"], "q": b["q"], "P": b["P"], "verdict": phase0_verdict(a, b), "scanned": len(candidates)}
 
@@ -202,6 +209,11 @@ def compare_phase0(summary: dict, again: dict) -> list[str]:
             for it in ret["items"] if abs(it["median_us"] - again["medians"].get(it["item"], float("nan"))) > 1e-9]
     if summary["scan"]["stock_us"] != again["stock_scan_us"]:
         out.append("the stock timings of the scan differ from the summary")
+    # A run without the warm-up calls has none in either; one with them has them in both.
+    warm = {"aa_floor": summary["aa_floor"].get("warmup_us"), "scan": summary["scan"].get("warmup_us"),
+            "retiming": summary["retiming"].get("warmup_us", [])}
+    if warm != again["warmup"]:
+        out.append(f"warm-up calls: summary {warm}, raw files {again['warmup']}")
     if (summary["verdict"], summary["decided_by"]) != (again["verdict"]["verdict"], again["verdict"]["decided_by"]):
         out.append(f"verdict: summary {summary['verdict']} by {summary['decided_by']}, raw files {again['verdict']}")
     return out
@@ -293,6 +305,10 @@ def analyze(args: argparse.Namespace) -> tuple[str, int]:
     out.append(f"Shape {s['shape'][0]}x{s['shape'][1]}, kernel `{s['variant']}`, `--l2-mb {s['l2_mb']} --iters {s['iters']} --rounds {s['rounds']}`; "
                f"A/A floor {s['aa_pairs']} pairs of runs of {s['aa_rounds']} rounds.\n")
     out.append("| quantity | value |\n|---|---|")
+    if again["warmup"]["aa_floor"] is not None:
+        w = again["warmup"]
+        out.append(f"| the call of stock that begins each block, in no median | A/A {w['aa_floor']:.2f} us; scan {w['scan']:.2f} us; "
+                   f"re-timing, per pass: {', '.join(f'{x:.2f}' for x in w['retiming'])} us |")
     out.append(f"| noise, median absolute paired difference | {phase0['aa_floor']['noise_pct']:.3f} % |")
     out.append(f"| E = max(3 x noise, {s['floor_pct']} %) | {phase0['E_pct']:.3f} % |")
     out.append(f"| combinations scanned / timed / rejected | {phase0['scan']['scanned']} / {phase0['scan']['timed']} / {sum(phase0['scan']['rejected'].values())} |")
