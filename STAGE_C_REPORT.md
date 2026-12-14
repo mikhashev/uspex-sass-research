@@ -180,6 +180,14 @@ Executed in a fresh clean-tree session (`git_head = a51d950`, `git_dirty: false`
 
 (*) **`0.6B` sensitivity to `4096x1024 4w` bimodal jitter:** Using the second reading of `T_ef` (`14.14 us` instead of `15.09 us`), the `0.6B` sum is **`1052 us`** (`-3.3%` vs `stock` `1088 us` and `+0.3%` vs `T*` `1049 us`).
 
+> **Erratum (`Q4_K_M` Mixed-Quant Layer Audit, `7299597`):** The exploratory table above (`per_model.txt`) assumes a **hypothetical all-`Q4_K` weight layout** (`QKV + O + Down + lm_head` all `Q4_K`) and does **not** describe the actual `Q4_K_M` GGUF files (`artifacts/e2e_t_ef/plain_launches.txt`). Per direct GGUF tensor inspection of `Qwen3-0.6B-Q4_K_M`, `Qwen3-1.7B-Q4_K_M`, and `Qwen3-4B-Q4_K_M`, `Q`, `K`, `O`, `Gate`, and `Up` are `Q4_K` in every layer (`Gate + Up` use fused `k_matvec_swiglu_q4_k_q8_1`), tied `lm_head` is always `Q6_K`, and `V` + `Down` are `Q6_K` in half the layers (`14/28` in `0.6B`/`1.7B` at layers `0,1,2,5,8,11,14,17,20,23..27`; `18/36` in `4B` at layers `0,1,2,3,6,9,12,15,18,21,24,27,30..35`) and `Q4_K` in the remaining half. Thus, plain `Q4_K` matvec (changed by `T_ef`) runs **`70`** (`0.6B`), **`70`** (`1.7B`), and **`90`** (`4B`) times per decode token (excluding `lm_head`). Standalone `run_t_ef` session sums (`us`/token, still neither full decode latency nor a bound on kernel time share):
+
+| Model (`Q4_K_M`) | Plain `Q4_K` Launches / Token | Engine Dispatch: Stock -> `T_ef` (`2nd`) | Engine Delta | Stage B Dispatch: Stock -> `T_ef` (`2nd`) | Stage B Delta |
+|---|---:|---|---:|---|---:|
+| `0.6B` | `70` (`28 O`, `14 Q+K`, `14 QKV`, `14 Down`) | `653.89 -> 646.13 (632.06) us` | `-1.2%` (`-3.3%`) | `508.59 -> 481.47 (479.10) us` | `-5.3%` (`-5.8%`) |
+| `1.7B` | `70` (`28 O`, `14 Q+K`, `14 QKV`, `14 Down`) | `1135.14 -> 1026.46 (1023.74) us` | `-9.6%` (`-9.8%`) | `1090.22 -> 1005.71 (1003.17) us` | `-7.8%` (`-8.0%`) |
+| `4B` | `90` (`36 O`, `18 Q+K`, `18 QKV`, `18 Down`) | `2731.23 -> 2600.03 (2599.99) us` | `-4.8%` (`-4.8%`) | `2688.90 -> 2553.26 (2552.92) us` | `-5.0%` (`-5.0%`) |
+
 ### 5.4 Engineering Recommendation and Host Dispatch Note
 
 1. **Recommended Engineering Kernel (`T_ef` over `T*`):**  
