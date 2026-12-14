@@ -1,0 +1,10 @@
+{"kind": "aa", "pair": 1, "side": "A", "rounds": 4, "elapsed_us": 264.1395}
+{"kind": "aa", "pair": 1, "side": "B", "rounds": 4, "elapsed_us": 261.3403}
+{"kind": "aa", "pair": 2, "side": "A", "rounds": 4, "elapsed_us": 261.4808}
+{"kind": "aa", "pair": 2, "side": "B", "rounds": 4, "elapsed_us": 261.3888}
+{"kind": "aa", "pair": 3, "side": "A", "rounds": 4, "elapsed_us": 261.3515}
+{"kind": "aa", "pair": 3, "side": "B", "rounds": 4, "elapsed_us": 261.2126}
+{"kind": "aa", "pair": 4, "side": "A", "rounds": 4, "elapsed_us": 261.374}
+{"kind": "aa", "pair": 4, "side": "B", "rounds": 4, "elapsed_us": 261.3158}
+{"kind": "aa", "pair": 5, "side": "A", "rounds": 4, "elapsed_us": 261.3967}
+{"kind": "aa", "pair": 5, "side": "B", "rounds": 4, "elapsed_us": 261.3939}
