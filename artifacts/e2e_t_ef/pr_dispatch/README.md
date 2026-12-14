@@ -18,3 +18,5 @@ Upstream conventions this draft follows (read from the upstream history and PRs 
 - `Co-Authored-By: Claude ...` trailers and the "Generated with Claude Code" footer appear in merged upstream work.
 
 Opened 2026-12-15 as alesha-pro/llm.asm#349 from the fork's branch `dense-q4k-dispatch-k-rule` at `e0f706d` (base `80a76a9`). The files here are the opened version. Against the diff the CI-style checks ran on, the final commit changes only comments and `ENGINEERING.md` (naming SM89, which takes the same path); `gpu_model.o` reassembles byte-identical.
+
+Revised 2026-12-15 after an outside review (the rule reached GPUs never measured): the rule is now opt-in, `-DQ4K_DISPATCH_BY_K`, head `ae8b4d6`. Without the define `gpu_model.o` is byte-identical to `80a76a9` in all four flavours; with it, byte-identical to the object of the first revision, on which the CI-style checks ran. The raw 90-cell grid was posted as a PR comment (`PR_GRID_COMMENT.md`).
