@@ -43,6 +43,10 @@ method runs.
 - Harness settings for every timing in this registration: `--l2-mb 3 --iters 32 --rounds 4`,
   `regs=48`, `llm.asm` at `f7b06d2`, desktop session left running (the noise it adds is part of
   the measured A/A floor).
+- Warm-up: every block of timings (the A/A floor, the scan, each re-timing pass, each
+  confirmation pass) starts with one call of stock. Its timing and GPU readings are recorded
+  and enter nothing. (The shakedown showed the first call after the GPU has idled is about 1 %
+  slower, as large as `E`; only the first call of a block follows a non-timing step.)
 - Stock is `Genome.baseline()`, built and timed through the same evaluator as every candidate.
   The upstream-built harness is used only for `--test-only`.
 - GPU state (SM and memory clock, temperature, power, performance state, throttle reasons) is
