@@ -27,7 +27,8 @@ for what it is, never for what it found.
   evaluations of `wx_xds_pp` in `stage_b_search_native/`, which lie between 238.33 and
   239.06 us.
 - `phase0/`: the registered Phase 0, on a clean tree at the freezing commit its `run.log`
-  names: 978 calls of the harness, every one timed and read. The A/A floor, the scan of all
+  names: 977 calls of the harness, every one timed and read, and before them the one call
+  of the instrument check, which is read and times nothing. The A/A floor, the scan of all
   864 macro combinations, none rejected, and the re-timing of the ten fastest, the default
   combination and stock over five passes. Of the 864, 500 scan within 1 % of the fastest
   re-timed median and 533 below the default combination. The ten fastest re-timed lie between
