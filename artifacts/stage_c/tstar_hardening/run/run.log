@@ -1,0 +1,106 @@
+cmd: --out-dir artifacts/stage_c/tstar_hardening/run
+utc_start: 2026-12-14T10:31:20Z
+git_head: 92e4932444f73f7bbd95d317cd6b5403f860d2b1
+git_dirty: False
+llm_asm_head: f7b06d2ef3ce98a09e7fc4d4a598528214cc0bb6
+search_sha256: {"__init__.py": "db7984ee5c00e963", "algorithms.py": "68f13da5ca83b0f5", "dag.py": "9f1a6697b81e612a", "emitter.py": "e3e3cc221980087e", "evaluator.py": "19c6afcc9e0c95c7", "genome.py": "db416c7836038c9b", "run_search.py": "2c447a6add7be116", "test_search.py": "42e9331457479304"}
+--- output ---
+{
+ "purpose": "an engineering run outside the registration: it changes nothing of Stage C",
+ "gpu": {
+  "source": "nvml",
+  "reading": {
+   "utc": "2026-12-14T10:31:21Z",
+   "sm_clock_mhz": 210,
+   "mem_clock_mhz": 405,
+   "temp_c": 29,
+   "power_w": 4.277,
+   "pstate": "P8",
+   "util_pct": 0,
+   "throttle_reasons": "0x0000000000000001"
+  },
+  "nvml": "agrees with nvidia-smi"
+ },
+ "phase0": {
+  "verdict": "UNINFORMATIVE",
+  "decided_by": "gate B",
+  "freezing_commit": "72be84f74580bf9ea80935d9b256fe48aba7b047",
+  "git_head": "72be84f74580bf9ea80935d9b256fe48aba7b047"
+ }
+}
+t_star: wx_xds_pp, weights ef_ltc256, activations el, pointer stride 4, loads burst_top
+t_ref: wx_xds_pp, weights plain, activations plain, pointer stride 1, loads burst_top
+stock harness
+stock: ok
+t_star: ok; parity lines at 5120x25600 equal to the stock harness's on every seed: True
+
+      shape     stock 1w/4w  candidate 1w/4w    1w %    4w %  engine's kernel, %
+  4096x4096   33.21/  32.38    31.65/  31.34    -4.7    -3.2  4w -3.2
+ 12288x4096   93.56/  92.15    91.12/  90.65    -2.6    -1.6  1w -2.6
+ 4096x12288  107.41/  93.21    91.79/  91.08   -14.5    -2.3  4w -2.3
+  5120x5120   51.39/  49.88    48.70/  48.64    -5.2    -2.5  4w -2.5
+ 17408x5120  165.24/ 161.80   160.27/ 159.87    -3.0    -1.2  1w -3.0
+ 5120x17408  202.68/ 164.15   160.77/ 160.51   -20.7    -2.2  4w -2.2
+ 5120x25600  291.97/ 261.64   242.42/ 235.65   -17.0    -9.9  4w -9.9
+  1024x3072    7.39/   8.16     7.16/   7.77    -3.1    -4.8  4w -4.8
+  2048x2048   10.11/  10.81     9.18/   9.40    -9.2   -13.1  4w -13.1
+t_ref: ok; parity lines at 5120x25600 equal to the stock harness's on every seed: True
+
+      shape     stock 1w/4w  candidate 1w/4w    1w %    4w %  engine's kernel, %
+  4096x4096   33.21/  32.38    32.10/  31.92    -3.3    -1.4  4w -1.4
+ 12288x4096   93.56/  92.15    92.37/  91.69    -1.3    -0.5  1w -1.3
+ 4096x12288  107.41/  93.21    93.57/  91.92   -12.9    -1.4  4w -1.4
+  5120x5120   51.39/  49.88    49.43/  49.18    -3.8    -1.4  4w -1.4
+ 17408x5120  165.24/ 161.80   162.03/ 161.30    -1.9    -0.3  1w -1.9
+ 5120x17408  202.68/ 164.15   165.18/ 161.81   -18.5    -1.4  4w -1.4
+ 5120x25600  291.97/ 261.64   249.24/ 238.54   -14.6    -8.8  4w -8.8
+  1024x3072    7.39/   8.16     7.28/   7.95    -1.4    -2.6  4w -2.6
+  2048x2048   10.11/  10.81     9.52/  10.44    -5.8    -3.4  4w -3.4
+4096x4096: 6 seeds, 0 failed and 0 unequal so far
+12288x4096: 6 seeds, 0 failed and 0 unequal so far
+4096x12288: 6 seeds, 0 failed and 0 unequal so far
+5120x5120: 6 seeds, 0 failed and 0 unequal so far
+17408x5120: 6 seeds, 0 failed and 0 unequal so far
+5120x17408: 6 seeds, 0 failed and 0 unequal so far
+5120x25600: 6 seeds, 0 failed and 0 unequal so far
+1024x3072: 6 seeds, 0 failed and 0 unequal so far
+2048x2048: 6 seeds, 0 failed and 0 unequal so far
+4096x1024: 6 seeds, 0 failed and 0 unequal so far
+3072x1024: 6 seeds, 0 failed and 0 unequal so far
+1024x2048: 6 seeds, 0 failed and 0 unequal so far
+131072x1024: 6 seeds, 0 failed and 0 unequal so far
+4096x2048: 6 seeds, 0 failed and 0 unequal so far
+3072x2048: 6 seeds, 0 failed and 0 unequal so far
+2048x6144: 6 seeds, 0 failed and 0 unequal so far
+65536x2048: 6 seeds, 0 failed and 0 unequal so far
+6144x2560: 6 seeds, 0 failed and 0 unequal so far
+5120x2560: 6 seeds, 0 failed and 0 unequal so far
+2560x4096: 6 seeds, 0 failed and 0 unequal so far
+2560x9728: 6 seeds, 0 failed and 0 unequal so far
+32768x2560: 6 seeds, 0 failed and 0 unequal so far
+6144x4096: 6 seeds, 0 failed and 0 unequal so far
+5120x4096: 6 seeds, 0 failed and 0 unequal so far
+32768x4096: 6 seeds, 0 failed and 0 unequal so far
+7168x5120: 6 seeds, 0 failed and 0 unequal so far
+6144x5120: 6 seeds, 0 failed and 0 unequal so far
+26214x5120: 6 seeds, 0 failed and 0 unequal so far
+10240x5120: 6 seeds, 0 failed and 0 unequal so far
+9216x5120: 6 seeds, 0 failed and 0 unequal so far
+5120x8192: 6 seeds, 0 failed and 0 unequal so far
+stress run 1: ok, [{'variant': '4w', 'launches': 50000, 'pass': True}, {'variant': '1w', 'launches': 50000, 'pass': True}]
+stress run 2: ok, [{'variant': '4w', 'launches': 50000, 'pass': True}, {'variant': '1w', 'launches': 50000, 'pass': True}]
+stress run 3: ok, [{'variant': '4w', 'launches': 50000, 'pass': True}, {'variant': '1w', 'launches': 50000, 'pass': True}]
+31 shapes x 6 seeds: 186 runs, 2232 parity lines; all equal to the stock harness; stress passes
+wrote artifacts/stage_c/tstar_hardening/run/hardening/hardening.json
+
+all checks pass: True
+  t_star_parity_lines_equal_to_stock: True
+  t_ref_parity_lines_equal_to_stock: True
+  stock_ok: True
+  t_star_ok: True
+  t_ref_ok: True
+  hardening_all_equal_to_stock: True
+  hardening_stress_pass: True
+--- end ---
+utc_end: 2026-12-14T10:34:24Z
+exit_code: 0
