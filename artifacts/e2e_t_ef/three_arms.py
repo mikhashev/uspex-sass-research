@@ -20,27 +20,42 @@ the registration says so. Per model, in this order:
            `--bench-tg`);
   summary  per engine the median, the least and the greatest of prefill and of decode time;
            per block the difference of each other engine against the stock engine, in percent
-           of the stock engine; every call is kept in calls.jsonl, failed ones too.
+           of the stock engine; every call is kept in calls.jsonl.
+
+The run stops, and says why in `summary.json` and with the exit code 3, on: a call that exits
+with anything but 0, prints no perf block or does not end in time; a strict parity pair that
+does not hold; a line with Xid in the kernel log since the start of the run. The kernel log is
+followed from two seconds before the first call and, after every call, read from the journal
+itself; it is kept in `kernel_log.txt` without the journal's prefix, the times in UTC. A call
+is never dropped for its value.
 
 Every call gets a reading of the GPU before and after it. What the engine prints is taken
 from its perf block on stderr: prefill and decode, tokens, milliseconds and tokens per second.
 
+With `--require-clean` the run is refused, before its folder exists, unless the tree of this
+repository is clean, the registration reads FROZEN at the commit, and the checkout of every
+engine is a clean one (CHECKLIST.md, rules 1 and 2). The provenance holds the commit, the state
+of the tree and the hashes of the drivers as they were at the start.
+
 Usage: three_arms.py --arm A=<asm-llm-gpu> --arm B=<asm-llm-gpu> --arm C=<asm-llm-gpu>
-                     [--arm D=<asm-llm-gpu>] [--parity-prompt "..."]
+                     [--arm D=<asm-llm-gpu>] [--parity-prompt "..."] [--require-clean]
                      --models <dir> --out-dir <dir> [--names a.gguf,b.gguf] [--blocks 12]
-                     [--bench-pp 512] [--bench-tg 128] [--parity-tokens 128] [--gpu 0]
+                     [--bench-pp 512] [--bench-tg 512] [--parity-tokens 128] [--gpu 0]
                      [--timeout 600]
 """
 
 from __future__ import annotations
 
 import argparse
+import datetime
 import hashlib
 import json
 import re
+import socket
 import statistics
 import subprocess
 import sys
+import tempfile
 import time
 from collections import Counter
 from pathlib import Path
@@ -61,12 +76,79 @@ NAMES = ("A", "B", "C", "D")
 # design of three orders is balanced).
 ORDERS = {3: (("A", "B", "C"), ("B", "C", "A"), ("C", "A", "B"), ("A", "C", "B"), ("B", "A", "C"), ("C", "B", "A")),
           4: (("A", "B", "D", "C"), ("B", "C", "A", "D"), ("C", "D", "B", "A"), ("D", "A", "C", "B"))}
-# What the parity calls are held to, and only recorded for. An engine whose kernels are the
-# stock engine's by bytes and whose dispatcher is the same must give the stock engine's tokens;
-# an engine that moves shapes from the four-warp kernel to the one-warp kernel sums in another
+# What the parity calls are held to, and only recorded for. An engine whose kernels give the
+# stock engine's bits and whose dispatcher is the same must give the stock engine's tokens; an
+# engine that moves shapes from the four-warp kernel to the one-warp kernel sums in another
 # order, and there the length of the common prefix is recorded.
 STRICT = {3: (("B", "A"),), 4: (("B", "A"), ("D", "C"))}
 RECORDED = {3: (("C", "A"),), 4: (("C", "A"), ("D", "B"))}
+STOPPED = 3
+PREREG = "PREREG_E2E_T_EF.md"
+
+
+class Stop(Exception):
+    """The run stops here; the reason goes into the summary, and whatever was found so far with it."""
+
+    def __init__(self, reason: str, **found):
+        super().__init__(reason)
+        self.found = found
+
+
+def prereg_status(commit: str) -> str:
+    """The status word of the registration as the commit has it: FROZEN, DRAFT or MISSING."""
+    res = subprocess.run(["git", "-C", str(REPO_ROOT), "show", f"{commit}:{PREREG}"], capture_output=True, text=True, check=False)
+    for line in res.stdout.splitlines() if res.returncode == 0 else []:
+        if line.startswith("**Status:**"):
+            return line.split("**Status:**", 1)[1].strip().split()[0].strip(",").upper()
+    return "MISSING"
+
+
+def utc(stamp: float) -> str:
+    return datetime.datetime.fromtimestamp(stamp, datetime.timezone.utc).strftime("%H:%M:%S") + f".{int(round((stamp % 1) * 1000)):03d}"
+
+
+class KernelLog:
+    """The kernel log, followed from before the first call and, after every call, read from the journal itself."""
+
+    LINE = re.compile(r"^(\d+\.\d+)\s+\S+\s+kernel:\s+(.*)$")
+
+    def __init__(self, folder: Path):
+        self.handle = (folder / "journal_follow.log").open("w", encoding="utf-8")
+        self.process = subprocess.Popen(["journalctl", "-kf", "--no-pager", "-o", "short-unix"], stdout=self.handle, stderr=subprocess.STDOUT)
+        time.sleep(2.0)
+        if self.process.poll() is not None:
+            raise RuntimeError("the kernel log cannot be followed on this host, and the run stops on Xid lines: no run")
+
+    def read(self, since: float) -> tuple[list[tuple[float, str]], list[str]]:
+        """(time, message) of the kernel lines since `since`, asked of the journal itself so that nothing waits in a buffer; and the lines not understood."""
+        text = subprocess.run(["journalctl", "-k", "--no-pager", "-o", "short-unix", "--since", f"@{int(since)}"], capture_output=True, text=True, check=True).stdout
+        lines, other = [], []
+        for line in text.splitlines():
+            m = self.LINE.match(line)
+            if m and float(m[1]) >= since:
+                lines.append((float(m[1]), m[2]))
+            elif line.strip() and not line.startswith("--"):
+                other.append(line.replace(socket.gethostname(), "<host>"))
+        return lines, other
+
+    def close(self, since: float, end: float, out: Path) -> dict:
+        self.process.terminate()
+        self.process.wait(timeout=10)
+        self.handle.close()
+        lines, other = self.read(since)
+        xid = sum("Xid" in message for _, message in lines)
+        head = [f"# The kernel log from {utc(since)} to {utc(end)} on this day, the journal's prefix removed, the times in UTC.",
+                f"# {len(lines)} lines; with Xid in them: {xid}; lines not understood: {len(other)}", ""]
+        out.write_text("\n".join(head + [f"{utc(t)} {m}" for t, m in lines] + (["# not understood:"] + other if other else [])) + "\n", encoding="utf-8")
+        return {"lines": len(lines), "xid": xid, "not_understood": len(other)}
+
+
+def guard(log: KernelLog, since: float) -> None:
+    """A line with Xid since the start of the run stops it."""
+    lines, _ = log.read(since)
+    with_xid = [message for _, message in lines if "Xid" in message]
+    if with_xid:
+        raise Stop(f"Xid in the kernel log: {with_xid[0][:200]}")
 
 
 def balanced(orders) -> bool:
@@ -84,12 +166,13 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     p.add_argument("--names", default="", help="model files to run, comma-separated; default: every .gguf of the folder, smallest first")
     p.add_argument("--blocks", type=int, default=12, help="blocks of one call per engine per model; a multiple of the number of orders (six with three engines, four with a fourth)")
     p.add_argument("--bench-pp", type=int, default=512)
-    p.add_argument("--bench-tg", type=int, default=128)
+    p.add_argument("--bench-tg", type=int, default=512)
     p.add_argument("--parity-tokens", type=int, default=128, help="tokens asked of every engine outside the bench")
     p.add_argument("--parity-seed", type=int, default=42, help="the seed passed with --tokens")
     p.add_argument("--parity-prompt", default="", help="a fixed prompt for the parity calls, in place of the synthesized prompt of the bench")
     p.add_argument("--gpu", type=int, default=0)
     p.add_argument("--timeout", type=float, default=600.0)
+    p.add_argument("--require-clean", action="store_true", help="refuse unless this tree is clean, the registration is FROZEN and every engine's checkout is clean")
     return p.parse_args(argv)
 
 
@@ -114,13 +197,21 @@ def sha256_of(path: Path) -> str:
     return h.hexdigest()
 
 
-def run(engine: Path, arguments: list[str], timeout: float) -> dict:
-    """One call of an engine, with the GPU read before and after; stdout and stderr kept."""
+def run(engine: Path, arguments: list[str], timeout: float, log: KernelLog, since: float) -> dict:
+    """One call of an engine, with the GPU read before and after it; stdout and stderr kept. A call that does not end in time stops the run."""
     before = gpu_telemetry.sample()
     start = time.monotonic()
-    proc = subprocess.run([str(engine), *arguments], capture_output=True, text=True, timeout=timeout)
+    try:
+        proc = subprocess.run([str(engine), *arguments], capture_output=True, text=True, timeout=timeout)
+    except subprocess.TimeoutExpired:
+        try:
+            guard(log, since)
+        except Stop as stop:
+            raise Stop(str(stop)) from None
+        raise Stop(f"{engine.name} did not end in {timeout:g} s: {' '.join(arguments)}") from None
     wall = time.monotonic() - start
     after = gpu_telemetry.sample()
+    guard(log, since)
     return {"returncode": proc.returncode, "wall_s": round(wall, 3), "stdout": proc.stdout, "stderr": proc.stderr,
             "telemetry": {"before": before, "after": after}}
 
@@ -132,11 +223,7 @@ def token_ids(stdout: str) -> list[int]:
 
 def difference(a: list[int], b: list[int]) -> dict:
     """How two token sequences differ: the first position at which they do, and how many tokens the first has more than the second."""
-    first = None
-    for i, (x, y) in enumerate(zip(a, b)):
-        if x != y:
-            first = i
-            break
+    first = next((i for i, (x, y) in enumerate(zip(a, b)) if x != y), None)
     return {"first_difference": first, "tokens_more": len(a) - len(b)}
 
 
@@ -161,13 +248,13 @@ def engines_record(arms: dict[str, Path]) -> dict:
     return out
 
 
-def parity(arms: dict[str, Path], model: Path, args: argparse.Namespace, redact: list[Path], rows) -> dict:
+def parity(arms: dict[str, Path], model: Path, args: argparse.Namespace, redact: list[Path], rows, log: KernelLog, since: float) -> dict:
     """One call of every engine outside the bench: every engine against the stock engine's tokens, and the criteria on top."""
     prompt = ["-p", args.parity_prompt] if args.parity_prompt else ["--bench-pp", str(args.bench_pp)]
     setting = ["-m", str(model), "--gpu", str(args.gpu), *prompt, "--tokens", "--seed", str(args.parity_seed), "-n", str(args.parity_tokens)]
     tokens, exits, out = {}, {}, {}
     for name in arms:
-        row = clean(run(arms[name], setting, args.timeout), *redact)
+        row = clean(run(arms[name], setting, args.timeout, log, since), *redact)
         ids = token_ids(row.pop("stdout"))
         row.pop("stderr")
         rows.write(json.dumps({"kind": "parity", "model": model.name, "arm": name, "setting": without_paths(" ".join(setting), *redact),
@@ -175,6 +262,8 @@ def parity(arms: dict[str, Path], model: Path, args: argparse.Namespace, redact:
         rows.flush()
         tokens[name], exits[name] = ids, row["returncode"]
         print(f"parity {name}: exit {row['returncode']}, {len(ids)} tokens", flush=True)
+        if row["returncode"] != 0:
+            raise Stop(f"the parity call of {name} on {model.name} exited {row['returncode']}")
     for name in arms:
         same = tokens[name] == tokens["A"]
         out[name] = {"tokens": len(tokens[name]), "sha256_of_ids": hashlib.sha256(json.dumps(tokens[name]).encode()).hexdigest(),
@@ -186,53 +275,55 @@ def parity(arms: dict[str, Path], model: Path, args: argparse.Namespace, redact:
             print(f"parity {name}: DIFFERENT from A: {how}", flush=True)
     criteria = {}
     for kind, pairs in (("strict", STRICT[len(arms)]), ("recorded", RECORDED[len(arms)])):
-        criteria[kind] = []
-        for arm, against in pairs:
-            equal = exits[arm] == 0 and exits[against] == 0 and tokens[arm] == tokens[against]
-            criteria[kind].append({"arm": arm, "against": against, "equal": equal, **difference(tokens[arm], tokens[against])})
+        criteria[kind] = [{"arm": arm, "against": against, "equal": tokens[arm] == tokens[against], **difference(tokens[arm], tokens[against])}
+                          for arm, against in pairs]
     criteria["strict_hold"] = all(c["equal"] for c in criteria["strict"])
     print(f"parity criteria: strict {[(c['arm'], c['against'], c['equal']) for c in criteria['strict']]}, hold: {criteria['strict_hold']}; "
           f"recorded {[(c['arm'], c['against'], c['first_difference']) for c in criteria['recorded']]}", flush=True)
-    return {"against_A": out, "criteria": criteria}
+    result = {"against_A": out, "criteria": criteria}
+    if not tokens["A"]:
+        raise Stop(f"the stock engine printed no token ids outside the bench on {model.name}: nothing to hold the others to", model=model.name, parity=result)
+    if not criteria["strict_hold"]:
+        bad = "; ".join(f"{c['arm']} against {c['against']} " + (
+            f"first differs at token {c['first_difference']}" if c["first_difference"] is not None else
+            f"has the same ids only up to its end, {c['tokens_more']:+d} tokens") for c in criteria["strict"] if not c["equal"])
+        raise Stop(f"strict parity does not hold on {model.name}: {bad}", model=model.name, parity=result)
+    return result
 
 
-def timed(arms: dict[str, Path], model: Path, args: argparse.Namespace, redact: list[Path], rows) -> list[dict]:
-    """One warm-up call of the stock engine, then the blocks of one call per engine; every call kept."""
+def timed(arms: dict[str, Path], model: Path, args: argparse.Namespace, redact: list[Path], rows, log: KernelLog, since: float) -> list[dict]:
+    """One warm-up call of the stock engine, then the blocks of one call per engine; every call kept before anything is judged."""
     setting = ["-m", str(model), "--gpu", str(args.gpu), "--bench-pp", str(args.bench_pp), "--bench-tg", str(args.bench_tg)]
     orders, blocks = ORDERS[len(arms)], []
 
-    def call_of(name: str) -> dict:
-        row = clean(run(arms[name], setting, args.timeout), *redact)
+    def call_of(name: str, kind: str, block: int | None = None) -> dict:
+        row = clean(run(arms[name], setting, args.timeout, log, since), *redact)
         row.pop("stdout")
         perf = PERF.search(row.pop("stderr"))
         row["perf"] = None if perf is None else {"prefill_tokens": int(perf[1]), "prefill_ms": float(perf[2]), "prefill_tps": float(perf[3]),
                                                  "decode_tokens": int(perf[4]), "decode_ms": float(perf[5]), "decode_tps": float(perf[6])}
+        rows.write(json.dumps({"kind": kind, "model": model.name, "arm": name, **({"block": block} if block else {}), **row}) + "\n")
+        rows.flush()
+        print(f"{kind} {block or ''} {name}: exit {row['returncode']}, wall {row['wall_s']:7.3f} s, {row['perf']}", flush=True)
+        if row["returncode"] != 0 or row["perf"] is None:
+            where = f"the {kind} call of {name} on {model.name}" + (f" in block {block}" if block else "")
+            raise Stop(f"{where} exited {row['returncode']}" + ("" if row["perf"] else " and printed no perf block"))
         return row
 
     # The first call after the load is slower than the rest: one call of the stock engine before the first block, kept and in no table.
-    warm = call_of("A")
-    rows.write(json.dumps({"kind": "warmup", "model": model.name, "arm": "A", **warm}) + "\n")
-    rows.flush()
-    print(f"warm-up A: exit {warm['returncode']}, wall {warm['wall_s']:7.3f} s, {warm['perf']}", flush=True)
+    call_of("A", "warmup")
     for i in range(args.blocks):
         order = orders[i % len(orders)]
         block = {"block": i + 1, "order": list(order), "calls": {}}
         for name in order:
-            row = block["calls"][name] = call_of(name)
-            rows.write(json.dumps({"kind": "timed", "model": model.name, "block": i + 1, "arm": name, **row}) + "\n")
-            rows.flush()
-            print(f"block {i + 1:3} {''.join(order)} {name}: exit {row['returncode']}, wall {row['wall_s']:7.3f} s, {row['perf']}", flush=True)
+            block["calls"][name] = call_of(name, "timed", i + 1)
         blocks.append(block)
     return blocks
 
 
 def paired(blocks: list[dict], arm: str, field: str) -> dict | None:
     """Block by block: the other engine against the stock engine, in percent of the stock engine."""
-    values = []
-    for block in blocks:
-        a, b = block["calls"]["A"].get("perf"), block["calls"][arm].get("perf")
-        if a and b:
-            values.append((b[field] - a[field]) / a[field] * 100)
+    values = [(b["calls"][arm]["perf"][field] - b["calls"]["A"]["perf"][field]) / b["calls"]["A"]["perf"][field] * 100 for b in blocks]
     if not values:
         return None
     return {"base": "A", "median": statistics.median(values), "min": min(values), "max": max(values), "blocks": len(values),
@@ -242,11 +333,10 @@ def paired(blocks: list[dict], arm: str, field: str) -> dict | None:
 def summarise(blocks: list[dict], names) -> dict:
     out = {}
     for name in names:
-        ok = [b["calls"][name] for b in blocks if b["calls"][name]["returncode"] == 0 and b["calls"][name]["perf"]]
-        out[name] = {"calls": len(blocks), "ok": len(ok)}
+        ok = [b["calls"][name]["perf"] for b in blocks if name in b["calls"]]
+        out[name] = {"calls": len(ok)}
         for key in ("prefill_ms", "decode_ms", "decode_tps"):
-            out[name][key] = spread([r["perf"][key] for r in ok]) if ok else None
-        out[name]["wall_s"] = spread([r["wall_s"] for r in ok]) if ok else None
+            out[name][key] = spread([r[key] for r in ok]) if ok else None
         if name != "A":
             for field in ("prefill_ms", "decode_ms"):
                 out[name][f"against_A_{field}"] = paired(blocks, name, field)
@@ -272,32 +362,55 @@ def main(argv: list[str] | None = None) -> int:
         raise FileNotFoundError(" ".join(missing))
     recorded_argv = [without_paths(a, *arms.values(), args.models, args.out_dir) for a in raw_argv]
     provenance = dict(stage_provenance())
+    provenance["drivers_sha256"] = {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in (Path(__file__), Path(__file__).with_name("shakedown.py"))}
     provenance["engines"] = engines_record(arms)
+    provenance["prereg_e2e"] = {"file": PREREG, "status": prereg_status(str(provenance["git_head"]))}
+    # The refusions come before the folder exists (CHECKLIST.md, "Run scripts"), and the snapshot of the tree is the one taken at the start.
+    if args.require_clean:
+        if provenance["git_dirty"]:
+            raise RuntimeError("Refusing run: the working tree of this repository is not clean (--require-clean)")
+        if provenance["prereg_e2e"]["status"] != "FROZEN":
+            raise RuntimeError(f"Refusing run: {PREREG} reads {provenance['prereg_e2e']['status']} at {str(provenance['git_head'])[:12]}, not FROZEN (--require-clean)")
+        unclean = [f"{name}: {record['checkout_status'][:80] or '?'}" for name, record in provenance["engines"].items() if record["checkout_status"] != ""]
+        if unclean:
+            raise RuntimeError("Refusing run: the checkout of an engine is not clean (--require-clean): " + "; ".join(unclean))
     gpu = gpu_telemetry.require()
     redact = [*arms.values(), args.models.resolve(), args.out_dir.resolve()]
+    setting = {"gpu": args.gpu, "bench_pp": args.bench_pp, "bench_tg": args.bench_tg, "parity_tokens": args.parity_tokens,
+               "parity_seed": args.parity_seed, "parity_prompt": args.parity_prompt or None, "blocks": args.blocks}
 
     args.out_dir.mkdir(parents=True)
-    with open_run_log(args.out_dir, recorded_argv, utc_start, provenance):
-        print(json.dumps({"purpose": f"{len(arms)} engines on the engine's bench: the stock engine and the engines compared with it", "orders": [list(o) for o in orders],
-                          "draft": True, "gpu": gpu, "engines": provenance["engines"], "setting": {"gpu": args.gpu, "bench_pp": args.bench_pp, "bench_tg": args.bench_tg,
-                          "parity_tokens": args.parity_tokens, "parity_seed": args.parity_seed, "parity_prompt": args.parity_prompt or None, "blocks": args.blocks}, "models": [m.name for m in models]}, indent=1))
-        summary = {"stage": "e2e_arms_draft", "utc_start": utc_start, "engines": provenance["engines"],
-                   "setting": {"gpu": args.gpu, "bench_pp": args.bench_pp, "bench_tg": args.bench_tg, "parity_tokens": args.parity_tokens, "parity_seed": args.parity_seed, "parity_prompt": args.parity_prompt or None, "blocks": args.blocks},
+    with tempfile.TemporaryDirectory() as tmp:          # the journal's own output stays here: it carries the name of the host
+        log = KernelLog(Path(tmp))
+        since = time.time() + 1.0                       # the log has been followed from two seconds ago; nothing is called for another second
+        summary = {"stage": "e2e_arms", "utc_start": utc_start, "engines": provenance["engines"], "setting": setting,
                    "orders": [list(o) for o in orders], "strict": [list(x) for x in STRICT[len(arms)]], "recorded": [list(x) for x in RECORDED[len(arms)]],
-                   "models": {}}
-        rows_path = args.out_dir / "calls.jsonl"
-        with rows_path.open("w", encoding="utf-8") as rows:
-            for model in models:
-                print(f"\n== {model.name}, {model.stat().st_size / 1e9:.2f} GB, sha256 {sha256_of(model)[:16]}", flush=True)
-                summary["models"][model.name] = {"file": model.name, "bytes": model.stat().st_size, "sha256": sha256_of(model)}
-                summary["models"][model.name]["parity"] = parity(arms, model, args, redact, rows)
-                summary["models"][model.name]["timed"] = summarise(timed(arms, model, args, redact, rows), list(arms))
+                   "models": {}, "stopped": None}
+        with open_run_log(args.out_dir, recorded_argv, utc_start, provenance):
+            print(json.dumps({"purpose": f"{len(arms)} engines on the engine's bench: the stock engine and the engines compared with it",
+                              "orders": summary["orders"], "strict": summary["strict"], "recorded": summary["recorded"], "gpu": gpu,
+                              "engines": provenance["engines"], "setting": setting, "models": [m.name for m in models]}, indent=1))
+            try:
+                with (args.out_dir / "calls.jsonl").open("w", encoding="utf-8") as rows:
+                    for model in models:
+                        print(f"\n== {model.name}, {model.stat().st_size / 1e9:.2f} GB, sha256 {sha256_of(model)[:16]}", flush=True)
+                        found = summary["models"].setdefault(model.name, {"file": model.name, "bytes": model.stat().st_size, "sha256": sha256_of(model)})
+                        found["parity"] = parity(arms, model, args, redact, rows, log, since)
+                        found["timed"] = summarise(timed(arms, model, args, redact, rows, log, since), list(arms))
+            except Stop as stop:
+                summary["stopped"] = str(stop)
+                if stop.found.get("model") in summary["models"]:
+                    summary["models"][stop.found["model"]].update(stop.found.get("parity") or {})
+                print(f"\nSTOPPED: {stop}", flush=True)
+            while time.time() < since:
+                time.sleep(0.1)
+        summary["kernel_log"] = log.close(since, time.time(), args.out_dir / "kernel_log.txt")
     summary["utc_end"] = _utc_now()
     summary["gpu_end"] = {"source": gpu_telemetry.source(), "reading": gpu_telemetry.sample()}
     summary["provenance"] = provenance
     (args.out_dir / "summary.json").write_text(json.dumps(summary, indent=1) + "\n", encoding="utf-8")
-    print(f"\nwritten {args.out_dir.name}", flush=True)
-    return 0
+    print(f"\nwritten {args.out_dir.name}" + (f"; stopped: {summary['stopped']}" if summary["stopped"] else ""), flush=True)
+    return 0 if summary["stopped"] is None else STOPPED
 
 
 if __name__ == "__main__":
