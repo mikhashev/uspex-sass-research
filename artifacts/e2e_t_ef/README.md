@@ -102,7 +102,9 @@ every arm of a comparison alike.
 `graft.py write` puts the bodies of the two kernels of the candidate file into the engine's
 kernel file, keeping the comment blocks, and adds the one definition the candidate's kernels
 use and the engine lacks (`S_LDG_HINT`). Done on a second checkout of the engine on its own
-branch, from the same commit; `~/llm.asm` is not touched. Measured with `graft.py check` on
+branch: the first graft stood on the same commit as the stock checkout, and the branch now
+carries the graft on the host change of the arms (the next section); `~/llm.asm` is not
+touched. Measured with `graft.py check` on
 built objects: the two kernels in the engine's `kernels_sm86.o` are the same bytes as in a
 harness object built from the candidate file, 3328 and 3584 bytes. The stock kernels are 2560
 and 2816 bytes, and the same check says different for them.
