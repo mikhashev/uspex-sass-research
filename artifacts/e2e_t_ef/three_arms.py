@@ -286,7 +286,8 @@ def parity(arms: dict[str, Path], model: Path, args: argparse.Namespace, redact:
     if not criteria["strict_hold"]:
         bad = "; ".join(f"{c['arm']} against {c['against']} " + (
             f"first differs at token {c['first_difference']}" if c["first_difference"] is not None else
-            f"has the same ids only up to its end, {c['tokens_more']:+d} tokens") for c in criteria["strict"] if not c["equal"])
+            f"has the same ids up to the shorter end and {abs(c['tokens_more'])} token{'s' if abs(c['tokens_more']) != 1 else ''} "
+            f"{'more' if c['tokens_more'] > 0 else 'fewer'}") for c in criteria["strict"] if not c["equal"])
         raise Stop(f"strict parity does not hold on {model.name}: {bad}", model=model.name, parity=result)
     return result
 
