@@ -1,0 +1,66 @@
+kernels_sm86.o of the dense engine: 62 kernels
+kernel                                   highest register  block count  verdict
+k_embed_dequant                                        14      -     -  
+k_rmsnorm                                              28    256    40  inside
+k_matvec_q8_0                                          31    128    40  inside
+k_rmsnorm_matvec_q8_0                                  31    128    40  inside
+k_matvec_q8_0_4w                                       32      -     -  
+k_rmsnorm_matvec_swiglu_q8_0                           39    128    48  inside
+k_matvec_swiglu_q8_0                                   39    128    48  inside
+k_fused_qk_rope_gqa                                    38      -     -  
+k_fused_qk_rope_gqa_f16                                45      -     -  
+k_fused_qk_rope_gqa_bias                               45    512    48  inside
+k_fused_qk_rope_gqa_bias_f16                           45      -     -  
+k_argmax_p1                                            20    256    32  inside
+k_argmax_p2                                            15      -    24  inside
+k_swiglu_vec                                           12    256    24  inside
+k_matvec_128                                           29      -     -  
+k_swiglu_128                                           39      -     -  
+k_embed_batch                                          17      -     -  
+k_rmsnorm_quant_q8_batch                               31    256    40  inside
+k_quant_q8_batch                                       27    256    32  inside
+k_swiglu_quant_q8_batch                                27    256    32  inside
+k_gemm_imma_q8_0                                       65    256    80  inside
+k_gemm_imma_64x128_q8_0                               117      -     -  
+k_gemm_imma_16x16_sk4_q8_0                             59      -     -  
+k_qk_norm_rope_kv_batch                                33      -     -  
+k_qk_norm_rope_kv_batch_f16                            33      -     -  
+k_qk_norm_rope_kv_batch_bias                           39     32    40  touches a register below its count by less than two
+k_qk_norm_rope_kv_batch_bias_f16                       39      -     -  
+k_causal_gqa_batch                                     55      -     -  
+k_causal_gqa_batch_f16                                 55      -     -  
+k_causal_gqa_batch_outf16                              55    256    64  inside
+k_causal_gqa_batch_f16_outf16                          55      -     -  
+k_causal_gqa_hmma_batch                               123      -     -  
+k_causal_gqa_hmma_batch_f16                           123      -     -  
+k_causal_gqa_hmma_batch_outf16                        123      -     -  
+k_causal_gqa_hmma_batch_f16_outf16                    123      -     -  
+k_copy_last_x                                          12    256    24  inside
+k_embed_batch_q4_k                                     27      -     -  
+k_embed_batch_q6_k                                     30    256    32  touches a register below its count by less than two
+k_rmsnorm_batch_outf16                                 39    256    64  inside
+k_swiglu_batch_f32                                     27    256    32  inside
+k_swiglu_batch_outf16                                  27      -     -  
+k_embed_q4_k                                           27      -     -  
+k_embed_q6_k                                           30    256    32  touches a register below its count by less than two
+k_matvec_q4_k                                          45      -     -  
+k_matvec_q4_k_4w                                       45      -     -  
+k_matvec_swiglu_q4_k                                   53      -     -  
+k_matvec_q6_k                                          36      -     -  
+k_matvec_q6_k_4w                                       38      -     -  
+k_matvec_q4_k_indexed                                  45      -     -  
+k_matvec_q6_k_indexed                                  38      -     -  
+k_gemm_q4_k_hmma_sm86                                 127    128   128  touches a register below its count by less than two
+k_gemm_q4_k_hmma_64x128                               127      -     -  
+k_gemm_q6_k_hmma_sm86                                 127      -     -  
+k_gemm_q6_k_hmma_64x128                               127      -     -  
+k_quant_q8_1_vec                                       20    256    32  inside
+k_rmsnorm_q8_1                                         35   1024    40  inside
+k_matvec_q4_k_q8_1                                     43    128    48  inside
+k_matvec_q4_k_q8_1_4w                                  43    128    48  inside
+k_matvec_swiglu_q4_k_q8_1                              75    256    80  inside
+k_matvec_q6_k_q8_1                                     43    128    48  inside
+k_matvec_q6_k_q8_1_4w                                  45    128    48  inside
+k_sample_candidates                                    27      -    32  inside
+
+kernels that touch a register below their count by less than two: 4

@@ -48,8 +48,73 @@ The stderr of each call is in `default_build/sse2_call_*.stderr`. GPU and driver
 the GPUs and drivers 610.x and 595.x as the drivers it was run on.
 
 So on this host the launch path of the engine works and the model graph does not complete,
-with either prefill path and with each of the three KV cache formats. Not known: which launch
-of the graph stops, and whether the cause is the GPU, the driver or something else.
+with either prefill path and with each of the three KV cache formats. Which launch of the graph stops, and why, is the next section.
+
+## Why the engine hangs on this host: `hang/`
+
+Measured, in the kernel log during the four calls above (`hang/xid.txt`, the journal prefix
+removed, times in UTC): each call produced Xid 13 on the engine's compute channel
+(`Class 0000c7c0`, `name=asm-llm-gpu`): "Graphics SM Warp Exception: Out Of Range Register",
+with "Multiple Warp Errors" on the same SM. The batched prefill produced 28 such reports in
+its first second, each of the one-token calls four. After that the channel was stopped and the
+host went on waiting for a flag the GPU never wrote.
+
+Measured earlier the same day on this GPU with the harness, outside this stage (the files are
+not in this repository): with a register count of 48 in the launch a kernel that writes or
+reads R45 runs, and the same kernel with R46 or with R47 stops after its first line with the
+same Xid 13; with a register count of 56 the same kernels run. On this host the last two
+registers below the count are not usable.
+
+Read from the engine (`register_scan.py`, `hang/register_scan.txt`, with the engine's own
+decoder): the first launch of the decode graph is the embedding kernel, and with Q6_K
+embeddings, as these three files have, it is `k_embed_q6_k` with a register count of 32. It
+writes R30 at its sixteenth instruction. The batched prefill begins with `k_embed_batch_q6_k`,
+the same. Two more kernels of the pack touch a register below their count by less than two:
+`k_gemm_q4_k_hmma_sm86` (R127 with a count of 128) and `k_qk_norm_rope_kv_batch_bias` (R39
+with 40). Every other kernel of the decode path is inside: the two plain Q4_K matvecs reach
+R43 under 48, the Q6_K ones R43 and R45.
+
+Hypothesis, not tested: the engine hangs here because `k_embed_q6_k` touches R30 under a count
+of 32. It follows from it that a model with embeddings of another class passes the embedding,
+that the batched prefill then stops at `k_gemm_q4_k_hmma_sm86` if that kernel is on its path,
+and that the engine runs once the count of these kernels is raised by two. Why this host keeps
+two registers where the hosts of the engine's authors evidently do not is not known. The test
+is two constants of the host code changed on a branch of the clone, and one call of the engine.
+
+## The candidate in the engine as text: `graft.py`
+
+`graft.py write` puts the bodies of the two kernels of the candidate file into the engine's
+kernel file, keeping the comment blocks, and adds the one definition the candidate's kernels
+use and the engine lacks (`S_LDG_HINT`). Done on a second checkout of the engine on its own
+branch, from the same commit; `~/llm.asm` is not touched. Measured with `graft.py check` on
+built objects: the two kernels in the engine's `kernels_sm86.o` are the same bytes as in a
+harness object built from the candidate file, 3328 and 3584 bytes. The stock kernels are 2560
+and 2816 bytes, and the same check says different for them.
+
+Measured: the engine's gate `make verify-sass` fails on that checkout with "unknown encoding"
+for the loads with the eviction hints. The gate's table for SM86 (`tools/sass-toolchain/isa.py`)
+knows the plain `LDG.E` forms only. With four forms added to it, as an experiment on that
+checkout and not a proposal, the gate passes: errors 0, warnings 1357, notes 776, against 1348
+and 768 on stock. On the dense kernel pack alone (`sass.py verify --json`): 509 warnings and
+332 notes against 500 and 324, all of the difference on the two kernels. Warnings: on each
+kernel `scoreboard-WAW` 1 -> 2 and `scoreboard-WAR` 3 -> 6 and 2 -> 5; and one `scoreboard-RAW`
+on the one-warp kernel, which stock does not have. Notes: `register-bank` 4 -> 8 on each.
+
+Read, with the engine's decoder, where that finding is: in the loop of the candidate's one-warp
+kernel two predicated loads write R14 on barrier 2 (`@P1 LDG.E.EF.64 R14`, instructions 39 and
+101 of the kernel as the decoder counts them); barrier 2 is waited on inside the loop only; the
+block after the loop and the tail that follows it do not wait on it; and the tail writes R14
+with the `add_res` flag from the constant buffer and reads it two instructions later. So when
+the loop is left with one of those loads in flight, R14 is overwritten and read before the load
+lands. Not known: whether a shape reaches the tail with the load in flight (no shape of the
+sweeps has a number of 256-weight blocks equal to 1 or 3 modulo 4, if the four exits of the
+unrolled body are read right), and whether a load that lands between the two tail instructions
+would be seen. The parity and stress checks of the candidate passed on this GPU; they did not
+cover this.
+
+So the candidate in the engine needs, besides the two kernels, four entries in the gate's
+table, which is outside `dense/`; and the candidate's one-warp kernel carries a scoreboard
+finding that the engine's gate raises and stock does not.
 
 ## The grid of Stage B with the kernels of the candidate: `crossover/`
 

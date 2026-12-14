@@ -1,0 +1,132 @@
+# Xid lines of the kernel log during the four calls of the SSE2 build of the engine on the smallest model, UTC, the journal prefix removed
+# calls: 12:45:38 batched prefill 512 tokens (killed after about two minutes); 12:49:09, 12:50:32, 12:51:02 the one-token-at-a-time path (killed at 45 s, 30 s, 30 s)
+
+12:45:39 NVRM: Xid (PCI:0000:01:00): 13, Graphics SM Warp Exception on (GPC 0, TPC 0, SM 0): Out Of Range Register
+12:45:39 NVRM: Xid (PCI:0000:01:00): 13, Graphics SM Global Exception on (GPC 0, TPC 0, SM 0): Multiple Warp Errors
+12:45:39 NVRM: Xid (PCI:0000:01:00): 13, Graphics Exception: ESR 0x504730=0xd 0x504734=0x4 0x504728=0xc81eb60 0x50472c=0x1174
+12:45:39 NVRM: Xid (PCI:0000:01:00): 13, Graphics SM Warp Exception on (GPC 0, TPC 0, SM 1): Out Of Range Register
+12:45:39 NVRM: Xid (PCI:0000:01:00): 13, Graphics SM Global Exception on (GPC 0, TPC 0, SM 1): Multiple Warp Errors
+12:45:39 NVRM: Xid (PCI:0000:01:00): 13, Graphics Exception: ESR 0x5047b0=0xd 0x5047b4=0x4 0x5047a8=0xc81eb60 0x5047ac=0x1174
+12:45:39 NVRM: Xid (PCI:0000:01:00): 13, Graphics SM Warp Exception on (GPC 0, TPC 1, SM 0): Out Of Range Register
+12:45:39 NVRM: Xid (PCI:0000:01:00): 13, Graphics SM Global Exception on (GPC 0, TPC 1, SM 0): Multiple Warp Errors
+12:45:39 NVRM: Xid (PCI:0000:01:00): 13, Graphics Exception: ESR 0x504f30=0xd 0x504f34=0x4 0x504f28=0xc81eb60 0x504f2c=0x1174
+12:45:39 NVRM: Xid (PCI:0000:01:00): 13, Graphics SM Warp Exception on (GPC 0, TPC 1, SM 1): Out Of Range Register
+12:45:39 NVRM: Xid (PCI:0000:01:00): 13, Graphics SM Global Exception on (GPC 0, TPC 1, SM 1): Multiple Warp Errors
+12:45:39 NVRM: Xid (PCI:0000:01:00): 13, Graphics Exception: ESR 0x504fb0=0xd 0x504fb4=0x4 0x504fa8=0xc81eb60 0x504fac=0x1174
+12:45:39 NVRM: Xid (PCI:0000:01:00): 13, Graphics SM Warp Exception on (GPC 0, TPC 2, SM 0): Out Of Range Register
+12:45:39 NVRM: Xid (PCI:0000:01:00): 13, Graphics SM Global Exception on (GPC 0, TPC 2, SM 0): Multiple Warp Errors
+12:45:39 NVRM: Xid (PCI:0000:01:00): 13, Graphics Exception: ESR 0x505730=0xd 0x505734=0x4 0x505728=0xc81eb60 0x50572c=0x1174
+12:45:39 NVRM: Xid (PCI:0000:01:00): 13, Graphics SM Warp Exception on (GPC 0, TPC 2, SM 1): Out Of Range Register
+12:45:39 NVRM: Xid (PCI:0000:01:00): 13, Graphics SM Global Exception on (GPC 0, TPC 2, SM 1): Multiple Warp Errors
+12:45:39 NVRM: Xid (PCI:0000:01:00): 13, Graphics Exception: ESR 0x5057b0=0xd 0x5057b4=0x4 0x5057a8=0xc81eb60 0x5057ac=0x1174
+12:45:39 NVRM: Xid (PCI:0000:01:00): 13, Graphics SM Warp Exception on (GPC 0, TPC 3, SM 0): Out Of Range Register
+12:45:39 NVRM: Xid (PCI:0000:01:00): 13, Graphics SM Global Exception on (GPC 0, TPC 3, SM 0): Multiple Warp Errors
+12:45:39 NVRM: Xid (PCI:0000:01:00): 13, Graphics Exception: ESR 0x505f30=0xd 0x505f34=0x4 0x505f28=0xc81eb60 0x505f2c=0x1174
+12:45:39 NVRM: Xid (PCI:0000:01:00): 13, Graphics SM Warp Exception on (GPC 0, TPC 3, SM 1): Out Of Range Register
+12:45:39 NVRM: Xid (PCI:0000:01:00): 13, Graphics SM Global Exception on (GPC 0, TPC 3, SM 1): Multiple Warp Errors
+12:45:39 NVRM: Xid (PCI:0000:01:00): 13, Graphics Exception: ESR 0x505fb0=0xd 0x505fb4=0x4 0x505fa8=0xc81eb60 0x505fac=0x1174
+12:45:39 NVRM: Xid (PCI:0000:01:00): 13, Graphics SM Warp Exception on (GPC 1, TPC 0, SM 0): Out Of Range Register
+12:45:39 NVRM: Xid (PCI:0000:01:00): 13, Graphics SM Global Exception on (GPC 1, TPC 0, SM 0): Multiple Warp Errors
+12:45:39 NVRM: Xid (PCI:0000:01:00): 13, Graphics Exception: ESR 0x50c730=0xd 0x50c734=0x4 0x50c728=0xc81eb60 0x50c72c=0x1174
+12:45:39 NVRM: Xid (PCI:0000:01:00): 13, Graphics SM Warp Exception on (GPC 1, TPC 0, SM 1): Out Of Range Register
+12:45:39 NVRM: Xid (PCI:0000:01:00): 13, Graphics SM Global Exception on (GPC 1, TPC 0, SM 1): Multiple Warp Errors
+12:45:39 NVRM: Xid (PCI:0000:01:00): 13, Graphics Exception: ESR 0x50c7b0=0xd 0x50c7b4=0x4 0x50c7a8=0xc81eb60 0x50c7ac=0x1174
+12:45:39 NVRM: Xid (PCI:0000:01:00): 13, Graphics SM Warp Exception on (GPC 1, TPC 1, SM 0): Out Of Range Register
+12:45:39 NVRM: Xid (PCI:0000:01:00): 13, Graphics SM Global Exception on (GPC 1, TPC 1, SM 0): Multiple Warp Errors
+12:45:39 NVRM: Xid (PCI:0000:01:00): 13, Graphics Exception: ESR 0x50cf30=0xd 0x50cf34=0x4 0x50cf28=0xc81eb60 0x50cf2c=0x1174
+12:45:39 NVRM: Xid (PCI:0000:01:00): 13, Graphics SM Warp Exception on (GPC 1, TPC 1, SM 1): Out Of Range Register
+12:45:39 NVRM: Xid (PCI:0000:01:00): 13, Graphics SM Global Exception on (GPC 1, TPC 1, SM 1): Multiple Warp Errors
+12:45:39 NVRM: Xid (PCI:0000:01:00): 13, Graphics Exception: ESR 0x50cfb0=0xd 0x50cfb4=0x4 0x50cfa8=0xc81eb60 0x50cfac=0x1174
+12:45:39 NVRM: Xid (PCI:0000:01:00): 13, Graphics SM Warp Exception on (GPC 1, TPC 2, SM 0): Out Of Range Register
+12:45:39 NVRM: Xid (PCI:0000:01:00): 13, Graphics SM Global Exception on (GPC 1, TPC 2, SM 0): Multiple Warp Errors
+12:45:39 NVRM: Xid (PCI:0000:01:00): 13, Graphics Exception: ESR 0x50d730=0xd 0x50d734=0x4 0x50d728=0xc81eb60 0x50d72c=0x1174
+12:45:39 NVRM: Xid (PCI:0000:01:00): 13, Graphics SM Warp Exception on (GPC 1, TPC 2, SM 1): Out Of Range Register
+12:45:39 NVRM: Xid (PCI:0000:01:00): 13, Graphics SM Global Exception on (GPC 1, TPC 2, SM 1): Multiple Warp Errors
+12:45:39 NVRM: Xid (PCI:0000:01:00): 13, Graphics Exception: ESR 0x50d7b0=0xd 0x50d7b4=0x4 0x50d7a8=0xc81eb60 0x50d7ac=0x1174
+12:45:39 NVRM: Xid (PCI:0000:01:00): 13, Graphics SM Warp Exception on (GPC 1, TPC 3, SM 0): Out Of Range Register
+12:45:39 NVRM: Xid (PCI:0000:01:00): 13, Graphics SM Global Exception on (GPC 1, TPC 3, SM 0): Multiple Warp Errors
+12:45:39 NVRM: Xid (PCI:0000:01:00): 13, Graphics Exception: ESR 0x50df30=0xd 0x50df34=0x4 0x50df28=0xc81eb60 0x50df2c=0x1174
+12:45:39 NVRM: Xid (PCI:0000:01:00): 13, Graphics SM Warp Exception on (GPC 1, TPC 3, SM 1): Out Of Range Register
+12:45:39 NVRM: Xid (PCI:0000:01:00): 13, Graphics SM Global Exception on (GPC 1, TPC 3, SM 1): Multiple Warp Errors
+12:45:39 NVRM: Xid (PCI:0000:01:00): 13, Graphics Exception: ESR 0x50dfb0=0xd 0x50dfb4=0x4 0x50dfa8=0xc81eb60 0x50dfac=0x1174
+12:45:39 NVRM: Xid (PCI:0000:01:00): 13, Graphics SM Warp Exception on (GPC 1, TPC 4, SM 0): Out Of Range Register
+12:45:39 NVRM: Xid (PCI:0000:01:00): 13, Graphics SM Global Exception on (GPC 1, TPC 4, SM 0): Multiple Warp Errors
+12:45:39 NVRM: Xid (PCI:0000:01:00): 13, Graphics Exception: ESR 0x50e730=0xd 0x50e734=0x4 0x50e728=0xc81eb60 0x50e72c=0x1174
+12:45:39 NVRM: Xid (PCI:0000:01:00): 13, Graphics SM Warp Exception on (GPC 1, TPC 4, SM 1): Out Of Range Register
+12:45:39 NVRM: Xid (PCI:0000:01:00): 13, Graphics SM Global Exception on (GPC 1, TPC 4, SM 1): Multiple Warp Errors
+12:45:39 NVRM: Xid (PCI:0000:01:00): 13, Graphics Exception: ESR 0x50e7b0=0xd 0x50e7b4=0x4 0x50e7a8=0xc81eb60 0x50e7ac=0x1174
+12:45:39 NVRM: Xid (PCI:0000:01:00): 13, Graphics SM Warp Exception on (GPC 2, TPC 0, SM 0): Out Of Range Register
+12:45:39 NVRM: Xid (PCI:0000:01:00): 13, Graphics SM Global Exception on (GPC 2, TPC 0, SM 0): Multiple Warp Errors
+12:45:39 NVRM: Xid (PCI:0000:01:00): 13, Graphics Exception: ESR 0x514730=0xd 0x514734=0x4 0x514728=0xc81eb60 0x51472c=0x1174
+12:45:39 NVRM: Xid (PCI:0000:01:00): 13, Graphics SM Warp Exception on (GPC 2, TPC 0, SM 1): Out Of Range Register
+12:45:39 NVRM: Xid (PCI:0000:01:00): 13, Graphics SM Global Exception on (GPC 2, TPC 0, SM 1): Multiple Warp Errors
+12:45:39 NVRM: Xid (PCI:0000:01:00): 13, Graphics Exception: ESR 0x5147b0=0xd 0x5147b4=0x4 0x5147a8=0xc81eb60 0x5147ac=0x1174
+12:45:39 NVRM: Xid (PCI:0000:01:00): 13, Graphics SM Warp Exception on (GPC 2, TPC 1, SM 0): Out Of Range Register
+12:45:39 NVRM: Xid (PCI:0000:01:00): 13, Graphics SM Global Exception on (GPC 2, TPC 1, SM 0): Multiple Warp Errors
+12:45:39 NVRM: Xid (PCI:0000:01:00): 13, Graphics Exception: ESR 0x514f30=0xd 0x514f34=0x4 0x514f28=0xc81eb60 0x514f2c=0x1174
+12:45:39 NVRM: Xid (PCI:0000:01:00): 13, Graphics SM Warp Exception on (GPC 2, TPC 1, SM 1): Out Of Range Register
+12:45:39 NVRM: Xid (PCI:0000:01:00): 13, Graphics SM Global Exception on (GPC 2, TPC 1, SM 1): Multiple Warp Errors
+12:45:39 NVRM: Xid (PCI:0000:01:00): 13, Graphics Exception: ESR 0x514fb0=0xd 0x514fb4=0x4 0x514fa8=0xc81eb60 0x514fac=0x1174
+12:45:39 NVRM: Xid (PCI:0000:01:00): 13, Graphics SM Warp Exception on (GPC 2, TPC 2, SM 0): Out Of Range Register
+12:45:39 NVRM: Xid (PCI:0000:01:00): 13, Graphics SM Global Exception on (GPC 2, TPC 2, SM 0): Multiple Warp Errors
+12:45:39 NVRM: Xid (PCI:0000:01:00): 13, Graphics Exception: ESR 0x515730=0xd 0x515734=0x4 0x515728=0xc81eb60 0x51572c=0x1174
+12:45:39 NVRM: Xid (PCI:0000:01:00): 13, Graphics SM Warp Exception on (GPC 2, TPC 2, SM 1): Out Of Range Register
+12:45:39 NVRM: Xid (PCI:0000:01:00): 13, Graphics SM Global Exception on (GPC 2, TPC 2, SM 1): Multiple Warp Errors
+12:45:39 NVRM: Xid (PCI:0000:01:00): 13, Graphics Exception: ESR 0x5157b0=0xd 0x5157b4=0x4 0x5157a8=0xc81eb60 0x5157ac=0x1174
+12:45:39 NVRM: Xid (PCI:0000:01:00): 13, Graphics SM Warp Exception on (GPC 2, TPC 3, SM 0): Out Of Range Register
+12:45:39 NVRM: Xid (PCI:0000:01:00): 13, Graphics SM Global Exception on (GPC 2, TPC 3, SM 0): Multiple Warp Errors
+12:45:39 NVRM: Xid (PCI:0000:01:00): 13, Graphics Exception: ESR 0x515f30=0xd 0x515f34=0x4 0x515f28=0xc81eb60 0x515f2c=0x1174
+12:45:39 NVRM: Xid (PCI:0000:01:00): 13, Graphics SM Warp Exception on (GPC 2, TPC 3, SM 1): Out Of Range Register
+12:45:39 NVRM: Xid (PCI:0000:01:00): 13, Graphics SM Global Exception on (GPC 2, TPC 3, SM 1): Multiple Warp Errors
+12:45:39 NVRM: Xid (PCI:0000:01:00): 13, Graphics Exception: ESR 0x515fb0=0xd 0x515fb4=0x4 0x515fa8=0xc81eb60 0x515fac=0x1174
+12:45:39 NVRM: Xid (PCI:0000:01:00): 13, Graphics SM Warp Exception on (GPC 2, TPC 4, SM 0): Out Of Range Register
+12:45:39 NVRM: Xid (PCI:0000:01:00): 13, Graphics SM Global Exception on (GPC 2, TPC 4, SM 0): Multiple Warp Errors
+12:45:39 NVRM: Xid (PCI:0000:01:00): 13, Graphics Exception: ESR 0x516730=0xd 0x516734=0x4 0x516728=0xc81eb60 0x51672c=0x1174
+12:45:39 NVRM: Xid (PCI:0000:01:00): 13, Graphics SM Warp Exception on (GPC 2, TPC 4, SM 1): Out Of Range Register
+12:45:39 NVRM: Xid (PCI:0000:01:00): 13, Graphics SM Global Exception on (GPC 2, TPC 4, SM 1): Multiple Warp Errors
+12:45:39 NVRM: Xid (PCI:0000:01:00): 13, Graphics Exception: ESR 0x5167b0=0xd 0x5167b4=0x4 0x5167a8=0xc81eb60 0x5167ac=0x1174
+12:45:39 NVRM: Xid (PCI:0000:01:00): 13, pid=128605, name=asm-llm-gpu, Graphics Exception: channel 0x0000000a, Class 0000c7c0, Offset 00000000, Data 00000000
+
+12:49:11 NVRM: Xid (PCI:0000:01:00): 13, Graphics SM Warp Exception on (GPC 0, TPC 1, SM 0): Out Of Range Register
+12:49:11 NVRM: Xid (PCI:0000:01:00): 13, Graphics SM Global Exception on (GPC 0, TPC 1, SM 0): Multiple Warp Errors
+12:49:11 NVRM: Xid (PCI:0000:01:00): 13, Graphics Exception: ESR 0x504f30=0xd 0x504f34=0x4 0x504f28=0xc81eb60 0x504f2c=0x1174
+12:49:11 NVRM: Xid (PCI:0000:01:00): 13, Graphics SM Warp Exception on (GPC 1, TPC 0, SM 0): Out Of Range Register
+12:49:11 NVRM: Xid (PCI:0000:01:00): 13, Graphics SM Global Exception on (GPC 1, TPC 0, SM 0): Multiple Warp Errors
+12:49:11 NVRM: Xid (PCI:0000:01:00): 13, Graphics Exception: ESR 0x50c730=0xd 0x50c734=0x4 0x50c728=0xc81eb60 0x50c72c=0x1174
+12:49:11 NVRM: Xid (PCI:0000:01:00): 13, Graphics SM Warp Exception on (GPC 1, TPC 2, SM 0): Out Of Range Register
+12:49:11 NVRM: Xid (PCI:0000:01:00): 13, Graphics SM Global Exception on (GPC 1, TPC 2, SM 0): Multiple Warp Errors
+12:49:11 NVRM: Xid (PCI:0000:01:00): 13, Graphics Exception: ESR 0x50d730=0xd 0x50d734=0x4 0x50d728=0xc81eb60 0x50d72c=0x1174
+12:49:11 NVRM: Xid (PCI:0000:01:00): 13, Graphics SM Warp Exception on (GPC 2, TPC 0, SM 0): Out Of Range Register
+12:49:11 NVRM: Xid (PCI:0000:01:00): 13, Graphics SM Global Exception on (GPC 2, TPC 0, SM 0): Multiple Warp Errors
+12:49:11 NVRM: Xid (PCI:0000:01:00): 13, Graphics Exception: ESR 0x514730=0xd 0x514734=0x4 0x514728=0xc81eb60 0x51472c=0x1174
+12:49:11 NVRM: Xid (PCI:0000:01:00): 13, pid=128698, name=asm-llm-gpu, Graphics Exception: channel 0x0000000a, Class 0000c7c0, Offset 00000000, Data 00000000
+
+12:50:33 NVRM: Xid (PCI:0000:01:00): 13, Graphics SM Warp Exception on (GPC 0, TPC 1, SM 0): Out Of Range Register
+12:50:33 NVRM: Xid (PCI:0000:01:00): 13, Graphics SM Global Exception on (GPC 0, TPC 1, SM 0): Multiple Warp Errors
+12:50:33 NVRM: Xid (PCI:0000:01:00): 13, Graphics Exception: ESR 0x504f30=0xd 0x504f34=0x4 0x504f28=0xc81eb60 0x504f2c=0x1174
+12:50:33 NVRM: Xid (PCI:0000:01:00): 13, Graphics SM Warp Exception on (GPC 1, TPC 0, SM 0): Out Of Range Register
+12:50:33 NVRM: Xid (PCI:0000:01:00): 13, Graphics SM Global Exception on (GPC 1, TPC 0, SM 0): Multiple Warp Errors
+12:50:33 NVRM: Xid (PCI:0000:01:00): 13, Graphics Exception: ESR 0x50c730=0xd 0x50c734=0x4 0x50c728=0xc81eb60 0x50c72c=0x1174
+12:50:33 NVRM: Xid (PCI:0000:01:00): 13, Graphics SM Warp Exception on (GPC 1, TPC 2, SM 0): Out Of Range Register
+12:50:33 NVRM: Xid (PCI:0000:01:00): 13, Graphics SM Global Exception on (GPC 1, TPC 2, SM 0): Multiple Warp Errors
+12:50:33 NVRM: Xid (PCI:0000:01:00): 13, Graphics Exception: ESR 0x50d730=0xd 0x50d734=0x4 0x50d728=0xc81eb60 0x50d72c=0x1174
+12:50:33 NVRM: Xid (PCI:0000:01:00): 13, Graphics SM Warp Exception on (GPC 2, TPC 0, SM 0): Out Of Range Register
+12:50:33 NVRM: Xid (PCI:0000:01:00): 13, Graphics SM Global Exception on (GPC 2, TPC 0, SM 0): Multiple Warp Errors
+12:50:33 NVRM: Xid (PCI:0000:01:00): 13, Graphics Exception: ESR 0x514730=0xd 0x514734=0x4 0x514728=0xc81eb60 0x51472c=0x1174
+12:50:33 NVRM: Xid (PCI:0000:01:00): 13, pid=128727, name=asm-llm-gpu, Graphics Exception: channel 0x0000000a, Class 0000c7c0, Offset 00000000, Data 00000000
+
+12:51:03 NVRM: Xid (PCI:0000:01:00): 13, Graphics SM Warp Exception on (GPC 0, TPC 1, SM 0): Out Of Range Register
+12:51:03 NVRM: Xid (PCI:0000:01:00): 13, Graphics SM Global Exception on (GPC 0, TPC 1, SM 0): Multiple Warp Errors
+12:51:03 NVRM: Xid (PCI:0000:01:00): 13, Graphics Exception: ESR 0x504f30=0xd 0x504f34=0x4 0x504f28=0xc81eb60 0x504f2c=0x1174
+12:51:03 NVRM: Xid (PCI:0000:01:00): 13, Graphics SM Warp Exception on (GPC 1, TPC 0, SM 0): Out Of Range Register
+12:51:03 NVRM: Xid (PCI:0000:01:00): 13, Graphics SM Global Exception on (GPC 1, TPC 0, SM 0): Multiple Warp Errors
+12:51:03 NVRM: Xid (PCI:0000:01:00): 13, Graphics Exception: ESR 0x50c730=0xd 0x50c734=0x4 0x50c728=0xc81eb60 0x50c72c=0x1174
+12:51:03 NVRM: Xid (PCI:0000:01:00): 13, Graphics SM Warp Exception on (GPC 1, TPC 2, SM 0): Out Of Range Register
+12:51:03 NVRM: Xid (PCI:0000:01:00): 13, Graphics SM Global Exception on (GPC 1, TPC 2, SM 0): Multiple Warp Errors
+12:51:03 NVRM: Xid (PCI:0000:01:00): 13, Graphics Exception: ESR 0x50d730=0xd 0x50d734=0x4 0x50d728=0xc81eb60 0x50d72c=0x1174
+12:51:03 NVRM: Xid (PCI:0000:01:00): 13, Graphics SM Warp Exception on (GPC 2, TPC 0, SM 0): Out Of Range Register
+12:51:03 NVRM: Xid (PCI:0000:01:00): 13, Graphics SM Global Exception on (GPC 2, TPC 0, SM 0): Multiple Warp Errors
+12:51:03 NVRM: Xid (PCI:0000:01:00): 13, Graphics Exception: ESR 0x514730=0xd 0x514734=0x4 0x514728=0xc81eb60 0x51472c=0x1174
+12:51:03 NVRM: Xid (PCI:0000:01:00): 13, pid=128742, name=asm-llm-gpu, Graphics Exception: channel 0x0000000a, Class 0000c7c0, Offset 00000000, Data 00000000
+
+# by kind: 40 x Graphics SM Warp Exception; 40 x Graphics SM Global Exception; 40 x Graphics Exception; 1 x pid=128605, name=asm-llm-gpu, Graphics Exception; 1 x pid=128698, name=asm-llm-gpu, Graphics Exception; 1 x pid=128727, name=asm-llm-gpu, Graphics Exception; 1 x pid=128742, name=asm-llm-gpu, Graphics Exception

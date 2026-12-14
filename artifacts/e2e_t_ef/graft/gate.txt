@@ -1,0 +1,12 @@
+# make verify-sass on the checkout with the candidate's kernels, before the four forms were added
+93:Checking bin/asm-llm-gpu
+94:Checking bin/qwen35
+95:Checking bin/multi-arch
+96:Checking bin/asm-llm-server
+97:Checking bin/llm-asm
+98:Checking bin/asm-llm-gpu-os
+101:sass: 0x3a110: unknown encoding 000062000c0e1b000000003f06107981
+102:make: *** [Makefile:106: verify-sass] Error 2
+
+# the same after the four forms were added to tools/sass-toolchain/isa.py (an experiment)
+25:{'arch': 'SM86', 'images': 2, 'host_objects': 0, 'kernels': 189, 'slots': 42785, 'errors': 0, 'warnings': 1357, 'notes': 776}

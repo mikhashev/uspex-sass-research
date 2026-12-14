@@ -1,0 +1,15 @@
+diff --git a/00-engine/tools/sass-toolchain/isa.py b/00-engine/tools/sass-toolchain/isa.py
+index 32a4dc5..24c90e2 100644
+--- a/00-engine/tools/sass-toolchain/isa.py
++++ b/00-engine/tools/sass-toolchain/isa.py
+@@ -189,6 +189,10 @@ for name, mode in [("BFLY", 3 << 58), ("IDX", 0)]:
+ 
+ for suffix, size in [(".U8",0), (".S8",1), (".U16",2), ("",4), (".64",5), (".128",6)]:
+     form("LDG.E" + suffix, 0x3f00000981, 0xc1e1100 | size << 9, "{D}, [{A}.64+{O}]", arches=SM8X)
++    if suffix in ("", ".64"):
++        form("LDG.E.EF" + suffix, 0x3f00000981, 0xc0e1100 | size << 9, "{D}, [{A}.64+{O}]", arches=SM8X)
++    if suffix in (".64", ".128"):
++        form("LDG.E.EL" + suffix, 0x3f00000981, 0xc2e1100 | size << 9, "{D}, [{A}.64+{O}]", arches=SM8X)
+     if suffix != ".S8":
+         form("STG.E" + suffix, 0x986, 0xc10113f | size << 9, "[{A}.64+{O}], {B}", arches=SM8X)
+     if size >= 2:

@@ -1,0 +1,7 @@
+# graft.py check: the two kernels in the engine's object against a harness object built from the candidate file
+k_matvec_q4_k_q8_1: engine 3328 bytes 1a2a16b2f1b37fdf189b93a318bbc56fcb123b2ac5b22739b449b727c187eb82; candidate 3328 bytes 1a2a16b2f1b37fdf189b93a318bbc56fcb123b2ac5b22739b449b727c187eb82; equal
+k_matvec_q4_k_q8_1_4w: engine 3584 bytes b4fc365544c4940c9e58b01fdbc644952f6df021231c3cdea6f2bdd27221d0f9; candidate 3584 bytes b4fc365544c4940c9e58b01fdbc644952f6df021231c3cdea6f2bdd27221d0f9; equal
+
+# the same check with the stock engine's object in place of the grafted one
+k_matvec_q4_k_q8_1: engine 2560 bytes b28187479194d0abc672231c12fc85e6d0a5568486640f924473e67ca4f26178; candidate 3328 bytes 1a2a16b2f1b37fdf189b93a318bbc56fcb123b2ac5b22739b449b727c187eb82; DIFFERENT
+k_matvec_q4_k_q8_1_4w: engine 2816 bytes 577265a9a7e9e24d7668dc242663a68cc783451f941651ec3a9d6620daae1436; candidate 3584 bytes b4fc365544c4940c9e58b01fdbc644952f6df021231c3cdea6f2bdd27221d0f9; DIFFERENT
