@@ -1,6 +1,6 @@
 # Pre-registration: end-to-end decode check of the candidate kernels and the dispatch rule
 
-**Status:** FROZEN, 2026-12-14 (owner accepted `MDE = 1 %` and 16 blocks; driver at `78c0203`). Every timed call of this check must have
+**Status:** FROZEN, 2026-12-14 (re-frozen before any timed call after driver parser fix; owner accepted `MDE = 1 %` and 16 blocks; driver at `5688db0`). Every timed call of this check must have
 the freezing commit as an ancestor of the recorded `git_head`. Changing anything below after the
 first timed call makes the result exploratory (`CHECKLIST.md`, rules 1 and 3).
 
@@ -20,9 +20,10 @@ mechanisms, cache behaviour, or models and hosts not listed in §2.
 
 **Host.** The Ubuntu node: RTX 3060 12 GB (GA106, SM86), driver `595.112.07` (open kernel
 module), default power limit 170 W, clocks not locked; CPU i5-3570K (no AVX2/FMA). The display
-of the desktop is on the same card: nobody uses the desktop during the run, and the GPU
-readings around every call are recorded (`gpu_telemetry`, recorded only, never used to drop a
-call).
+is attached to the integrated Intel HD 4000 (`i915`, `HDMI-A-3`); all RTX 3060 outputs are
+disconnected (the X server holds 4 MiB on the NVIDIA device without rendering the display on it).
+Nobody uses the desktop during the run (shared CPU/RAM), and the GPU readings around every call
+are recorded (`gpu_telemetry`, recorded only, never used to drop a call).
 
 **Engine builds.** All four from the engine at `f7b06d2` in a separate clone, built with
 `make -C 00-engine/kernels/sm86/dense BUILD=build/sse2 SSE2=1`, all with the same host change:
@@ -178,12 +179,14 @@ for the rule on 0.6B only.
      give different output words on 22 of 24 cases (12 shapes x `add_res` 0/1), by at most
      6.1e-5 absolute (the magnitudes of the words were not recorded); the stock and the `T_ef`
      packs give the same counts and maxima in all 24. So C against A and D against B stay recorded, not held (§3).
-2. **`three_arms.py` at `78c0203`** has the stops of §5, keeps the kernel log, orders the models
-   smallest-first regardless of `--names` order, takes `--require-clean` (refusing unless this
-   registration reads `FROZEN` and every arm's binary and `kernels_sm86.o` sha256 prefixes match
-   the table in §2), and defaults `--bench-tg` to 512. Its records are the format `e2e_analyze.py`
-   reads (`kind`, `model`, `block`, `arm`, `returncode`, `perf`; `token_ids` for parity;
-   `stopped` in `summary.json`).
+2. **`three_arms.py` at `5688db0`** has the stops of §5, keeps the kernel log, orders the models
+   smallest-first regardless of `--names` order, parses only `Gen token IDs:` from `stderr`
+   (storing `prompt_ids` and saving `parity_<arm>_<model>.stderr.txt`), takes `--require-clean`
+   (refusing unless this registration reads `FROZEN` and every arm's binary and `kernels_sm86.o`
+   sha256 prefixes match the table in §2), and defaults `--bench-tg` to 512. It is covered by
+   `test_three_arms.py` (10 tests on real Step 0 `stderr` records and a stand-in engine), and its
+   records are the format `e2e_analyze.py` reads (`kind`, `model`, `block`, `arm`, `returncode`,
+   `perf`; `token_ids` for parity; `stopped` in `summary.json`).
 3. The analysis script implementing §4: `artifacts/e2e_t_ef/e2e_analyze.py`, with tests on
    synthetic runs of known effect (`test_e2e_analyze.py`: the interval ranks for 12 and 16 blocks, every
    verdict, one wild call, the prefill control, the interaction, a failed call, the held parity,
@@ -191,6 +194,11 @@ for the rule on 0.6B only.
    The report quotes its output; reviewers check it before the freeze.
 4. The owner accepts the text. `MDE = 1 %` and sixteen blocks were chosen by the owner on
    2026-12-14, before any timed call of B, C or D.
+5. **First start before timed calls** (`aebfe4f`, `artifacts/e2e_t_ef/main_run_first_start/`):
+   started on `5e8c9b8`, stopped by the driver after 11 s during the four 0.6B parity calls
+   (0 warm-up calls, 0 timed calls, 0 Xid lines) because `three_arms.py` read token IDs from
+   `stdout` instead of `Gen token IDs:` on `stderr`. Fixed in `5688db0` without changing any
+   measurement, `MDE`, block count, or analysis rule.
 
 ## 7. What this does not show
 
