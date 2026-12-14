@@ -16,3 +16,5 @@ Upstream conventions this draft follows (read from the upstream history and PRs 
 - The PR template: Summary, the four Policy Check boxes, and Verification with exact commands and hardware.
 - Speed claims name the GPU, driver and model SHA256, the pairing of runs, medians, and end with "No other hardware or model speed claim".
 - `Co-Authored-By: Claude ...` trailers and the "Generated with Claude Code" footer appear in merged upstream work.
+
+Opened 2026-12-15 as alesha-pro/llm.asm#349 from the fork's branch `dense-q4k-dispatch-k-rule` at `e0f706d` (base `80a76a9`). The files here are the opened version. Against the diff the CI-style checks ran on, the final commit changes only comments and `ENGINEERING.md` (naming SM89, which takes the same path); `gpu_model.o` reassembles byte-identical.

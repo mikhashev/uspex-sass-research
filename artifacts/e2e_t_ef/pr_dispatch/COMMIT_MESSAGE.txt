@@ -1,8 +1,9 @@
 perf(sm86): choose the Q4_K decode matvec by K and M
 
-On SM86, use the four-warp Q4_K matvec only when K >= 4096 and M >= 1536,
-and the one-warp kernel otherwise. On a 90-shape grid timed with both
-kernels interleaved (RTX 3060), the previous rule (four warps whenever
-M <= 5120) trails the faster kernel by 6.4 % on average and 50 % at worst;
-the new rule by 0.1 % and 4.7 %. SM120 keeps the previous rule; its host
-object is byte-identical. Q6_K is unchanged.
+In builds without SASS_SM120 (SM86, and SM89 which runs the same path),
+use the four-warp Q4_K matvec only when K >= 4096 and M >= 1536, and the
+one-warp kernel otherwise. On a 90-shape grid timed with both kernels
+interleaved (RTX 3060), the previous rule (four warps whenever M <= 5120)
+trails the faster kernel by 6.4 % on average and 50 % at worst; the new
+rule by 0.1 % and 4.7 %. SM120 keeps the previous rule and builds
+byte-identical. Q6_K is unchanged.

@@ -1,6 +1,6 @@
 ## Summary
 
-On SM86, pick the Q4_K decode matvec by K and M: the four-warp kernel (`k_matvec_q4_k_q8_1_4w`) when `K >= 4096 and M >= 1536`, the one-warp kernel otherwise. Until now it was four warps whenever `M <= 5120`. One branch of `bake_decode_matvec` in `dense/gpu_model.asm` changes, plus the sentence in `ENGINEERING.md` that describes it. Neither kernel changes. Q6_K and Q8_0 selection stay as they are. SM120 keeps the current rule under `%ifdef SASS_SM120`, since nothing was measured there.
+On SM86, pick the Q4_K decode matvec by K and M: the four-warp kernel (`k_matvec_q4_k_q8_1_4w`) when `K >= 4096 and M >= 1536`, the one-warp kernel otherwise. Until now it was four warps whenever `M <= 5120`. One branch of `bake_decode_matvec` in `dense/gpu_model.asm` changes, plus the sentence in `ENGINEERING.md` that describes it. Neither kernel changes. Q6_K and Q8_0 selection stay as they are. SM120 keeps the current rule under `%ifdef SASS_SM120`, since nothing was measured there. Every build without that define takes the new rule. That includes SM89 Ada (the `nvidia-ad10x` target, and the Linux binaries that detect Ada at runtime) and the legacy boot ISO (`asm-llm-gpu-os`). Neither of those was measured.
 
 Both kernels were timed interleaved inside every round on a grid of 90 `(M, K)` shapes: K 1024–5120, M 512–32768, 5 runs × 6 rounds × 32 iterations, median per cell. The table shows how far behind the faster of the two kernels each rule leaves a cell:
 
@@ -16,7 +16,7 @@ PRs that bundle multiple unrelated features, include parallel research tracks, o
 - [x] **Single scope:** This PR implements one focused feature, fix, or target slice.
 - [x] **Linear history:** Rebased cleanly onto latest `main` (no merge commits).
 - [x] **No bloat / duplication:** No new runtime dependencies (`libc`/`libcuda`/etc.), no research tracks, and no copy-pasted directory trees.
-- [x] **Untouched targets preserved:** Default builds and untouched architectures/OS paths are unaffected.
+- [x] **Untouched targets preserved:** Default builds and untouched architectures/OS paths are unaffected. (SM120, SM70 and the bare-metal builds are byte-identical; SM89 and the legacy boot ISO share the SM86 path and take the new rule, as stated in the Summary.)
 
 ## Verification
 
@@ -30,7 +30,34 @@ bin/asm-llm-gpu -m "$MODEL" --gpu 0 --bench-pp 512 --bench-tg 512
 bin/asm-llm-gpu -m "$MODEL" --gpu 0 --bench-pp 512 --tokens --seed 42 -n 128
 ```
 
-`verify-static verify-sass` and the sass-toolchain tests: RESULTS TO BE PASTED.
+These were run on Linux x86-64 (i5-3570K, no AVX2; NASM 2.16.01, GNU ld 2.42, Python 3.12.3), without a GPU. They started from clean trees at `80a76a9`, with and without this change, and every built file was hashed after each build.
+
+```
+make -C 00-engine verify-static verify-sass
+  exit 0; 6 binaries checked
+  {'arch': 'SM86', 'images': 2, 'host_objects': 0, 'kernels': 189, 'slots': 42689, 'errors': 0, 'warnings': 1348, 'notes': 768}
+python3 -B -m unittest discover -s 00-engine/tools/sass-toolchain
+  Ran 61 tests in 3.9s, OK (skipped=10)
+make -C 00-engine TARGET=nvidia-gb20x linux
+  exit 0; the whole SM120 target is byte-identical to main: 75 files (bin/asm-llm-gpu, asm-llm-gpu-os,
+  asm-llm-server, llm-asm, qwen35, and every object, gpu_model.o among them)
+make -C 00-engine TARGET=nvidia-gv100 TARGET_BIN=bin/nvidia-gv100 verify-static verify-sass
+  exit 0; 17 files, all byte-identical to main
+make -C 00-engine/kernels/sm86/dense verify-sse2
+  9511 instructions, 0 beyond SSE2
+00-engine/baremetal: make bmb-audit-all, m3hw-audit, m5hw-audit
+  exit 0 on both trees; the 64 built files, the M3 engine blob and the images among them,
+  are byte-identical to main
+```
+
+- **Default build.** Of 75 files, 69 are byte-identical to main (the kernel pack, `qwen35`, `multi-arch`, `asm-llm-server`, `llm-asm`). Six differ: `gpu_model.o` and the two binaries linked from it, `asm-llm-gpu` (324112 bytes before and after) and `asm-llm-gpu-os` of the legacy boot ISO (336320 bytes before and after), each in two places. In `gpu_model.o` only `bake_decode_matvec` differs: 94 instructions before, 96 after.
+- **Also passing on both trees:**
+  - qwen35-moe `test-emu`, `test-decode-checks`, `test-pdl` and `test-prefill-ref`;
+  - `scripts/test_merge_safetensors.py`;
+  - the Tiny C and HTTP handler tests;
+  - the CPU tests of the `SSE2=1` build (`test-gguf-cpu`, `test-sampling`, `test-f16-sse2`, `test-audit`).
+- **Not run on this host:** `test-sse2-parity` and the SM70 CPU tests, which execute an AVX2 build and stop with SIGILL on a CPU without AVX2 (on main as well), and the QEMU boots.
+- **After these checks** the commit changed only comments and `ENGINEERING.md`. `gpu_model.o` reassembles byte-identical with and without `-DSASS_SM120`.
 
 **Untouched targets.** With `-DSASS_SM120`, `gpu_model.o` is byte-identical before and after this commit, with `SSE2=0` and with `SSE2=1`. Without the define the object differs, as intended.
 
@@ -57,7 +84,9 @@ bin/asm-llm-gpu -m "$MODEL" --gpu 0 --bench-pp 512 --tokens --seed 42 -n 128
 - Prefill does not use this path; it moved by at most 0.05 %, and no interval excluded 0.
 - Every call exited 0, with no Xid lines.
 
-No other hardware or model speed claim. In particular, this is **not measured on GA102** (RTX 3090 / A40 / A6000), where the crossover may sit elsewhere.
+The threshold fixed before the run was 1 %. The 4B file is below it and is not claimed as a speed-up.
+
+No other hardware or model speed claim. In particular, this is **not measured on GA102** (RTX 3090 / A40 / A6000) **or on Ada** (RTX 4090 / L40S), where the crossover may sit elsewhere.
 
 **Output.** The two kernels sum in a different order. On the 12 decode shapes of these models, 22 of 24 cases (each shape with the residual add on and off) gave different output words for the same inputs, by at most 6.1e-5 absolute. On the 8 of those shapes whose kernel this PR switches, the maximum is 3.1e-5, with 0 to 195 differing words per case. Greedy IDs matched on all three models in two checks:
 - 128 of 128 on the bench prompt, whose continuation is repetitive;
