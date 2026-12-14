@@ -10,13 +10,15 @@ card: 360 GB/s at most; in the grid of the plain kernels the better of the two r
    plain Q4_K projections                70 x    7.52 us =    526.7 us   22.3 %      128.5 MB   243.9 GB/s (67.7 % of the card)
    every weight kernel together: 1533 us = 64.8 % of the step, 414 MB, 270 GB/s on the whole
       every weight kernel, at the best rate a cell of the grid shows, 347 GB/s:  1192.4 us instead of 1532.7, 340.3 us less a step, 14.39 % of it
-   attention: 598 us = 25.3 % of the step (16 CTAs of 512 threads a layer, the KV range not split); first eight steps 549 us, last eight 648 us: 29.6 ns a position a layer, 4.36 us a layer fixed
+   attention (k_fused_qk_rope_gqa): 598 us = 25.3 % of the step (16 CTAs of 512 threads a layer, the KV range not split); by call:
+      C1: mean  598.2 us, first eight 549, last eight 648;  29.9 ns a position a layer (+- 0.2), 19.48 us a layer at 512 positions, R squared 0.993
+      C2: mean  598.3 us, first eight 550, last eight 648;  29.9 ns a position a layer (+- 0.3), 19.48 us a layer at 512 positions, R squared 0.989
    the fused gate and up kernel over the same steps: 391 and 391 us: it does not depend on the position
    the cache it reads over the 127 steps: 132 MB a step on the whole, 220 GB/s of it over the kernel's time; each row is read by 2 CTAs
-      at  512 positions, if nothing else changed: attention    546 us, the step   2312 us, attention 23.6 % of it
-      at 1024 positions, if nothing else changed: attention    970 us, the step   2736 us, attention 35.5 % of it
-      at 2048 positions, if nothing else changed: attention   1818 us, the step   3584 us, attention 50.7 % of it
-      at 4096 positions, if nothing else changed: attention   3514 us, the step   5281 us, attention 66.6 % of it
+      at  512 positions, on the line of the last call, if nothing else changed: attention    546 us, the step   2312 us, attention 23.6 % of it
+      at 1024 positions, on the line of the last call, if nothing else changed: attention    974 us, the step   2741 us, attention 35.6 % of it
+      at 2048 positions, on the line of the last call, if nothing else changed: attention   1832 us, the step   3598 us, attention 50.9 % of it
+      at 4096 positions, on the line of the last call, if nothing else changed: attention   3547 us, the step   5314 us, attention 66.8 % of it
 
 == Qwen3-1.7B-Q4_K_M: hidden 2048, intermediate 6144, 28 layers, 16 query heads; a step 4626 us on arm C
    fused gate and up, Q4_K               28 x   48.26 us =   1351.2 us   29.2 %      440.4 MB   325.9 GB/s (90.5 % of the card; the plain kernels near 15.7 MB a launch: 319 / 327 / 332)
@@ -28,13 +30,15 @@ card: 360 GB/s at most; in the grid of the plain kernels the better of the two r
    plain Q4_K projections                70 x   15.73 us =   1101.2 us   23.8 %      312.0 MB   283.3 GB/s (78.7 % of the card)
    every weight kernel together: 3774 us = 81.6 % of the step, 1200 MB, 318 GB/s on the whole
       every weight kernel, at the best rate a cell of the grid shows, 347 GB/s:  3454.2 us instead of 3774.0, 319.8 us less a step, 6.91 % of it
-   attention: 603 us = 13.0 % of the step (16 CTAs of 512 threads a layer, the KV range not split); first eight steps 575 us, last eight 648 us: 21.9 ns a position a layer, 9.25 us a layer fixed
+   attention (k_fused_qk_rope_gqa): 603 us = 13.0 % of the step (16 CTAs of 512 threads a layer, the KV range not split); by call:
+      C1: mean  606.2 us, first eight 575, last eight 648;  20.9 ns a position a layer (+- 0.7), 20.33 us a layer at 512 positions, R squared 0.866
+      C2: mean  600.5 us, first eight 560, last eight 653;  29.9 ns a position a layer (+- 0.4), 19.56 us a layer at 512 positions, R squared 0.975
    the fused gate and up kernel over the same steps: 1362 and 1349 us: it does not depend on the position
    the cache it reads over the 127 steps: 132 MB a step on the whole, 219 GB/s of it over the kernel's time; each row is read by 2 CTAs
-      at  512 positions, if nothing else changed: attention    573 us, the step   4596 us, attention 12.5 % of it
-      at 1024 positions, if nothing else changed: attention    887 us, the step   4910 us, attention 18.1 % of it
-      at 2048 positions, if nothing else changed: attention   1515 us, the step   5537 us, attention 27.4 % of it
-      at 4096 positions, if nothing else changed: attention   2770 us, the step   6793 us, attention 40.8 % of it
+      at  512 positions, on the line of the last call, if nothing else changed: attention    548 us, the step   4570 us, attention 12.0 % of it
+      at 1024 positions, on the line of the last call, if nothing else changed: attention    976 us, the step   4999 us, attention 19.5 % of it
+      at 2048 positions, on the line of the last call, if nothing else changed: attention   1834 us, the step   5857 us, attention 31.3 % of it
+      at 4096 positions, on the line of the last call, if nothing else changed: attention   3549 us, the step   7571 us, attention 46.9 % of it
 
 == Qwen3-4B-Q4_K_M: hidden 2560, intermediate 9728, 36 layers, 32 query heads; a step 9533 us on arm C
    fused gate and up, Q4_K               36 x   91.98 us =   3311.3 us   34.7 %     1120.7 MB   338.4 GB/s (94.0 % of the card; the plain kernels near 31.1 MB a launch: 334 / 339 / 342)
@@ -46,11 +50,13 @@ card: 360 GB/s at most; in the grid of the plain kernels the better of the two r
    plain Q4_K projections                90 x   30.54 us =   2748.8 us   28.8 %      840.5 MB   305.8 GB/s (84.9 % of the card)
    every weight kernel together: 8278 us = 86.8 % of the step, 2745 MB, 332 GB/s on the whole
       every weight kernel, at the best rate a cell of the grid shows, 347 GB/s:  7898.8 us instead of 8277.9, 379.1 us less a step, 3.98 % of it
-   attention: 928 us = 9.7 % of the step (32 CTAs of 512 threads a layer, the KV range not split); first eight steps 839 us, last eight 1013 us: 40.7 ns a position a layer, 2.34 us a layer fixed
+   attention (k_fused_qk_rope_gqa): 928 us = 9.7 % of the step (32 CTAs of 512 threads a layer, the KV range not split); by call:
+      C1: mean  925.5 us, first eight 839, last eight 1013;  39.4 ns a position a layer (+- 0.3), 23.23 us a layer at 512 positions, R squared 0.994
+      C2: mean  930.7 us, first eight 878, last eight 1010;  36.2 ns a position a layer (+- 0.7), 23.57 us a layer at 512 positions, R squared 0.952
    the fused gate and up kernel over the same steps: 3309 and 3312 us: it does not depend on the position
    the cache it reads over the 127 steps: 170 MB a step on the whole, 183 GB/s of it over the kernel's time; each row is read by 4 CTAs
-      at  512 positions, if nothing else changed: attention    834 us, the step   9439 us, attention  8.8 % of it
-      at 1024 positions, if nothing else changed: attention   1583 us, the step  10188 us, attention 15.5 % of it
-      at 2048 positions, if nothing else changed: attention   3082 us, the step  11687 us, attention 26.4 % of it
-      at 4096 positions, if nothing else changed: attention   6081 us, the step  14686 us, attention 41.4 % of it
+      at  512 positions, on the line of the last call, if nothing else changed: attention    849 us, the step   9454 us, attention  9.0 % of it
+      at 1024 positions, on the line of the last call, if nothing else changed: attention   1515 us, the step  10120 us, attention 15.0 % of it
+      at 2048 positions, on the line of the last call, if nothing else changed: attention   2849 us, the step  11454 us, attention 24.9 % of it
+      at 4096 positions, on the line of the last call, if nothing else changed: attention   5515 us, the step  14120 us, attention 39.1 % of it
 

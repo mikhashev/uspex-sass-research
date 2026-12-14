@@ -2,7 +2,8 @@
 """What the decode profile is bound by: the bytes each kernel streams against its time.
 
 Usage: profile_bandwidth.py --engine <asm-llm-gpu of the profiling build, or its kernels_sm86.o>
-                            [--profile artifacts/e2e_t_ef/profile_decode] [--grid artifacts/e2e_t_ef/crossover/stock.json] [--arm C]
+                            [--profile artifacts/e2e_t_ef/profile_decode] [--grid artifacts/e2e_t_ef/crossover/stock.json]
+                            [--arm C] [--kernel k_fused_qk_rope_gqa]
 
 Reads the summary of the decode profile (profile_decode.py), the traces of one call per model,
 and the grid of the two plain kernels (crossover/stock.json), and prints, per model, for the
@@ -12,8 +13,11 @@ engine with the rule (arm C):
   those of `plain_launches.py`, read from the files and the engine's source: Q, K, O, gate and
   up Q4_K, V and Down Q6_K in half the layers, the head Q6_K), the time a launch takes, and the
   bandwidth that is, against the best the two plain kernels reach in the grid at volumes near it;
-- the attention kernel: its time a step at the first and the last steps of the call, and how much
-  it grows per position and layer, which a weight kernel does not;
+- the attention kernel (`--kernel`, the name it has under the arm`: with the cache in FP16 it is
+  k_fused_qk_rope_gqa_f16): of every call of the arm, a straight line through its time step by
+  step over the 127 steps: what it grows per position and layer, with the standard error, and
+  what it is at 512 positions; and how far that line carries to more positions. A weight kernel
+  does not grow;
 - what share of a step the weight kernels are and at what bandwidth on the whole;
 - the most each could still save: the fused kernel at the rate of the best plain kernel near
   its volume and at the best rate any cell of the grid shows, and every weight kernel at that
@@ -66,12 +70,24 @@ def per_step(trace: Path, names: dict, kernel: str) -> list[float]:
     return [sum(stamp - before for (n, stamp), (_, before) in zip(ch[1:], ch) if n == kernel) / 1e3 for ch in chains]
 
 
+def line_through(ys: list[float]) -> tuple[float, float, float, float]:
+    """The least-squares line of `ys`, a figure per step, against the step: (a step, at the first step, R squared, the standard error of the slope)."""
+    xs = list(range(len(ys)))
+    mx, my = statistics.mean(xs), statistics.mean(ys)
+    slope = sum((x - mx) * (y - my) for x, y in zip(xs, ys)) / sum((x - mx) ** 2 for x in xs)
+    residual = [y - (my + slope * (x - mx)) for x, y in zip(xs, ys)]
+    r2 = 1 - sum(r * r for r in residual) / sum((y - my) ** 2 for y in ys)
+    error = (sum(r * r for r in residual) / (len(ys) - 2) / sum((x - mx) ** 2 for x in xs)) ** 0.5
+    return slope, my - slope * mx, r2, error
+
+
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     p.add_argument("--profile", type=Path, default=HERE / "profile_decode")
     p.add_argument("--grid", type=Path, default=HERE / "crossover" / "stock.json")
     p.add_argument("--engine", type=Path, required=True, help="asm-llm-gpu of the profiling build: the kernel names are read from the pack next to it")
     p.add_argument("--arm", default="C")
+    p.add_argument("--kernel", default="k_fused_qk_rope_gqa", help="the attention kernel as it is named under the arm")
     args = p.parse_args(argv)
     bands = grid_bands(args.grid)
     summary = json.loads((args.profile / "summary.json").read_text())
@@ -119,24 +135,26 @@ def main(argv: list[str] | None = None) -> int:
               f"{total_mb * 1e6 / weight_us / 1e3:.0f} GB/s on the whole")
         ceiling("every weight kernel, at the best rate a cell of the grid shows", weight_us, total_mb * 1e6 / weight_us / 1e3, top)
 
-        att_steps = per_step(args.profile / f"{model[:-5]}.{args.arm}1.fd3.bin", names, "k_fused_qk_rope_gqa")
+        # the call prefilled 512 tokens: the first decode step attends to 512 positions
+        lines, slope, at_512 = [], 0.0, 0.0
+        for trace in sorted(args.profile.glob(f"{model[:-5]}.{args.arm}[0-9].fd3.bin")):
+            att_steps = per_step(trace, names, args.kernel)
+            slope, at_512, r2, error = line_through(att_steps)
+            lines.append(f"{trace.name[-10:-8]}: mean {statistics.mean(att_steps):6.1f} us, first eight {statistics.mean(att_steps[:8]):.0f}, last eight {statistics.mean(att_steps[-8:]):.0f}; "
+                         f"{slope * 1e3 / layers:5.1f} ns a position a layer (+- {error * 1e3 / layers:.1f}), {at_512 / layers:5.2f} us a layer at 512 positions, R squared {r2:.3f}")
+        att = us[args.kernel]
+        print(f"   attention ({args.kernel}): {att:.0f} us = {100 * att / step:.1f} % of the step ({heads} CTAs of 512 threads a layer, the KV range not split); by call:")
+        print("\n".join("      " + line for line in lines))
         fused = per_step(args.profile / f"{model[:-5]}.{args.arm}1.fd3.bin", names, "k_matvec_swiglu_q4_k_q8_1")
-        # the call prefilled 512 tokens: the first decode step attends to 512 positions, the last to 512 + STEPS_READ - 1
-        first_pos, last_pos = 512 + 3.5, 512 + STEPS_READ - 4.5
-        a_step, b_step = statistics.mean(att_steps[:8]), statistics.mean(att_steps[-8:])
-        slope = (b_step - a_step) / (last_pos - first_pos)               # us a position, over the layers of a step
-        fixed = a_step - slope * first_pos
-        att = us["k_fused_qk_rope_gqa"]
-        print(f"   attention: {att:.0f} us = {100 * att / step:.1f} % of the step ({heads} CTAs of 512 threads a layer, the KV range not split); "
-              f"first eight steps {a_step:.0f} us, last eight {b_step:.0f} us: {slope * 1e3 / layers:.1f} ns a position a layer, {fixed / layers:.2f} us a layer fixed")
         print(f"   the fused gate and up kernel over the same steps: {statistics.mean(fused[:8]):.0f} and {statistics.mean(fused[-8:]):.0f} us: it does not depend on the position")
-        # one CTA a query head reads its KV head's K and V rows of every position: a row is HEAD_DIM * 4 bytes each
-        att_mb = (512 + (STEPS_READ - 1) / 2) * layers * KV_HEADS * HEAD_DIM * CACHE_BYTES * 2 / 1e6
+        # one CTA a query head reads its KV head's K and V rows of every position: a row is HEAD_DIM * 4 bytes with the cache in FP32
+        row_bytes = HEAD_DIM * (2 if args.kernel.endswith("_f16") else CACHE_BYTES)
+        att_mb = (512 + (STEPS_READ - 1) / 2) * layers * KV_HEADS * row_bytes * 2 / 1e6
         print(f"   the cache it reads over the {STEPS_READ} steps: {att_mb:.0f} MB a step on the whole, {att_mb / att * 1e3:.0f} GB/s of it over the kernel's time; "
               f"each row is read by {heads // KV_HEADS} CTAs")
         for pos in (512, 1024, 2048, 4096):
-            at = fixed + slope * pos
-            print(f"      at {pos:4d} positions, if nothing else changed: attention {at:6.0f} us, the step {(step - att + at):6.0f} us, attention {100 * at / (step - att + at):4.1f} % of it")
+            at = at_512 + slope * (pos - 512)
+            print(f"      at {pos:4d} positions, on the line of the last call, if nothing else changed: attention {at:6.0f} us, the step {(step - att + at):6.0f} us, attention {100 * at / (step - att + at):4.1f} % of it")
         print()
     return 0
 

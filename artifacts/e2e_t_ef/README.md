@@ -941,11 +941,11 @@ the run above is `profile_decode/bandwidth.txt`.
 | Qwen3-1.7B | 28 | 15.73 | 48.26 | 325.9 | 324 to 329 | 24.5, 0.53 % | 83.9, 1.81 % |
 | Qwen3-4B | 36 | 31.13 | 91.98 | 338.4 | 339 to 342 | 35.4, 0.37 % | 86.3, 0.90 % |
 
-| file | every weight kernel: us | of the step | MB | GB/s | at 347 GB/s: us less | attention: us | of the step | ns a position a layer | at 2048 positions: us | of the step |
+| file | every weight kernel: us | of the step | MB | GB/s | at 347 GB/s: us less | attention: us | of the step | ns a position a layer, by call | at 2048 positions: us | of the step |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| Qwen3-0.6B | 1533 | 64.8 % | 414 | 270 | 340, 14.4 % | 598 | 25.3 % | 29.6 | 1818 | 50.7 % |
-| Qwen3-1.7B | 3774 | 81.6 % | 1200 | 318 | 320, 6.9 % | 603 | 13.0 % | 21.9 | 1515 | 27.4 % |
-| Qwen3-4B | 8278 | 86.8 % | 2745 | 332 | 379, 4.0 % | 928 | 9.7 % | 40.7 | 3082 | 26.4 % |
+| Qwen3-0.6B | 1533 | 64.8 % | 414 | 270 | 340, 14.4 % | 598 | 25.3 % | 29.9, 29.9 | 1490 to 1830 | 45 to 51 % |
+| Qwen3-1.7B | 3774 | 81.6 % | 1200 | 318 | 320, 6.9 % | 603 | 13.0 % | 20.9, 29.9 | 1480 to 1830 | 27 to 31 % |
+| Qwen3-4B | 8278 | 86.8 % | 2745 | 332 | 379, 4.0 % | 928 | 9.7 % | 39.4, 36.2 | 2850 to 3010 | 25 to 26 % |
 
 Read from it:
 
@@ -964,13 +964,19 @@ Read from it:
   file (the Q6_K four-warp kernel at 205 GB/s over 8.4 us launches, the plain Q4_K launches at
   244 GB/s over 7.5 us), where the floor of a launch is a tenth of the time.
 - **Attention is the part that grows.** `k_fused_qk_rope_gqa` grows straight with the position
-  where the weight kernels do not: 29.6, 21.9 and 40.7 ns a position a layer between the first
-  and the last eight of the 127 steps, the fused kernel 391 and 391 us over the same steps. The
-  call prefilled 512 tokens and the kernel was
-  25.3, 13.0 and 9.7 % of a step; carried on as a straight line, it is 51, 27 and 26 % at 2048
-  positions and 67, 41 and 41 % at 4096, the step 3584, 5537 and 11687 us if nothing else
-  changed. The part that does not grow, by the same line, is 2 to 9 us a layer; with 119
-  positions between the two ends of the line that figure is uncertain by half.
+  where the weight kernels do not: a line through its time step by step has R squared 0.87 to
+  0.99 and grows by 29.9, 29.9 and 39.4 ns a position a layer in the calls it fits best; the
+  fused kernel takes 391 us a step at the first eight steps and at the last eight. The call
+  prefilled 512 tokens and the kernel was 25.3, 13.0 and 9.7 % of a step; carried on as the
+  lines of the calls, it is 45 to 51, 27 to 31 and 25 to 26 % at 2048 positions, the step 3270
+  to 3600, 5510 to 5860 and 11450 to 11600 us, and 60 to 67, 40 to 47 and 39 to 41 % at 4096,
+  the step 4505 to 5314, 6730 to 7570 and 14120 to 14500 us, if nothing else changed.
+- **The rate of a position is not one number.** With 16 CTAs the FP32 kernel grows by 29.9 ns a
+  position a layer in three calls of the two runs and by 20.9 to 21.5 in three; in the latter
+  the line fits worse (R squared 0.85 to 0.87, a residual of 9 us against 3) because the first
+  eight steps are faster, 577 us against 549, and the last eight are the same 648 us: the kernel
+  starts at one rate and settles at the other. The SM clock reads 1905 to 1942 MHz after every
+  call, P0, with no throttle reason. What makes the two rates is not known.
 - **What the attention kernel does on this target.** One CTA a query head, 512 threads: 16 or
   32 CTAs on 28 SMs, the KV range not split. The decode cache is FP32 (`kv_head_stride` is
   `max_seq * 128 * 4` bytes), so every position of a layer is 1 KiB of K and V a KV head, read
@@ -985,3 +991,44 @@ Read from it:
   time moves between a kernel and its neighbours by about that much: 2 us is 15 % of a 0.6B
   fused-kernel launch and 2 % of a 4B one. The rates above are good to that; the Q6_K four-warp
   kernel's 359 GB/s on the 4B file, above any cell of the grid, is of that size.
+
+### The same engine with the cache in FP16: `profile_kv_fp16/`
+
+Whether the attention kernel is held by the bytes of the cache. The engine has `--kv-fp16` on
+every target (the default of its serve mode): the decode cache keeps K and V as FP16 and
+`k_fused_qk_rope_gqa_f16` runs in place of `k_fused_qk_rope_gqa`, with the same CTA a head, the
+same one K and V load a warp an iteration, half the bytes. The profiling build of arm C was run
+under two names, C as in the profile above and F with `--engine-arg F=--kv-fp16`, once on every
+file: six calls, on the setting of the profile.
+
+**The run**, on the word for it: started at 18:53:17Z, over at 18:53:54Z, the tree clean at
+`e07bfad` with `--require-clean`, the engine `22a0f2342ac0776d` for both arms, the exit code 0,
+no stop; every call exited 0; 157 lines in the kernel log, none with Xid; the card 29 to 47 C,
+up to 163 W, the SM clock 1912 to 1942 MHz after every call. `profile_compare.py <folder> --a C
+--b F` prints the two arms side by side (`compare.txt`); `profile_bandwidth.py` reads each
+(`bandwidth_c.txt`, `bandwidth_f.txt`, the second with `--arm F --kernel
+k_fused_qk_rope_gqa_f16`).
+
+| file | attention, us a step: FP32 | FP16 | change | ns a position a layer: FP32 | FP16 | a step, us: FP32 | FP16 | change | tokens |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---|
+| Qwen3-0.6B | 604.2 | 557.9 | -7.7 % | 21.5 | 28.7 | 2389 | 2326 | -2.6 % | the same 128 |
+| Qwen3-1.7B | 606.2 | 563.5 | -7.0 % | 21.3 | 22.6 | 4634 | 4587 | -1.0 % | the same 128 |
+| Qwen3-4B | 921.6 | 757.9 | -17.8 % | 39.3 | 27.9 | 9513 | 9367 | -1.5 % | the same 128 |
+
+Read from it:
+
+- **Not the bytes.** Half the bytes of the cache took 7 % off the kernel with 16 CTAs a layer
+  and 18 % with 32. With the cache in FP16 the kernel reads 66, 66 and 85 MB a step, 118, 117
+  and 112 GB/s over its time, a third of the card, and takes nearly as long as with twice the
+  bytes. The attention kernel on this target is not held by the bandwidth of the cache.
+- **What it points to.** What a warp has in flight, one K and one V load an iteration over a
+  chain of five shuffles and two exponentials, and how many CTAs are at work, 16 or 32 on 28
+  SMs. The SM120 build acts on both: four positions' loads in flight a warp and the KV range
+  split over up to eight CTAs a head, with a merge. The FP16 cache is the smaller of the levers,
+  and it is an option of the engine already.
+- **The rates again.** The call of F on the 0.6B file grows by 28.7 ns a position a layer, as
+  the calls of C that start at their slow rate; the calls of F on the 1.7B and 4B files fit
+  worse (R squared 0.875 and 0.930), as the calls that change rate do. A reading of the
+  attention kernel is a reading of the calls it was taken in: one call an arm is the least.
+- **The tokens are the same**, 128 of 128 on every file, on the synthesized prompt of the bench:
+  one prompt, and it says how the two caches differ there, not elsewhere.

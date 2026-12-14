@@ -1,0 +1,59 @@
+card: 360 GB/s at most; in the grid of the plain kernels the better of the two reaches 347 GB/s at most, over 90 cells from 0.33 to 84.0 MB; the grid was timed on the harness, the profile in the engine's chain of launches
+
+== Qwen3-0.6B-Q4_K_M: hidden 1024, intermediate 3072, 28 layers, 16 query heads; a step 2326 us on arm F
+   fused gate and up, Q4_K               28 x   13.96 us =    390.8 us   16.8 %      110.1 MB   281.8 GB/s (78.3 % of the card; the plain kernels near 3.9 MB a launch: 257 / 277 / 291)
+         the plain kernels in the nearest cells of the grid: 1536x4096 3.94 MB at 278 GB/s; 2048x3072 3.94 MB at 279 GB/s; 3072x2048 3.95 MB at 275 GB/s; 6144x1024 3.96 MB at 280 GB/s
+      the fused kernel, at the rate of the best plain kernel near its volume, 291 GB/s:   377.9 us instead of 390.8,  12.9 us less a step, 0.55 % of it
+      the fused kernel, at the best rate a cell of the grid shows, 347 GB/s:   316.8 us instead of 390.8,  73.9 us less a step, 3.18 % of it
+   head, Q6_K                             1 x  380.61 us =    380.6 us   16.4 %      127.6 MB   335.3 GB/s (93.1 % of the card; the plain kernels near 127.6 MB a launch: 0 / 0 / 0)
+   V and Down, Q6_K, four warps          28 x    8.39 us =    234.9 us   10.1 %       48.2 MB   205.1 GB/s (57.0 % of the card; the plain kernels near 1.7 MB a launch: 242 / 246 / 268)
+   plain Q4_K projections                70 x    7.55 us =    528.4 us   22.7 %      128.5 MB   243.1 GB/s (67.5 % of the card)
+   every weight kernel together: 1535 us = 66.0 % of the step, 414 MB, 270 GB/s on the whole
+      every weight kernel, at the best rate a cell of the grid shows, 347 GB/s:  1192.4 us instead of 1534.7, 342.3 us less a step, 14.71 % of it
+   attention (k_fused_qk_rope_gqa_f16): 558 us = 24.0 % of the step (16 CTAs of 512 threads a layer, the KV range not split); by call:
+      F1: mean  557.9 us, first eight 510, last eight 605;  28.7 ns a position a layer (+- 0.2), 18.12 us a layer at 512 positions, R squared 0.991
+   the fused gate and up kernel over the same steps: 391 and 391 us: it does not depend on the position
+   the cache it reads over the 127 steps: 66 MB a step on the whole, 118 GB/s of it over the kernel's time; each row is read by 2 CTAs
+      at  512 positions, on the line of the last call, if nothing else changed: attention    507 us, the step   2276 us, attention 22.3 % of it
+      at 1024 positions, on the line of the last call, if nothing else changed: attention    918 us, the step   2687 us, attention 34.2 % of it
+      at 2048 positions, on the line of the last call, if nothing else changed: attention   1740 us, the step   3509 us, attention 49.6 % of it
+      at 4096 positions, on the line of the last call, if nothing else changed: attention   3384 us, the step   5152 us, attention 65.7 % of it
+
+== Qwen3-1.7B-Q4_K_M: hidden 2048, intermediate 6144, 28 layers, 16 query heads; a step 4587 us on arm F
+   fused gate and up, Q4_K               28 x   48.28 us =   1351.9 us   29.5 %      440.4 MB   325.8 GB/s (90.5 % of the card; the plain kernels near 15.7 MB a launch: 319 / 327 / 332)
+         the plain kernels in the nearest cells of the grid: 6144x4096 15.76 MB at 329 GB/s; 8192x3072 15.77 MB at 324 GB/s; 12288x2048 15.78 MB at 329 GB/s; 5120x5120 16.41 MB at 327 GB/s
+      the fused kernel, at the rate of the best plain kernel near its volume, 332 GB/s:  1326.7 us instead of 1351.9,  25.2 us less a step, 0.55 % of it
+      the fused kernel, at the best rate a cell of the grid shows, 347 GB/s:  1267.4 us instead of 1351.9,  84.5 us less a step, 1.84 % of it
+   head, Q6_K                             1 x  741.67 us =    741.7 us   16.2 %      255.3 MB   344.2 GB/s (95.6 % of the card; the plain kernels near 255.3 MB a launch: 0 / 0 / 0)
+   V and Down, Q6_K, four warps          28 x   20.72 us =    580.2 us   12.6 %      192.7 MB   332.1 GB/s (92.2 % of the card; the plain kernels near 6.9 MB a launch: 284 / 303 / 313)
+   plain Q4_K projections                70 x   15.75 us =   1102.6 us   24.0 %      312.0 MB   282.9 GB/s (78.6 % of the card)
+   every weight kernel together: 3776 us = 82.3 % of the step, 1200 MB, 318 GB/s on the whole
+      every weight kernel, at the best rate a cell of the grid shows, 347 GB/s:  3454.2 us instead of 3776.5, 322.3 us less a step, 7.03 % of it
+   attention (k_fused_qk_rope_gqa_f16): 563 us = 12.3 % of the step (16 CTAs of 512 threads a layer, the KV range not split); by call:
+      F1: mean  563.5 us, first eight 537, last eight 607;  22.6 ns a position a layer (+- 0.8), 18.70 us a layer at 512 positions, R squared 0.875
+   the fused gate and up kernel over the same steps: 1362 and 1349 us: it does not depend on the position
+   the cache it reads over the 127 steps: 66 MB a step on the whole, 117 GB/s of it over the kernel's time; each row is read by 2 CTAs
+      at  512 positions, on the line of the last call, if nothing else changed: attention    524 us, the step   4547 us, attention 11.5 % of it
+      at 1024 positions, on the line of the last call, if nothing else changed: attention    848 us, the step   4871 us, attention 17.4 % of it
+      at 2048 positions, on the line of the last call, if nothing else changed: attention   1496 us, the step   5520 us, attention 27.1 % of it
+      at 4096 positions, on the line of the last call, if nothing else changed: attention   2794 us, the step   6817 us, attention 41.0 % of it
+
+== Qwen3-4B-Q4_K_M: hidden 2560, intermediate 9728, 36 layers, 32 query heads; a step 9367 us on arm F
+   fused gate and up, Q4_K               36 x   91.97 us =   3310.9 us   35.3 %     1120.7 MB   338.5 GB/s (94.0 % of the card; the plain kernels near 31.1 MB a launch: 334 / 339 / 342)
+         the plain kernels in the nearest cells of the grid: 12288x4096 31.51 MB at 342 GB/s; 16384x3072 31.53 MB at 339 GB/s; 12288x3584 27.58 MB at 334 GB/s; 16384x2560 26.28 MB at 336 GB/s
+      the fused kernel, at the rate of the best plain kernel near its volume, 342 GB/s:  3275.9 us instead of 3310.9,  35.0 us less a step, 0.37 % of it
+      the fused kernel, at the best rate a cell of the grid shows, 347 GB/s:  3225.1 us instead of 3310.9,  85.8 us less a step, 0.92 % of it
+   head, Q6_K                             1 x  924.41 us =    924.4 us    9.9 %      319.1 MB   345.2 GB/s (95.9 % of the card; the plain kernels near 319.1 MB a launch: 0 / 0 / 0)
+   V and Down, Q6_K, four warps          36 x   35.97 us =   1294.9 us   13.8 %      464.5 MB   358.7 GB/s (99.6 % of the card; the plain kernels near 12.9 MB a launch: 315 / 322 / 329)
+   plain Q4_K projections                90 x   30.61 us =   2754.5 us   29.4 %      840.5 MB   305.1 GB/s (84.8 % of the card)
+   every weight kernel together: 8285 us = 88.4 % of the step, 2745 MB, 331 GB/s on the whole
+      every weight kernel, at the best rate a cell of the grid shows, 347 GB/s:  7898.8 us instead of 8284.7, 385.9 us less a step, 4.12 % of it
+   attention (k_fused_qk_rope_gqa_f16): 758 us = 8.1 % of the step (32 CTAs of 512 threads a layer, the KV range not split); by call:
+      F1: mean  757.9 us, first eight 729, last eight 822;  27.9 ns a position a layer (+- 0.7), 19.30 us a layer at 512 positions, R squared 0.930
+   the fused gate and up kernel over the same steps: 3326 and 3311 us: it does not depend on the position
+   the cache it reads over the 127 steps: 85 MB a step on the whole, 112 GB/s of it over the kernel's time; each row is read by 4 CTAs
+      at  512 positions, on the line of the last call, if nothing else changed: attention    695 us, the step   9304 us, attention  7.5 % of it
+      at 1024 positions, on the line of the last call, if nothing else changed: attention   1208 us, the step   9817 us, attention 12.3 % of it
+      at 2048 positions, on the line of the last call, if nothing else changed: attention   2235 us, the step  10844 us, attention 20.6 % of it
+      at 4096 positions, on the line of the last call, if nothing else changed: attention   4289 us, the step  12898 us, attention 33.3 % of it
+

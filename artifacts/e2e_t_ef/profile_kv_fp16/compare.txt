@@ -1,0 +1,56 @@
+arms C and F; a step is from the embedding to the last kernel, of a profiled build; engine arguments: {'F': ['--kv-fp16']}
+
+== Qwen3-0.6B-Q4_K_M: the step 2389 us on C, 2326 us on F, -62 us (-2.6 %); by call [2388.5] and [2326.4]
+   the engine's own perf block, decode: C: 347.95 ms for 127 tokens; F: 330.41 ms for 127 tokens
+   by stage, us a step: 7 differ by more than 0.5 us:
+      Attention and RoPE                                  604.16    557.94    -46.22
+      Q, K and V                                          332.06    327.53     -4.53
+      Gate, Up and SwiGLU                                 394.60    390.76     -3.85
+      Activation packing                                   90.91     87.75     -3.16
+      RMSNorm                                             142.56    139.99     -2.57
+      Down projection                                     268.16    266.18     -1.98
+      O projection                                        168.86    169.60     +0.74
+   by kernel, us a step: 7 differ by more than 0.5 us:
+      k_fused_qk_rope_gqa                                 604.16      0.00   -604.16
+      k_fused_qk_rope_gqa_f16                               0.00    557.94   +557.94
+      k_matvec_swiglu_q4_k_q8_1                           394.60    390.76     -3.85
+      k_quant_q8_1_vec                                     90.91     87.75     -3.16
+      k_matvec_q6_k_q8_1_4w                               238.02    234.87     -3.14
+      k_matvec_q4_k_q8_1                                  531.05    528.43     -2.62
+      k_rmsnorm_q8_1                                      142.56    139.99     -2.57
+   round 1: the two generated the same 128 tokens
+
+== Qwen3-1.7B-Q4_K_M: the step 4634 us on C, 4587 us on F, -48 us (-1.0 %); by call [4634.2] and [4586.7]
+   the engine's own perf block, decode: C: 622.97 ms for 127 tokens; F: 616.51 ms for 127 tokens
+   by stage, us a step: 4 differ by more than 0.5 us:
+      Attention and RoPE                                  606.18    563.47    -42.71
+      Q, K and V                                          552.48    550.32     -2.16
+      Gate, Up and SwiGLU                                1353.10   1351.93     -1.17
+      Down projection                                     842.47    841.52     -0.95
+   by kernel, us a step: 6 differ by more than 0.5 us:
+      k_fused_qk_rope_gqa                                 606.18      0.00   -606.18
+      k_fused_qk_rope_gqa_f16                               0.00    563.47   +563.47
+      k_matvec_q6_k_q8_1_4w                               581.84    580.21     -1.63
+      k_matvec_swiglu_q4_k_q8_1                          1353.10   1351.93     -1.17
+      k_matvec_q4_k_q8_1                                  731.30    730.46     -0.84
+      k_matvec_q4_k_q8_1_4w                               372.85    372.19     -0.66
+   round 1: the two generated the same 128 tokens
+
+== Qwen3-4B-Q4_K_M: the step 9513 us on C, 9367 us on F, -146 us (-1.5 %); by call [9513.2] and [9366.9]
+   the engine's own perf block, decode: C: 1251.35 ms for 127 tokens; F: 1232.64 ms for 127 tokens
+   by stage, us a step: 6 differ by more than 0.5 us:
+      Attention and RoPE                                  921.55    757.92   -163.63
+      O projection                                        836.97    842.85     +5.88
+      Q, K and V                                         1183.77   1187.60     +3.83
+      Down projection                                    2015.44   2018.98     +3.54
+      Gate, Up and SwiGLU                                3308.48   3310.87     +2.39
+      RMSNorm                                             198.36    200.19     +1.83
+   by kernel, us a step: 7 differ by more than 0.5 us:
+      k_fused_qk_rope_gqa                                 921.55      0.00   -921.55
+      k_fused_qk_rope_gqa_f16                               0.00    757.92   +757.92
+      k_matvec_q4_k_q8_1_4w                              1723.97   1732.29     +8.31
+      k_matvec_q6_k_q8_1_4w                              1291.78   1294.91     +3.13
+      k_matvec_swiglu_q4_k_q8_1                          3308.48   3310.87     +2.39
+      k_rmsnorm_q8_1                                      198.36    200.19     +1.83
+      k_matvec_q4_k_q8_1                                 1020.43   1022.23     +1.81
+   round 1: the two generated the same 128 tokens

@@ -1,0 +1,585 @@
+{
+ "stage": "profile_decode",
+ "utc_start": "2026-12-14T18:53:17Z",
+ "engines": {
+  "C": {
+   "file": "asm-llm-gpu",
+   "sha256": "22a0f2342ac0776db6521806d31d9ca022c06e6622db4253ba0e7d2ce5be36bf",
+   "bytes": 328208,
+   "pack_sha256": "8e954896c39cdac3af247f01992bf07d87e08145a1680afca8e89fcb3737988a",
+   "checkout_head": "9d44fe064e03e23bb9765e846f43a491c60beef0",
+   "checkout_status": "",
+   "kernels_in_pack": 62
+  },
+  "F": {
+   "file": "asm-llm-gpu",
+   "sha256": "22a0f2342ac0776db6521806d31d9ca022c06e6622db4253ba0e7d2ce5be36bf",
+   "bytes": 328208,
+   "pack_sha256": "8e954896c39cdac3af247f01992bf07d87e08145a1680afca8e89fcb3737988a",
+   "checkout_head": "9d44fe064e03e23bb9765e846f43a491c60beef0",
+   "checkout_status": "",
+   "kernels_in_pack": 62
+  }
+ },
+ "setting": {
+  "gpu": 0,
+  "bench_pp": 512,
+  "tokens": 128,
+  "seed": 42,
+  "rounds": 1,
+  "engine_args": {
+   "F": [
+    "--kv-fp16"
+   ]
+  }
+ },
+ "models": {
+  "Qwen3-0.6B-Q4_K_M.gguf": {
+   "file": "Qwen3-0.6B-Q4_K_M.gguf",
+   "bytes": 396705472,
+   "sha256": "ac2d97712095a558e31573f62f466a3f9d93990898b0ec79d7c974c1780d524a",
+   "layers": 28,
+   "engines": {
+    "C": {
+     "calls": 1,
+     "decode_steps": 127,
+     "records_per_step": 271,
+     "step_us": {
+      "mean": 2388.524346456693,
+      "median": 2394.112,
+      "min": 2336.768,
+      "max": 2428.928
+     },
+     "step_us_by_call": [
+      2388.5
+     ],
+     "stage_us": {
+      "RMSNorm": 142.56176377952755,
+      "Q, K and V": 332.05820472440945,
+      "Attention and RoPE": 604.16,
+      "Activation packing": 90.91023622047243,
+      "O projection": 168.8551811023622,
+      "Gate, Up and SwiGLU": 394.60283464566925,
+      "Down projection": 268.15899212598424,
+      "LM head": 381.07313385826774,
+      "Select token": 6.144
+     },
+     "kernel_us": {
+      "k_rmsnorm_q8_1": 142.56176377952755,
+      "k_matvec_q4_k_q8_1": 531.0528503937007,
+      "k_matvec_q6_k_q8_1_4w": 238.01952755905512,
+      "k_fused_qk_rope_gqa": 604.16,
+      "k_quant_q8_1_vec": 90.91023622047243,
+      "k_matvec_swiglu_q4_k_q8_1": 394.60283464566925,
+      "k_matvec_q6_k_q8_1": 381.07313385826774,
+      "k_argmax_p1": 3.7089763779527556,
+      "k_argmax_p2": 2.435023622047244
+     },
+     "launches_per_step": {
+      "k_rmsnorm_q8_1": 57.0,
+      "k_matvec_q4_k_q8_1": 70.0,
+      "k_matvec_q6_k_q8_1_4w": 28.0,
+      "k_fused_qk_rope_gqa": 28.0,
+      "k_quant_q8_1_vec": 56.0,
+      "k_matvec_swiglu_q4_k_q8_1": 28.0,
+      "k_matvec_q6_k_q8_1": 1.0,
+      "k_argmax_p1": 1.0,
+      "k_argmax_p2": 1.0
+     },
+     "stage_share_pct": {
+      "RMSNorm": 5.968612544854895,
+      "Q, K and V": 13.902232364388842,
+      "Attention and RoPE": 25.29427849024248,
+      "Activation packing": 3.8061255835777916,
+      "O projection": 7.069435208096329,
+      "Gate, Up and SwiGLU": 16.520779251467594,
+      "Down projection": 11.226973362184495,
+      "LM head": 15.954333244439345,
+      "Select token": 0.2572299507482286
+     },
+     "kernel_share_pct": {
+      "k_rmsnorm_q8_1": 5.968612544854895,
+      "k_matvec_q4_k_q8_1": 22.233512134029628,
+      "k_matvec_q6_k_q8_1_4w": 9.965128800640038,
+      "k_fused_qk_rope_gqa": 25.29427849024248,
+      "k_quant_q8_1_vec": 3.8061255835777916,
+      "k_matvec_swiglu_q4_k_q8_1": 16.520779251467594,
+      "k_matvec_q6_k_q8_1": 15.954333244439345,
+      "k_argmax_p1": 0.15528317236769704,
+      "k_argmax_p2": 0.10194677838053155
+     }
+    },
+    "F": {
+     "calls": 1,
+     "decode_steps": 127,
+     "records_per_step": 271,
+     "step_us": {
+      "mean": 2326.374803149606,
+      "median": 2324.48,
+      "min": 2275.328,
+      "max": 2374.656
+     },
+     "step_us_by_call": [
+      2326.4
+     ],
+     "stage_us": {
+      "RMSNorm": 139.9896692913386,
+      "Q, K and V": 327.5268031496063,
+      "Attention and RoPE": 557.9429291338583,
+      "Activation packing": 87.74954330708661,
+      "O projection": 169.59697637795276,
+      "Gate, Up and SwiGLU": 390.7567874015748,
+      "Down projection": 266.1835590551181,
+      "LM head": 380.6135433070866,
+      "Select token": 6.014992125984252
+     },
+     "kernel_us": {
+      "k_rmsnorm_q8_1": 139.9896692913386,
+      "k_matvec_q4_k_q8_1": 528.4323779527559,
+      "k_matvec_q6_k_q8_1_4w": 234.87496062992125,
+      "k_fused_qk_rope_gqa_f16": 557.9429291338583,
+      "k_quant_q8_1_vec": 87.74954330708661,
+      "k_matvec_swiglu_q4_k_q8_1": 390.7567874015748,
+      "k_matvec_q6_k_q8_1": 380.6135433070866,
+      "k_argmax_p1": 3.7089763779527556,
+      "k_argmax_p2": 2.3060157480314962
+     },
+     "launches_per_step": {
+      "k_rmsnorm_q8_1": 57.0,
+      "k_matvec_q4_k_q8_1": 70.0,
+      "k_matvec_q6_k_q8_1_4w": 28.0,
+      "k_fused_qk_rope_gqa_f16": 28.0,
+      "k_quant_q8_1_vec": 56.0,
+      "k_matvec_swiglu_q4_k_q8_1": 28.0,
+      "k_matvec_q6_k_q8_1": 1.0,
+      "k_argmax_p1": 1.0,
+      "k_argmax_p2": 1.0
+     },
+     "stage_share_pct": {
+      "RMSNorm": 6.017502816047136,
+      "Q, K and V": 14.078849319816305,
+      "Attention and RoPE": 23.9833636599948,
+      "Activation packing": 3.771943505762065,
+      "O projection": 7.290182826444847,
+      "Gate, Up and SwiGLU": 16.796811368165667,
+      "Down projection": 11.441989428992287,
+      "LM head": 16.360800623862747,
+      "Select token": 0.2585564509141322
+     },
+     "kernel_share_pct": {
+      "k_rmsnorm_q8_1": 6.017502816047136,
+      "k_matvec_q4_k_q8_1": 22.714842734598385,
+      "k_matvec_q6_k_q8_1_4w": 10.096178840655055,
+      "k_fused_qk_rope_gqa_f16": 23.9833636599948,
+      "k_quant_q8_1_vec": 3.771943505762065,
+      "k_matvec_swiglu_q4_k_q8_1": 16.796811368165667,
+      "k_matvec_q6_k_q8_1": 16.360800623862747,
+      "k_argmax_p1": 0.15943159171648902,
+      "k_argmax_p2": 0.09912485919764318
+     }
+    }
+   }
+  },
+  "Qwen3-1.7B-Q4_K_M.gguf": {
+   "file": "Qwen3-1.7B-Q4_K_M.gguf",
+   "bytes": 1107409472,
+   "sha256": "b139949c5bd74937ad8ed8c8cf3d9ffb1e99c866c823204dc42c0d91fa181897",
+   "layers": 28,
+   "engines": {
+    "C": {
+     "calls": 1,
+     "decode_steps": 127,
+     "records_per_step": 271,
+     "step_us": {
+      "mean": 4634.212787401575,
+      "median": 4640.768,
+      "min": 4581.376,
+      "max": 4677.632
+     },
+     "step_us_by_call": [
+      4634.2
+     ],
+     "stage_us": {
+      "RMSNorm": 150.8343937007874,
+      "Q, K and V": 552.4842834645669,
+      "Attention and RoPE": 606.175748031496,
+      "Activation packing": 90.3135748031496,
+      "O projection": 291.0337007874016,
+      "Gate, Up and SwiGLU": 1353.099086614173,
+      "Down projection": 842.4697952755905,
+      "LM head": 741.7307716535433,
+      "Select token": 6.071433070866142
+     },
+     "kernel_us": {
+      "k_rmsnorm_q8_1": 150.8343937007874,
+      "k_matvec_q4_k_q8_1": 731.2972598425197,
+      "k_matvec_q6_k_q8_1_4w": 581.8416377952756,
+      "k_fused_qk_rope_gqa": 606.175748031496,
+      "k_quant_q8_1_vec": 90.3135748031496,
+      "k_matvec_swiglu_q4_k_q8_1": 1353.099086614173,
+      "k_matvec_q4_k_q8_1_4w": 372.84888188976373,
+      "k_matvec_q6_k_q8_1": 741.7307716535433,
+      "k_argmax_p1": 3.765417322834646,
+      "k_argmax_p2": 2.3060157480314962
+     },
+     "launches_per_step": {
+      "k_rmsnorm_q8_1": 57.0,
+      "k_matvec_q4_k_q8_1": 56.0,
+      "k_matvec_q6_k_q8_1_4w": 28.0,
+      "k_fused_qk_rope_gqa": 28.0,
+      "k_quant_q8_1_vec": 56.0,
+      "k_matvec_swiglu_q4_k_q8_1": 28.0,
+      "k_matvec_q4_k_q8_1_4w": 14.0,
+      "k_matvec_q6_k_q8_1": 1.0,
+      "k_argmax_p1": 1.0,
+      "k_argmax_p2": 1.0
+     },
+     "stage_share_pct": {
+      "RMSNorm": 3.254800774596303,
+      "Q, K and V": 11.921858335174711,
+      "Attention and RoPE": 13.080447010966488,
+      "Activation packing": 1.9488439341558343,
+      "O projection": 6.280110865400843,
+      "Gate, Up and SwiGLU": 29.198035323122532,
+      "Down projection": 18.1793507101336,
+      "LM head": 16.005539790274398,
+      "Select token": 0.13101325617528287
+     },
+     "kernel_share_pct": {
+      "k_rmsnorm_q8_1": 3.254800774596303,
+      "k_matvec_q4_k_q8_1": 15.780398816183007,
+      "k_matvec_q6_k_q8_1_4w": 12.555350055937266,
+      "k_fused_qk_rope_gqa": 13.080447010966488,
+      "k_quant_q8_1_vec": 1.9488439341558343,
+      "k_matvec_swiglu_q4_k_q8_1": 29.198035323122532,
+      "k_matvec_q4_k_q8_1_4w": 8.045571038588882,
+      "k_matvec_q6_k_q8_1": 16.005539790274398,
+      "k_argmax_p1": 0.08125257720299747,
+      "k_argmax_p2": 0.04976067897228539
+     }
+    },
+    "F": {
+     "calls": 1,
+     "decode_steps": 127,
+     "records_per_step": 271,
+     "step_us": {
+      "mean": 4586.665322834646,
+      "median": 4590.592,
+      "min": 4529.152,
+      "max": 4637.696
+     },
+     "step_us_by_call": [
+      4586.7
+     ],
+     "stage_us": {
+      "RMSNorm": 150.59250393700788,
+      "Q, K and V": 550.3234015748031,
+      "Attention and RoPE": 563.4660787401575,
+      "Activation packing": 90.09587401574804,
+      "O projection": 291.0175748031496,
+      "Gate, Up and SwiGLU": 1351.9299527559056,
+      "Down projection": 841.5183622047244,
+      "LM head": 741.6743307086615,
+      "Select token": 6.047244094488189
+     },
+     "kernel_us": {
+      "k_rmsnorm_q8_1": 150.59250393700788,
+      "k_matvec_q4_k_q8_1": 730.4587086614174,
+      "k_matvec_q6_k_q8_1_4w": 580.2129133858267,
+      "k_fused_qk_rope_gqa_f16": 563.4660787401575,
+      "k_quant_q8_1_vec": 90.09587401574804,
+      "k_matvec_swiglu_q4_k_q8_1": 1351.9299527559056,
+      "k_matvec_q4_k_q8_1_4w": 372.1877165354331,
+      "k_matvec_q6_k_q8_1": 741.6743307086615,
+      "k_argmax_p1": 3.7976692913385826,
+      "k_argmax_p2": 2.2495748031496063
+     },
+     "launches_per_step": {
+      "k_rmsnorm_q8_1": 57.0,
+      "k_matvec_q4_k_q8_1": 56.0,
+      "k_matvec_q6_k_q8_1_4w": 28.0,
+      "k_fused_qk_rope_gqa_f16": 28.0,
+      "k_quant_q8_1_vec": 56.0,
+      "k_matvec_swiglu_q4_k_q8_1": 28.0,
+      "k_matvec_q4_k_q8_1_4w": 14.0,
+      "k_matvec_q6_k_q8_1": 1.0,
+      "k_argmax_p1": 1.0,
+      "k_argmax_p2": 1.0
+     },
+     "stage_share_pct": {
+      "RMSNorm": 3.283267762905772,
+      "Q, K and V": 11.99833349154616,
+      "Attention and RoPE": 12.284874502069073,
+      "Activation packing": 1.964300154345403,
+      "O projection": 6.344861774726028,
+      "Gate, Up and SwiGLU": 29.475225629071787,
+      "Down projection": 18.347062690954093,
+      "LM head": 16.170229971134948,
+      "Select token": 0.13184402324673816
+     },
+     "kernel_share_pct": {
+      "k_rmsnorm_q8_1": 3.283267762905772,
+      "k_matvec_q4_k_q8_1": 15.92570325602,
+      "k_matvec_q6_k_q8_1_4w": 12.649994550447037,
+      "k_fused_qk_rope_gqa_f16": 12.284874502069073,
+      "k_quant_q8_1_vec": 1.964300154345403,
+      "k_matvec_swiglu_q4_k_q8_1": 29.475225629071787,
+      "k_matvec_q4_k_q8_1_4w": 8.114560150759246,
+      "k_matvec_q6_k_q8_1": 16.170229971134948,
+      "k_argmax_p1": 0.08279804659895157,
+      "k_argmax_p2": 0.0490459766477866
+     }
+    }
+   }
+  },
+  "Qwen3-4B-Q4_K_M.gguf": {
+   "file": "Qwen3-4B-Q4_K_M.gguf",
+   "bytes": 2497280256,
+   "sha256": "7485fe6f11af29433bc51cab58009521f205840f5b4ae3a32fa7f92e8534fdf5",
+   "layers": 36,
+   "engines": {
+    "C": {
+     "calls": 1,
+     "decode_steps": 127,
+     "records_per_step": 347,
+     "step_us": {
+      "mean": 9513.169637795276,
+      "median": 9507.84,
+      "min": 9407.488,
+      "max": 9613.312
+     },
+     "step_us_by_call": [
+      9513.2
+     ],
+     "stage_us": {
+      "RMSNorm": 198.3576692913386,
+      "Q, K and V": 1183.768188976378,
+      "Attention and RoPE": 921.5516220472441,
+      "Activation packing": 118.24377952755906,
+      "O projection": 836.9708346456694,
+      "Gate, Up and SwiGLU": 3308.479496062992,
+      "Down projection": 2015.4416377952755,
+      "LM head": 924.3252913385826,
+      "Select token": 6.03111811023622
+     },
+     "kernel_us": {
+      "k_rmsnorm_q8_1": 198.3576692913386,
+      "k_matvec_q4_k_q8_1": 1020.428094488189,
+      "k_matvec_q6_k_q8_1_4w": 1291.7800314960632,
+      "k_fused_qk_rope_gqa": 921.5516220472441,
+      "k_quant_q8_1_vec": 118.24377952755906,
+      "k_matvec_q4_k_q8_1_4w": 1723.972535433071,
+      "k_matvec_swiglu_q4_k_q8_1": 3308.479496062992,
+      "k_matvec_q6_k_q8_1": 924.3252913385826,
+      "k_argmax_p1": 3.7573543307086616,
+      "k_argmax_p2": 2.273763779527559
+     },
+     "launches_per_step": {
+      "k_rmsnorm_q8_1": 73.0,
+      "k_matvec_q4_k_q8_1": 36.0,
+      "k_matvec_q6_k_q8_1_4w": 36.0,
+      "k_fused_qk_rope_gqa": 36.0,
+      "k_quant_q8_1_vec": 72.0,
+      "k_matvec_q4_k_q8_1_4w": 54.0,
+      "k_matvec_swiglu_q4_k_q8_1": 36.0,
+      "k_matvec_q6_k_q8_1": 1.0,
+      "k_argmax_p1": 1.0,
+      "k_argmax_p2": 1.0
+     },
+     "stage_share_pct": {
+      "RMSNorm": 2.085084959520484,
+      "Q, K and V": 12.443467677411482,
+      "Attention and RoPE": 9.687114359718475,
+      "Activation packing": 1.2429482919949553,
+      "O projection": 8.798022809563202,
+      "Gate, Up and SwiGLU": 34.77788814906226,
+      "Down projection": 21.18580572544446,
+      "LM head": 9.716270460123946,
+      "Select token": 0.06339756716073826
+     },
+     "kernel_share_pct": {
+      "k_rmsnorm_q8_1": 2.085084959520484,
+      "k_matvec_q4_k_q8_1": 10.726478485510096,
+      "k_matvec_q6_k_q8_1_4w": 13.57886047110834,
+      "k_fused_qk_rope_gqa": 9.687114359718475,
+      "k_quant_q8_1_vec": 1.2429482919949553,
+      "k_matvec_q4_k_q8_1_4w": 18.12195725580071,
+      "k_matvec_swiglu_q4_k_q8_1": 34.77788814906226,
+      "k_matvec_q6_k_q8_1": 9.716270460123946,
+      "k_argmax_p1": 0.03949634531671662,
+      "k_argmax_p2": 0.023901221844021645
+     }
+    },
+    "F": {
+     "calls": 1,
+     "decode_steps": 127,
+     "records_per_step": 347,
+     "step_us": {
+      "mean": 9366.898897637795,
+      "median": 9371.648,
+      "min": 9290.752,
+      "max": 9434.112
+     },
+     "step_us_by_call": [
+      9366.9
+     ],
+     "stage_us": {
+      "RMSNorm": 200.18796850393701,
+      "Q, K and V": 1187.5981102362205,
+      "Attention and RoPE": 757.9212598425197,
+      "Activation packing": 118.05833070866142,
+      "O projection": 842.8487559055118,
+      "Gate, Up and SwiGLU": 3310.8661417322833,
+      "Down projection": 2018.9812913385827,
+      "LM head": 924.4139842519685,
+      "Select token": 6.0230551181102365
+     },
+     "kernel_us": {
+      "k_rmsnorm_q8_1": 200.18796850393701,
+      "k_matvec_q4_k_q8_1": 1022.2342047244096,
+      "k_matvec_q6_k_q8_1_4w": 1294.908472440945,
+      "k_fused_qk_rope_gqa_f16": 757.9212598425197,
+      "k_quant_q8_1_vec": 118.05833070866142,
+      "k_matvec_q4_k_q8_1_4w": 1732.2854803149608,
+      "k_matvec_swiglu_q4_k_q8_1": 3310.8661417322833,
+      "k_matvec_q6_k_q8_1": 924.4139842519685,
+      "k_argmax_p1": 3.7089763779527556,
+      "k_argmax_p2": 2.3140787401574805
+     },
+     "launches_per_step": {
+      "k_rmsnorm_q8_1": 73.0,
+      "k_matvec_q4_k_q8_1": 36.0,
+      "k_matvec_q6_k_q8_1_4w": 36.0,
+      "k_fused_qk_rope_gqa_f16": 36.0,
+      "k_quant_q8_1_vec": 72.0,
+      "k_matvec_q4_k_q8_1_4w": 54.0,
+      "k_matvec_swiglu_q4_k_q8_1": 36.0,
+      "k_matvec_q6_k_q8_1": 1.0,
+      "k_argmax_p1": 1.0,
+      "k_argmax_p2": 1.0
+     },
+     "stage_share_pct": {
+      "RMSNorm": 2.1371851099452104,
+      "Q, K and V": 12.678669036725877,
+      "Attention and RoPE": 8.09148543317423,
+      "Activation packing": 1.260377975665288,
+      "O projection": 8.998162199851082,
+      "Gate, Up and SwiGLU": 35.34644899996987,
+      "Down projection": 21.55442599949213,
+      "LM head": 9.868943759872257,
+      "Select token": 0.06430148530405479
+     },
+     "kernel_share_pct": {
+      "k_rmsnorm_q8_1": 2.1371851099452104,
+      "k_matvec_q4_k_q8_1": 10.913261858545342,
+      "k_matvec_q6_k_q8_1_4w": 13.824302862578172,
+      "k_fused_qk_rope_gqa_f16": 8.09148543317423,
+      "k_quant_q8_1_vec": 1.260377975665288,
+      "k_matvec_q4_k_q8_1_4w": 18.49369251494558,
+      "k_matvec_swiglu_q4_k_q8_1": 35.34644899996987,
+      "k_matvec_q6_k_q8_1": 9.868943759872257,
+      "k_argmax_p1": 0.03959663084319304,
+      "k_argmax_p2": 0.024704854460861746
+     }
+    }
+   }
+  }
+ },
+ "stopped": null,
+ "kernel_log": {
+  "lines": 154,
+  "xid": 0,
+  "not_understood": 0
+ },
+ "utc_end": "2026-12-14T18:53:54Z",
+ "gpu_end": {
+  "source": "nvml",
+  "reading": {
+   "utc": "2026-12-14T18:53:54Z",
+   "sm_clock_mhz": 1912,
+   "mem_clock_mhz": 7501,
+   "temp_c": 47,
+   "power_w": 158.499,
+   "pstate": "P0",
+   "util_pct": 97,
+   "throttle_reasons": "0x0000000000000000"
+  }
+ },
+ "provenance": {
+  "git_head": "e07bfadcacca762d63d5ac40bb48942bdc30ffa0",
+  "git_dirty": false,
+  "llm_asm_head": "f7b06d2ef3ce98a09e7fc4d4a598528214cc0bb6",
+  "search_sha256": {
+   "__init__.py": "db7984ee5c00e963",
+   "algorithms.py": "68f13da5ca83b0f5",
+   "dag.py": "9f1a6697b81e612a",
+   "emitter.py": "e3e3cc221980087e",
+   "evaluator.py": "19c6afcc9e0c95c7",
+   "genome.py": "db416c7836038c9b",
+   "run_search.py": "2c447a6add7be116",
+   "test_search.py": "42e9331457479304"
+  },
+  "scripts_sha256": {
+   "bench_stats.py": "31d3b7c3db16b410",
+   "bench_sweeps.py": "4818fdc195effd63",
+   "check_bench_sse2.py": "e1684a82f1fc788d",
+   "check_fixed_latency.py": "7ac0e8de28dfbdde",
+   "check_harness_sse2.py": "f3fde54db6cf2b53",
+   "emu_dp4a.py": "7bf18c7b5303063b",
+   "gpu_telemetry.py": "26d79b25d00f6ac7",
+   "harden_candidate.py": "26ebf87722850c08",
+   "hw_candidate.py": "7110577f9bc9efa4",
+   "hw_pipelines.py": "b2f53cd9d33c60d8",
+   "inspect_kernel.py": "502806395bb0a5f8",
+   "paths.py": "8e0ed82411304acc",
+   "reg_probe.py": "1970d777714237f0",
+   "search_trace_stats.py": "52999a9e2647835e",
+   "shape_sweep.py": "3939cab6efdf8a7c",
+   "split_header_load.py": "a0faf1b4b6c6b59e",
+   "stage_c_analyze.py": "845af7d7141e5494",
+   "stage_c_common.py": "0b886ecc5c8daabd",
+   "stage_c_confirm.py": "8b4572c97c380fac",
+   "stage_c_phase0.py": "d2ba20413bb1f43d",
+   "test_bench_checker.py": "c4aba8a8d7f2c2e6",
+   "test_emu_dp4a.py": "2577d8f9a0c610f0",
+   "test_fixed_latency.py": "42fe99e047e8ac36",
+   "test_kernels_set.py": "d5a4a15f957f00eb",
+   "test_stage_c.py": "766fc5dbc3ef47d2"
+  },
+  "harness": {
+   "q81_bench_sha256": "31b9c1571fba3debc66d85919bab00920d979b681a192bebfaaade8a110cc566",
+   "q81_bench_asm_sha256": "9ca2e86760edb7b4e23a7ea7ebbfaf66a019da40a3a2e386054c09e684f96363"
+  },
+  "prereg_status": "FROZEN",
+  "tools": {
+   "python": "3.12.3",
+   "nasm": "NASM version 2.16.01",
+   "nvdisasm": "Build cuda_13.3.r13.3/compiler.37818446_0",
+   "gpu": "NVIDIA GeForce RTX 3060, 595.112.07"
+  },
+  "driver_sha256": {
+   "profile_decode.py": "b2c4dbb992d0d93970230581f7460b23684033e09d48c1e0cb726ed50308d996",
+   "three_arms.py": "adb1a0488b6d52cc13b3de0f76203eb60c1d11adbcc36bde22507253e79a67c1"
+  },
+  "engines": {
+   "C": {
+    "file": "asm-llm-gpu",
+    "sha256": "22a0f2342ac0776db6521806d31d9ca022c06e6622db4253ba0e7d2ce5be36bf",
+    "bytes": 328208,
+    "pack_sha256": "8e954896c39cdac3af247f01992bf07d87e08145a1680afca8e89fcb3737988a",
+    "checkout_head": "9d44fe064e03e23bb9765e846f43a491c60beef0",
+    "checkout_status": "",
+    "kernels_in_pack": 62
+   },
+   "F": {
+    "file": "asm-llm-gpu",
+    "sha256": "22a0f2342ac0776db6521806d31d9ca022c06e6622db4253ba0e7d2ce5be36bf",
+    "bytes": 328208,
+    "pack_sha256": "8e954896c39cdac3af247f01992bf07d87e08145a1680afca8e89fcb3737988a",
+    "checkout_head": "9d44fe064e03e23bb9765e846f43a491c60beef0",
+    "checkout_status": "",
+    "kernels_in_pack": 62
+   }
+  }
+ }
+}
