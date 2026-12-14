@@ -2,9 +2,10 @@
 
 The drivers are `shakedown.py` (one engine against itself on the engine's own bench) and
 `crossover_t_ef.py` (the choice between the two kernels on the grid of Stage B, once more with
-the kernels of the candidate); the readers of records and of the engine are `crossover_report.py`,
-`plain_launches.py`, `register_scan.py`, `graft.py` and `kernel_listing.py`, each described in
-its section. Nothing here is a registered run.
+the kernels of the candidate); the readers of records and of the engine
+are `crossover_report.py`, `plain_launches.py`, `register_scan.py`, `graft.py` and
+`kernel_listing.py`, and `three_arms.py` is a draft of the driver of the main run; each is
+described in its section. Nothing here is a registered run.
 
 ## The stock engine does not run on this host
 
@@ -187,6 +188,15 @@ What the arms should differ by in the plain Q4_K launches of a decode token is i
 sums below: on stock kernels the rule of Stage B against the rule of the engine, and on the
 kernels of the candidate the same against the same. Those are sums of standalone launches, not
 decode time.
+
+**The driver of the main run is a draft.** `three_arms.py` takes the three binaries and, per
+model, makes one call of every engine outside the bench on the synthesized prompt of the bench
+(`--bench-pp`, `--tokens`), compares the token sequences with the stock engine's; then blocks of
+three calls, the order inside a block being ABC, BCA, CAB from block to block. The summary holds
+per engine the median, the least and the greatest of prefill and of decode time and, block by
+block, the difference of each other engine against the stock engine in percent of the stock
+engine; every call is in `calls.jsonl`. It has been dry-run on fake engines only, and its design
+is to be fixed by the registration before it runs on the GPU.
 
 ## The grid of Stage B with the kernels of the candidate: `crossover/`
 
