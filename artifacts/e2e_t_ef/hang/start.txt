@@ -1,0 +1,113 @@
+# The two starts on the word of the owner of the node, after the cause was read from the kernel log.
+
+## First start: the SSE2 build as it was, the one-token call, under the debugger as its parent
+
+start 2026-12-14T13:48:01Z
+gdb exit 124
+end 2026-12-14T13:48:37Z
+
+=== llm.asm Phase 07: Pure x86-64 NASM + Hand-Assembled Ampere SM86 SASS ===
+    Zero libcuda.so | Zero libc | Zero nvcc/ptxas | Direct NVRM+GPFIFO+QMDv03_00
+[OK] Loaded model into VRAM + baked 271-QMD chained GPU graph (1239.97 ms)
+[..] Prompt tokens: 2
+--- Output ---
+Program received signal SIGINT, Interrupt.
+0x0000000000401b1c in gpu_wait_u64[spin] ()
+
+Interrupted after 30 s. Then five readings one second apart, all with rip at 0x401b1c, `gpu_wait_u64 + 6`, the compare of the spin loop (the names from a build of the same source with its symbol table kept and the same loaded bytes). The first reading:
+
+--- sample
+rip            0x401b1c            0x401b1c <gpu_wait_u64[spin]+3>
+   0x401b0c <gpu_submit_copy+99>:	add    %al,(%rax)
+   0x401b0e <gpu_submit_copy+101>:	sfence
+   0x401b11 <gpu_submit_copy+104>:	pop    %r10
+   0x401b13 <gpu_submit_copy+106>:	pop    %r9
+   0x401b15 <gpu_submit_copy+108>:	ret
+   0x401b16 <gpu_wait_u64>:	lfence
+   0x401b19 <gpu_wait_u64.spin>:	mov    (%rdi),%rax
+=> 0x401b1c <gpu_wait_u64.spin+3>:	cmp    %rsi,%rax
+-1 0x7fffffffd198 0x401b1c
+--- sample
+rip            0x401b1c            0x401b1c <gpu_wait_u64[spin]+3>
+   0x401b0c <gpu_submit_copy+99>:	add    %al,(%rax)
+   0x401b0e <gpu_submit_copy+101>:	sfence
+   0x401b11 <gpu_submit_copy+104>:	pop    %r10
+   0x401b13 <gpu_submit_copy+106>:	pop    %r9
+   0x401b15 <gpu_submit_copy+108>:	ret
+   0x401b16 <gpu_wait_u64>:	lfence
+   0x401b19 <gpu_wait_u64.spin>:	mov    (%rdi),%rax
+=> 0x401b1c <gpu_wait_u64.spin+3>:	cmp    %rsi,%rax
+-1 0x7fffffffd198 0x401b1c
+--- sample
+rip            0x401b1c            0x401b1c <gpu_wait_u64[spin]+3>
+   0x401b0c <gpu_submit_copy+99>:	add    %al,(%rax)
+   0x401b0e <gpu_submit_copy+101>:	sfence
+   0x401b11 <gpu_submit_copy+104>:	pop    %r10
+   0x401b13 <gpu_submit_copy+106>:	pop    %r9
+   0x401b15 <gpu_submit_copy+108>:	ret
+   0x401b16 <gpu_wait_u64>:	lfence
+   0x401b19 <gpu_wait_u64.spin>:	mov    (%rdi),%rax
+=> 0x401b1c <gpu_wait_u64.spin+3>:	cmp    %rsi,%rax
+-1 0x7fffffffd198 0x401b1c
+--- sample
+rip            0x401b1c            0x401b1c <gpu_wait_u64[spin]+3>
+   0x401b0c <gpu_submit_copy+99>:	add    %al,(%rax)
+   0x401b0e <gpu_submit_copy+101>:	sfence
+   0x401b11 <gpu_submit_copy+104>:	pop    %r10
+   0x401b13 <gpu_submit_copy+106>:	pop    %r9
+   0x401b15 <gpu_submit_copy+108>:	ret
+   0x401b16 <gpu_wait_u64>:	lfence
+   0x401b19 <gpu_wait_u64.spin>:	mov    (%rdi),%rax
+=> 0x401b1c <gpu_wait_u64.spin+3>:	cmp    %rsi,%rax
+-1 0x7fffffffd198 0x401b1c
+--- sample
+rip            0x401b1c            0x401b1c <gpu_wait_u64[spin]+3>
+   0x401b0c <gpu_submit_copy+99>:	add    %al,(%rax)
+   0x401b0e <gpu_submit_copy+101>:	sfence
+   0x401b11 <gpu_submit_copy+104>:	pop    %r10
+   0x401b13 <gpu_submit_copy+106>:	pop    %r9
+   0x401b15 <gpu_submit_copy+108>:	ret
+   0x401b16 <gpu_wait_u64>:	lfence
+   0x401b19 <gpu_wait_u64.spin>:	mov    (%rdi),%rax
+=> 0x401b1c <gpu_wait_u64.spin+3>:	cmp    %rsi,%rax
+-1 0x7fffffffd198 0x401b1c
+  Num  Description       Connection           Executable        
+* 1    process <pid>    1 (native)           <engine> 
+[Inferior 1 (process <pid>) killed]
+--- sample
+rip            0x401b1c            0x401b1c <gpu_wait_u64[spin]+3>
+   0x401b0c <gpu_submit_copy+99>:	add    %al,(%rax)
+   0x401b0e <gpu_submit_copy+101>:	sfence
+   0x401b11 <gpu_submit_copy+104>:	pop    %r10
+   0x401b13 <gpu_submit_copy+106>:	pop    %r9
+   0x401b15 <gpu_submit_copy+108>:	ret
+   0x401b16 <gpu_wait_u64>:	lfence
+   0x401b19 <gpu_wait_u64.spin>:	mov    (%rdi),%rax
+=> 0x401b1c <gpu_wait_u64.spin+3>:	cmp    %rsi,%rax
+-1 0x7fffffffd198 0x401b1c
+
+`/proc/PID/syscall` reads `-1`: the process is in no syscall.
+
+The card after the kill: 0 %, 15 MiB, 34, 32.71 W; no process of the engine left.
+
+## Second start: the same source with the register count of the two Q6_K embedding kernels at 34
+
+Branch `dense-q4k-embed-count-34` of the clone, commit 7bf08c0: two lines of `gpu_model.asm`, `mov r8d, 32` to `mov r8d, 34`, after `k_embed_q6_k` and after `k_embed_batch_q6_k`. Built with `SSE2=1`: `asm-llm-gpu` 328208 bytes, sha256 8110490182dea34b6ca8be3e642bac67e5156b0f1b84de057a0a085b076d8983; the kernel pack `kernels_sm86.o` sha256 8e954896c39cdac3af247f01992bf07d87e08145a1680afca8e89fcb3737988a, the same as stock. The same call.
+
+start 2026-12-14T13:49:10Z
+gdb exit 1
+end 2026-12-14T13:49:18Z
+
+=== llm.asm Phase 07: Pure x86-64 NASM + Hand-Assembled Ampere SM86 SASS ===
+    Zero libcuda.so | Zero libc | Zero nvcc/ptxas | Direct NVRM+GPFIFO+QMDv03_00
+[OK] Loaded model into VRAM + baked 271-QMD chained GPU graph (1159.67 ms)
+[..] Prompt tokens: 2
+--- Output ---
+--- Perf (RTX 3090, pure SM86 SASS, 0 libcuda) ---
+Prefill: 2 tok in 3.85 ms (518.83 tok/s)
+Decode:  1 tok in 2.12 ms (470.94 tok/s)
+[Inferior 1 (process <pid>) exited normally]
+
+The readings asked for after it failed, the process having exited; they say nothing.
+
+The card after: 0 %, 15 MiB, 32, 5.99 W; no process of the engine left.

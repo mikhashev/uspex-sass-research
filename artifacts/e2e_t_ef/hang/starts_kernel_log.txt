@@ -1,0 +1,44 @@
+# Kernel log during the first start: the SSE2 build as it was, one-token call, under the debugger, from 13:48:01Z. The journal prefix is removed, times are in UTC.
+# by kind: 2 x channel alloc, first layout refused; 19 x dmaAllocMapping_GMN; 3 x reusemappingdb; 13 x Xid
+
+13:48:04.585 NVRM: Xid (PCI:0000:01:00): 13, Graphics SM Warp Exception on (GPC 0, TPC 1, SM 0): Out Of Range Register
+13:48:04.586 NVRM: Xid (PCI:0000:01:00): 13, Graphics SM Global Exception on (GPC 0, TPC 1, SM 0): Multiple Warp Errors
+13:48:04.586 NVRM: Xid (PCI:0000:01:00): 13, Graphics Exception: ESR 0x504f30=0xd 0x504f34=0x4 0x504f28=0xc81eb60 0x504f2c=0x1174
+13:48:04.586 NVRM: Xid (PCI:0000:01:00): 13, Graphics SM Warp Exception on (GPC 1, TPC 0, SM 0): Out Of Range Register
+13:48:04.586 NVRM: Xid (PCI:0000:01:00): 13, Graphics SM Global Exception on (GPC 1, TPC 0, SM 0): Multiple Warp Errors
+13:48:04.586 NVRM: Xid (PCI:0000:01:00): 13, Graphics Exception: ESR 0x50c730=0xd 0x50c734=0x4 0x50c728=0xc81eb60 0x50c72c=0x1174
+13:48:04.586 NVRM: Xid (PCI:0000:01:00): 13, Graphics SM Warp Exception on (GPC 1, TPC 2, SM 0): Out Of Range Register
+13:48:04.586 NVRM: Xid (PCI:0000:01:00): 13, Graphics SM Global Exception on (GPC 1, TPC 2, SM 0): Multiple Warp Errors
+13:48:04.587 NVRM: Xid (PCI:0000:01:00): 13, Graphics Exception: ESR 0x50d730=0xd 0x50d734=0x4 0x50d728=0xc81eb60 0x50d72c=0x1174
+13:48:04.587 NVRM: Xid (PCI:0000:01:00): 13, Graphics SM Warp Exception on (GPC 2, TPC 0, SM 0): Out Of Range Register
+13:48:04.587 NVRM: Xid (PCI:0000:01:00): 13, Graphics SM Global Exception on (GPC 2, TPC 0, SM 0): Multiple Warp Errors
+13:48:04.587 NVRM: Xid (PCI:0000:01:00): 13, Graphics Exception: ESR 0x514730=0xd 0x514734=0x4 0x514728=0xc81eb60 0x51472c=0x1174
+13:48:04.587 NVRM: Xid (PCI:0000:01:00): 13, pid=136605, name=asm-llm-gpu, Graphics Exception: channel 0x0000000a, Class 0000c7c0, Offset 00000000, Data 00000000
+
+# Kernel log during the second start: the same build with the register count of the two Q6_K embedding kernels at 34, from 13:49:10Z.
+# by kind: 2 x channel alloc, first layout refused; 19 x dmaAllocMapping_GMN; 3 x reusemappingdb
+
+13:49:13.211 NVRM: GPU0 _kchannelAllocOrDescribeInstMem: Client must allocate USERD
+13:49:13.212 NVRM: GPU0 nvAssertOkFailedNoLog: Assertion failed: Invalid argument to call [NV_ERR_INVALID_ARGUMENT] (0x0000001F) returned from _kchannelAllocOrDescribeInstMem(pKernelChannel, pChannelGpfifoParams) @ kernel_channel.c:899
+13:49:13.224 NVRM: dmaAllocMapping_GM107: can't alloc VA space for mapping.
+13:49:13.225 NVRM: nvAssertOkFailedNoLog: Assertion failed: Invalid argument to call [NV_ERR_INVALID_ARGUMENT] (0x0000001F) returned from pReuseMappingDb->pMapCb(pReuseMappingDb->pGlobalCtx, pAllocCtx, range, cachingFlags, &token, _reusemappingdbAddMappingCallback) @ mapping_reuse.c:273
+13:49:13.225 NVRM: dmaAllocMapping_GM107: can't alloc VA space for mapping.
+13:49:13.226 NVRM: dmaAllocMapping_GM107: can't alloc VA space for mapping.
+13:49:13.226 NVRM: dmaAllocMapping_GM107: can't alloc VA space for mapping.
+13:49:13.226 NVRM: dmaAllocMapping_GM107: can't alloc VA space for mapping.
+13:49:13.226 NVRM: dmaAllocMapping_GM107: can't alloc VA space for mapping.
+13:49:13.226 NVRM: dmaAllocMapping_GM107: can't alloc VA space for mapping.
+13:49:13.226 NVRM: dmaAllocMapping_GM107: can't alloc VA space for mapping.
+13:49:13.226 NVRM: dmaAllocMapping_GM107: can't alloc VA space for mapping.
+13:49:13.226 NVRM: dmaAllocMapping_GM107: can't alloc VA space for mapping.
+13:49:13.226 NVRM: dmaAllocMapping_GM107: can't alloc VA space for mapping.
+13:49:13.226 NVRM: dmaAllocMapping_GM107: can't alloc VA space for mapping.
+13:49:13.226 NVRM: dmaAllocMapping_GM107: can't alloc VA space for mapping.
+13:49:13.226 NVRM: dmaAllocMapping_GM107: can't alloc VA space for mapping.
+13:49:13.226 NVRM: dmaAllocMapping_GM107: can't alloc VA space for mapping.
+13:49:13.226 NVRM: dmaAllocMapping_GM107: can't alloc VA space for mapping.
+13:49:13.226 NVRM: dmaAllocMapping_GM107: can't alloc VA space for mapping.
+13:49:13.226 NVRM: dmaAllocMapping_GM107: can't alloc VA space for mapping.
+13:49:13.226 NVRM: dmaAllocMapping_GM107: can't alloc VA space for mapping.
+13:49:13.226 NVRM: nvAssertOkFailedNoLog: Assertion failed: Out of memory [NV_ERR_NO_MEMORY] (0x00000051) returned from pReuseMappingDb->pMapCb(pReuseMappingDb->pGlobalCtx, pAllocCtx, range, cachingFlags, &token, _reusemappingdbAddMappingCallback) @ mapping_reuse.c:273
+13:49:13.226 NVRM: nvAssertOkFailedNoLog: Assertion failed: Out of memory [NV_ERR_NO_MEMORY] (0x00000051) returned from reusemappingdbMap(&pBar1VaInfo->reuseDb, pMappingType, mapRange, pMemArea, cachingFlags) @ kern_bus_gm107.c:3145

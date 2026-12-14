@@ -74,12 +74,25 @@ the same. Two more kernels of the pack touch a register below their count by les
 with 40). Every other kernel of the decode path is inside: the two plain Q4_K matvecs reach
 R43 under 48, the Q6_K ones R43 and R45.
 
-Hypothesis, not tested: the engine hangs here because `k_embed_q6_k` touches R30 under a count
-of 32. It follows from it that a model with embeddings of another class passes the embedding,
-that the batched prefill then stops at `k_gemm_q4_k_hmma_sm86` if that kernel is on its path,
-and that the engine runs once the count of these kernels is raised by two. Why this host keeps
-two registers where the hosts of the engine's authors evidently do not is not known. The test
-is two constants of the host code changed on a branch of the clone, and one call of the engine.
+Tested on the word of the owner of the node (`hang/start.txt`, `hang/starts_kernel_log.txt`):
+two starts, each the one-token call on the smallest model, the kernel log followed from before
+the start.
+
+- The SSE2 build as it was, under the debugger: the host in `gpu_wait_u64`, at the compare of
+  its spin loop, in all five readings a second apart, in no syscall. 13 Xid lines, as before,
+  on four SMs (the embedding of this model is four blocks of 256 threads), and nothing after
+  them.
+- The same source with the register count of the two Q6_K embedding kernels at 34 (branch
+  `dense-q4k-embed-count-34`, commit 7bf08c0, two lines of the host code; the kernel pack the
+  same bytes as stock): no Xid line, and the engine printed its perf block and exited normally:
+  "Prefill: 2 tok in 3.85 ms", "Decode: 1 tok in 2.12 ms". One call; not a timing.
+
+Measured, then: on this host the engine stopped at its first launch, the embedding kernel,
+which writes R30 under a register count of 32. Not known: why this host keeps the two registers;
+whether the batched prefill passes with this build (`k_embed_batch_q6_k` is covered,
+`k_gemm_q4_k_hmma_sm86` with R127 under 128 is not); and whether the rest of the decode graph
+is exact, the outputs of that call having been compared with nothing. A count of 34 belongs to
+every arm of a comparison alike.
 
 ## The candidate in the engine as text: `graft.py`
 
@@ -101,20 +114,20 @@ kernel `scoreboard-WAW` 1 -> 2 and `scoreboard-WAR` 3 -> 6 and 2 -> 5; and one `
 on the one-warp kernel, which stock does not have. Notes: `register-bank` 4 -> 8 on each.
 
 Read, with the engine's decoder, where that finding is: in the loop of the candidate's one-warp
-kernel two predicated loads write R14 on barrier 2 (`@P1 LDG.E.EF.64 R14`, instructions 39 and
-101 of the kernel as the decoder counts them); barrier 2 is waited on inside the loop only; the
-block after the loop and the tail that follows it do not wait on it; and the tail writes R14
-with the `add_res` flag from the constant buffer and reads it two instructions later. So when
-the loop is left with one of those loads in flight, R14 is overwritten and read before the load
-lands. Not known: whether a shape reaches the tail with the load in flight (no shape of the
-sweeps has a number of 256-weight blocks equal to 1 or 3 modulo 4, if the four exits of the
-unrolled body are read right), and whether a load that lands between the two tail instructions
-would be seen. The parity and stress checks of the candidate passed on this GPU; they did not
-cover this.
+kernel the loads of two of the four rounds write R14 on barrier 2 (`@P1 LDG.E.EF.64 R14`,
+instructions 39 and 101 of the kernel as the decoder counts them), and the tail after the loop
+writes R14 with the `add_res` flag from the constant buffer and reads it two instructions
+later. The gate does not track predicates: it takes every `@P1` load as issued. In each of the
+four rounds the loop predicate is written once (instructions 38, 69, 100, 135) and not again
+before the exit of the round (67, 98, 129, 164), which is under `@!P1`; so a round that is left
+issued none of its own loads, and the loads of the rounds before it were waited on inside the
+round that consumed them. So no path leaves the loop with a load into R14 in flight: the
+finding is a false positive of the gate on this kernel. An earlier reading of mine, that exit
+paths with the load in flight exist, was wrong in the same way as the gate.
 
 So the candidate in the engine needs, besides the two kernels, four entries in the gate's
-table, which is outside `dense/`; and the candidate's one-warp kernel carries a scoreboard
-finding that the engine's gate raises and stock does not.
+table, which is outside `dense/`; and the candidate's one-warp kernel raises one scoreboard
+finding of the gate that stock does not, a false positive on a path that cannot be taken.
 
 ## The grid of Stage B with the kernels of the candidate: `crossover/`
 
