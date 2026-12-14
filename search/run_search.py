@@ -4,10 +4,13 @@
 from __future__ import annotations
 
 import argparse
+from datetime import datetime, timezone
+import hashlib
 import json
 from pathlib import Path
 import random
 import statistics
+import subprocess
 import sys
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -17,10 +20,35 @@ SCRIPTS_DIR = REPO_ROOT / "scripts"
 if str(SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPTS_DIR))
 
+from paths import LLM_ASM_DIR  # noqa: E402
 from search.algorithms import run_local_search, run_random_search, run_uspex_search  # noqa: E402
 from search.emitter import render_candidate_asm  # noqa: E402
 from search.evaluator import BudgetedEvaluator, GpuHarnessBackend, MockBackend  # noqa: E402
 from search.genome import PIPELINE_MODES, Genome  # noqa: E402
+
+
+def _git_info(repo: Path) -> tuple[str, bool]:
+    try:
+        head = subprocess.check_output(["git", "-C", str(repo), "rev-parse", "HEAD"], text=True).strip()
+        dirty = bool(subprocess.check_output(["git", "-C", str(repo), "status", "--porcelain"], text=True).strip())
+        return head, dirty
+    except (subprocess.SubprocessError, OSError):
+        return "unknown", True
+
+
+def _collect_provenance() -> dict[str, object]:
+    head, dirty = _git_info(REPO_ROOT)
+    llm_head, _ = _git_info(LLM_ASM_DIR)
+    hashes = {
+        p.name: hashlib.sha256(p.read_bytes()).hexdigest()[:16]
+        for p in sorted((REPO_ROOT / "search").glob("*.py"))
+    }
+    return {
+        "git_head": head,
+        "git_dirty": dirty,
+        "llm_asm_head": llm_head,
+        "search_sha256": hashes,
+    }
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
@@ -35,12 +63,20 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     p.add_argument("--l2-mb", type=int, default=3)
     p.add_argument("--iters", type=int, default=32)
     p.add_argument("--rounds", type=int, default=4)
+    p.add_argument("--interleave-baseline", action="store_true")
+    p.add_argument("--require-clean", action="store_true")
     p.add_argument("--out-dir", type=Path, default=REPO_ROOT / "artifacts" / "search_runs")
     return p.parse_args(argv)
 
 
 def main(argv: list[str] | None = None) -> int:
+    raw_argv = list(sys.argv[1:] if argv is None else argv)
     args = parse_args(argv)
+    utc_start = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    provenance = _collect_provenance()
+    if args.require_clean and provenance["git_dirty"]:
+        raise RuntimeError("Refusing run under --require-clean: git working tree is dirty")
+
     M, K = int(args.shape[0]), int(args.shape[1])
     methods = [m.strip() for m in args.methods.split(",") if m.strip()]
     seeds = [int(s.strip()) for s in args.seeds.split(",") if s.strip()]
@@ -51,9 +87,17 @@ def main(argv: list[str] | None = None) -> int:
 
     def _make_backend(seed_offset: int):
         if args.mode == "mock":
-            return MockBackend(M=M, K=K, variant=args.variant, seed=seed_offset)
+            return MockBackend(
+                M=M, K=K, variant=args.variant, seed=seed_offset, interleave_baseline=args.interleave_baseline
+            )
         return GpuHarnessBackend(
-            M=M, K=K, variant=args.variant, l2_mb=args.l2_mb, iters=args.iters, rounds=args.rounds
+            M=M,
+            K=K,
+            variant=args.variant,
+            l2_mb=args.l2_mb,
+            iters=args.iters,
+            rounds=args.rounds,
+            interleave_baseline=args.interleave_baseline,
         )
 
     base_backend = _make_backend(0)
@@ -108,6 +152,10 @@ def main(argv: list[str] | None = None) -> int:
                 "best_gb_s": round(o.best_gb_s, 3),
                 "speedup_pct": round(o.speedup_pct, 3),
                 "best_pipeline": o.best_genome.pipeline_mode,
+                "best_w_cache_policy": o.best_genome.w_cache_policy,
+                "best_x_cache_policy": o.best_genome.x_cache_policy,
+                "best_unroll_ptr_stride": o.best_genome.unroll_ptr_stride,
+                "best_load_placement": o.best_genome.load_placement,
                 "best_reuse": o.best_genome.reuse_mode,
                 "multiseed_parity_ok": ms_ok,
                 "multiseed_reason": ms_reason,
@@ -125,19 +173,37 @@ def main(argv: list[str] | None = None) -> int:
             "median_us": round(statistics.median(lats), 4),
         }
 
+    utc_end = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     summary = {
         "mode": args.mode,
         "shape": f"{M}x{K}",
         "variant": args.variant,
         "pipelines": list(pipelines),
+        "interleave_baseline": bool(args.interleave_baseline),
         "budget": args.budget,
         "baseline_us": round(base_res.elapsed_us, 4),
         "baseline_gb_s": round(base_res.gb_s or 0.0, 3),
+        "provenance": provenance,
+        "utc_start": utc_start,
+        "utc_end": utc_end,
         "aggregates": aggregates,
         "runs": summary_rows,
     }
-    (args.out_dir / "summary.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
-    print(json.dumps(summary, indent=2))
+    summary_text = json.dumps(summary, indent=2)
+    (args.out_dir / "summary.json").write_text(summary_text, encoding="utf-8")
+    run_log_lines = [
+        f"cmd: {' '.join(raw_argv)}",
+        f"utc_start: {utc_start}",
+        f"utc_end: {utc_end}",
+        f"git_head: {provenance['git_head']}",
+        f"git_dirty: {provenance['git_dirty']}",
+        f"llm_asm_head: {provenance['llm_asm_head']}",
+        f"search_sha256: {json.dumps(provenance['search_sha256'], sort_keys=True)}",
+        "exit_code: 0",
+    ]
+    with (args.out_dir / "run.log").open("w", encoding="utf-8", newline="\n") as lf:
+        lf.write("\n".join(run_log_lines) + "\n")
+    print(summary_text)
     return 0
 
 

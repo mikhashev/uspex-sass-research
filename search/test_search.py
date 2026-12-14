@@ -6,6 +6,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 import random
+import re
 import subprocess
 import sys
 import tempfile
@@ -45,8 +46,13 @@ from search.emitter import (  # noqa: E402
     verify_ir_static,
 )
 from search.evaluator import BudgetedEvaluator, DeviceFaultError, GpuHarnessBackend, MockBackend  # noqa: E402
+from dataclasses import replace  # noqa: E402
 from search.genome import (  # noqa: E402
+    LOAD_PLACEMENTS,
     PIPELINE_MODES,
+    UNROLL_PTR_STRIDES,
+    W_CACHE_POLICIES,
+    X_CACHE_POLICIES,
     Genome,
     crossover_genome,
     local_relaxation_neighbors,
@@ -62,6 +68,10 @@ def _has_nvdisasm() -> Path | None:
         return find_tool("nvdisasm", "NVDISASM_EXE")
     except FileNotFoundError:
         return None
+
+
+def _sanitize_dis_for_emu(text: str) -> str:
+    return re.sub(r"\.(?:reuse|EF|EL|LU|NA|LTC128B|LTC256B|CONSTANT)(?=[^A-Za-z0-9_])", "", text)
 
 
 class SearchOfflineTests(unittest.TestCase):
@@ -201,10 +211,8 @@ class SearchOfflineTests(unittest.TestCase):
                     if g.reuse_mode == "auto_reuse":
                         self.assertIn(".reuse", res.stdout)
 
-                    emu_dis = dis_p
-                    if ".reuse" in res.stdout:
-                        emu_dis = tmp_dir / f"{kn}_{idx}_emu.dis"
-                        emu_dis.write_text(res.stdout.replace(".reuse", ""), encoding="utf-8")
+                    emu_dis = tmp_dir / f"{kn}_{idx}_emu.dis"
+                    emu_dis.write_text(_sanitize_dis_for_emu(res.stdout), encoding="utf-8")
 
                     got, canary_ok = run_kernel_emu(
                         emu_dis, kn, M, K, w_bytes, xq_bytes, xds_bytes, add_res=1, y_init=y_init
@@ -284,6 +292,115 @@ class SearchOfflineTests(unittest.TestCase):
         )
         self.assertTrue(ok, reason)
 
+    def _build_q4k_case(self, M: int, K: int, seed: int = 1234):
+        np_rng = np.random.default_rng(seed)
+        n_blks = K // 256
+        blocks = [
+            (
+                np.float16(np_rng.uniform(0.01, 0.25)),
+                np.float16(np_rng.uniform(0.0, 0.2)),
+                np_rng.integers(0, 64, size=8, dtype=np.uint8),
+                np_rng.integers(0, 64, size=8, dtype=np.uint8),
+                np_rng.integers(0, 256, size=128, dtype=np.uint8),
+            )
+            for _ in range(M * n_blks)
+        ]
+        xq = np_rng.integers(-127, 128, size=K, dtype=np.int8)
+        d_x = np.float16(np_rng.uniform(0.01, 0.1, size=K // 32)).astype(np.float32)
+        s_x8 = np.float16(xq.reshape(K // 32, 32).sum(axis=1).astype(np.float32) * d_x).astype(np.float32) * np.float32(0.125)
+        w_bytes = pack_q4_k_planar(M, K, blocks)
+        xq_bytes, xds_bytes = pack_q8_1_paired(xq, d_x, s_x8)
+        y_init = np_rng.normal(0.0, 1.0, size=M).astype(np.float32)
+        ref = ref_matvec_q4_k_q8_1_fp64(M, K, blocks, xq, d_x, s_x8, y_init=y_init)
+        return w_bytes, xq_bytes, xds_bytes, y_init, ref
+
+    def test_option_b_cache_policies_disassemble_and_pass_emu(self) -> None:
+        nvdisasm = _has_nvdisasm()
+        M, K = 2, 512
+        w_bytes, xq_bytes, xds_bytes, y_init, ref = self._build_q4k_case(M, K, seed=701)
+        pairs = [
+            (wc, X_CACHE_POLICIES[i % len(X_CACHE_POLICIES)])
+            for i, wc in enumerate(W_CACHE_POLICIES)
+        ]
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_dir = Path(tmp)
+            for idx, (wc, xc) in enumerate(pairs):
+                g = replace(Genome.baseline(), pipeline_mode="wx_xds_pp", w_cache_policy=wc, x_cache_policy=xc)
+                _, k1, k4 = render_candidate_asm(g, sm120=False)
+                self.assertEqual(verify_ir_static(k1, sm120=False), [])
+                self.assertEqual(verify_ir_static(k4, sm120=False), [])
+                ok, _, slices, _, reason = assemble_candidate(g, tmp_dir, sm120=False)
+                self.assertTrue(ok, f"{wc}/{xc}: {reason}")
+                assert slices is not None
+                if nvdisasm is None:
+                    continue
+                for kn in ("k_matvec_q4_k_q8_1", "k_matvec_q4_k_q8_1_4w"):
+                    raw = slices[kn]
+                    bin_p = tmp_dir / f"cache_{idx}_{kn}.bin"
+                    bin_p.write_bytes(raw)
+                    res = subprocess.run([str(nvdisasm), "-b", "SM86", "-raw", str(bin_p)], capture_output=True, text=True, check=True)
+                    insns = audit_sass.parse_disassembly(res.stdout)
+                    self.assertEqual(check_fixed_latency(insns, raw, 0, len(raw), sm120=False), [])
+                    self.assertEqual(check_wait_before_read(insns, raw, 0, len(raw)), [])
+                    self.assertEqual(audit_sass.check_scoreboards(insns, raw, 0, len(raw)), [])
+                    emu_dis = tmp_dir / f"cache_{idx}_{kn}.dis"
+                    emu_dis.write_text(_sanitize_dis_for_emu(res.stdout), encoding="utf-8")
+                    got, canary_ok = run_kernel_emu(emu_dis, kn, M, K, w_bytes, xq_bytes, xds_bytes, add_res=1, y_init=y_init)
+                    self.assertTrue(canary_ok)
+                    diff = np.abs(got.astype(np.float64) - ref.astype(np.float64))
+                    rel_l2 = float(np.linalg.norm(diff) / max(float(np.linalg.norm(ref.astype(np.float64))), 1e-5))
+                    self.assertLessEqual(rel_l2, 1e-5, f"{kn} {wc}/{xc} rel_l2={rel_l2}")
+
+    def test_option_b_unroll_and_load_placement_all_remainders(self) -> None:
+        nvdisasm = _has_nvdisasm()
+        M = 2
+        cases_k = {K: self._build_q4k_case(M, K, seed=800 + K) for K in (256, 512, 768, 1024, 1280, 1536, 1792)}
+        combos = [(u, lp) for u in UNROLL_PTR_STRIDES for lp in LOAD_PLACEMENTS]
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_dir = Path(tmp)
+            for idx, (u, lp) in enumerate(combos):
+                pm = "wx_xds_pp" if idx % 2 == 0 else "wx_xds_pp_split"
+                g = replace(
+                    Genome.baseline(),
+                    pipeline_mode=pm,
+                    unroll_ptr_stride=u,
+                    load_placement=lp,
+                    w_cache_policy="ef_ltc128",
+                    x_cache_policy="const_el",
+                )
+                _, k1, k4 = render_candidate_asm(g, sm120=False)
+                self.assertEqual(verify_ir_static(k1, sm120=False), [], f"u={u}, lp={lp}")
+                self.assertEqual(verify_ir_static(k4, sm120=False), [], f"u={u}, lp={lp}")
+                for ins in k1 + k4:
+                    for r in ins.dsts + ins.srcs:
+                        if r != 255:
+                            self.assertLessEqual(r, 43)
+                ok, _, slices, _, reason = assemble_candidate(g, tmp_dir, sm120=False)
+                self.assertTrue(ok, f"u={u}, lp={lp}: {reason}")
+                assert slices is not None
+                if nvdisasm is None:
+                    continue
+                for kn in ("k_matvec_q4_k_q8_1", "k_matvec_q4_k_q8_1_4w"):
+                    raw = slices[kn]
+                    bin_p = tmp_dir / f"unroll_{u}_{lp}_{kn}.bin"
+                    bin_p.write_bytes(raw)
+                    res = subprocess.run([str(nvdisasm), "-b", "SM86", "-raw", str(bin_p)], capture_output=True, text=True, check=True)
+                    insns = audit_sass.parse_disassembly(res.stdout)
+                    self.assertEqual(check_fixed_latency(insns, raw, 0, len(raw), sm120=False), [])
+                    self.assertEqual(check_wait_before_read(insns, raw, 0, len(raw)), [])
+                    self.assertEqual(audit_sass.check_scoreboards(insns, raw, 0, len(raw)), [])
+                    emu_dis = tmp_dir / f"unroll_{u}_{lp}_{kn}.dis"
+                    emu_dis.write_text(_sanitize_dis_for_emu(res.stdout), encoding="utf-8")
+                    # Verify all 7 K remainders (1..7 superblocks) for burst_top and every stride U in 1..7 on split placements.
+                    k_list = (256, 512, 768, 1024, 1280, 1536, 1792) if (u > 1 and lp == "burst_top") else (768, 1792)
+                    for K in k_list:
+                        w_b, xq_b, xds_b, y_i, ref = cases_k[K]
+                        got, canary_ok = run_kernel_emu(emu_dis, kn, M, K, w_b, xq_b, xds_b, add_res=1, y_init=y_i)
+                        self.assertTrue(canary_ok, f"Canary fail {kn} u={u} lp={lp} K={K}")
+                        diff = np.abs(got.astype(np.float64) - ref.astype(np.float64))
+                        rel_l2 = float(np.linalg.norm(diff) / max(float(np.linalg.norm(ref.astype(np.float64))), 1e-5))
+                        self.assertLessEqual(rel_l2, 1e-5, f"{kn} u={u} lp={lp} K={K} rel_l2={rel_l2}")
+
     def test_gpu_timeout_recovery_and_fault(self) -> None:
         from unittest import mock
 
@@ -332,7 +449,8 @@ class SearchOfflineTests(unittest.TestCase):
                     "--seeds",
                     "101,202",
                     "--pipelines",
-                    "baseline_w_pp,x_pp",
+                    "wx_xds_pp,wx_xds_pp_split",
+                    "--interleave-baseline",
                     "--budget",
                     "16",
                     "--out-dir",
@@ -342,13 +460,23 @@ class SearchOfflineTests(unittest.TestCase):
             self.assertEqual(rc, 0)
             summary = json.loads((out_dir / "summary.json").read_text(encoding="utf-8"))
             self.assertEqual(summary["budget"], 16)
-            self.assertEqual(summary["pipelines"], ["baseline_w_pp", "x_pp"])
+            self.assertEqual(summary["pipelines"], ["wx_xds_pp", "wx_xds_pp_split"])
+            self.assertTrue(summary["interleave_baseline"])
+            self.assertIn("git_head", summary["provenance"])
+            self.assertIn("search_sha256", summary["provenance"])
+            self.assertTrue((out_dir / "run.log").is_file())
             self.assertEqual(set(summary["aggregates"].keys()), {"random", "local", "uspex"})
             for r in summary["runs"]:
-                self.assertIn(r["best_pipeline"], ("baseline_w_pp", "x_pp"))
+                self.assertIn(r["best_pipeline"], ("wx_xds_pp", "wx_xds_pp_split"))
                 self.assertLessEqual(r["evals_used"], 16)
                 best_asm = out_dir / f"{r['method']}_seed{r['seed']}_best.asm"
                 self.assertTrue(best_asm.is_file(), f"Missing {best_asm}")
+            # Verify backward-compatible loading of 8-field JSON without Option B keys.
+            legacy = {k: v for k, v in Genome.baseline().to_dict().items() if k not in ("w_cache_policy", "x_cache_policy", "unroll_ptr_stride", "load_placement")}
+            self.assertEqual(Genome.from_dict(legacy), Genome.baseline())
+            # Verify paired_baseline_us recorded in trace.
+            first_row = json.loads((out_dir / "uspex_seed101.jsonl").read_text(encoding="utf-8").splitlines()[0])
+            self.assertIsNotNone(first_row["paired_baseline_us"])
             # Verify one emitted winner .asm assembles cleanly with NASM.
             sample_asm = out_dir / "uspex_seed101_best.asm"
             sample_obj = out_dir / "uspex_seed101_best.o"

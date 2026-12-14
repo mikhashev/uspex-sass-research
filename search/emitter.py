@@ -33,6 +33,11 @@ default rel
 %define F32_NEG_MAGIC_B1        0xc7000000
 %define SASS_CTRL_REUSE(st, yld, wr, rd, wt, ru) (SASS_CTRL(st, yld, wr, rd, wt) | (((ru) & 15) << 58))
 
+%macro S_LDG_HINT 5-6 PRED_PT
+    dq (0x0981 | (((%6) & 15) << 12) | (((%1) & 255) << 16) | (((%2) & 255) << 24) | (S_URZ << 32) | (((%3) & 0xffffff) << 40))
+    dq ((%4) | (%5))
+%endmacro
+
 section .rodata
 
 global sass_kernels_start
@@ -237,6 +242,35 @@ def _format_compute_insn(tmpl: str, dst: int, rmap: dict[str, int], ctrl: str) -
     return table[tmpl]
 
 
+_LDG_BASE_HI: dict[str, int] = {
+    "hdr": 0x0C1E1B00,
+    "qs": 0x0C1E1900,
+    "xq": 0x0C1E1B00,
+    "xds": 0x0C1E1D00,
+}
+_LDG_ADDR_REG: dict[str, tuple[int, int]] = {
+    "hdr": (6, 32),
+    "qs": (10, 128),
+    "xq": (8, 256),
+    "xds": (12, 64),
+}
+_CACHE_POLICY_DELTA: dict[str, int] = {
+    "plain": 0,
+    "ef": -0x00100000,
+    "el": 0x00100000,
+    "lu": 0x00200000,
+    "na": 0x00400000,
+    "constant": 0x00008000,
+    "ltc128": 0x00000020,
+    "ltc256": 0x00000030,
+    "ef_ltc128": -0x00100000 + 0x00000020,
+    "ef_ltc256": -0x00100000 + 0x00000030,
+    "na_ltc256": 0x00400000 + 0x00000030,
+    "el_ltc128": 0x00100000 + 0x00000020,
+    "const_el": 0x00008000 + 0x00100000,
+}
+
+
 def _emit_ldg_slot(
     kind: str,
     dst_reg: int,
@@ -244,40 +278,63 @@ def _emit_ldg_slot(
     stall: int,
     *,
     pred: str | None = None,
+    imm: int = 0,
+    policy: str = "plain",
     genome: Genome,
 ) -> IRInsn:
     noyld = _resolve_noyld(genome, stall, 0, default_noyld=1)
-    pred_suffix = f", PRED_{pred}" if pred else ""
+    pred_macro = f", PRED_{pred}" if pred else ""
     pred_guard = (pred, False) if pred else None
-    if kind == "hdr":
-        line = f"    S_LDG_E_64      R{dst_reg}, R6, 0, CTRL_WR_RD_WAIT({wr_bar}, 0, 0, {stall}){pred_suffix}"
-        return IRInsn(
-            line, "LDG.E.64", "MEMORY", (dst_reg, dst_reg + 1), (6, 7),
-            pred_guard=pred_guard, stall=stall, noyld=noyld, wr_bar=wr_bar, rd_bar=0,
-            is_var_latency=True, has_rd_consumer=True,
-        )
-    if kind == "qs":
-        line = f"    S_LDG_E         R{dst_reg}, R10, 0, CTRL_WR_RD_WAIT({wr_bar}, 0, 0, {stall}){pred_suffix}"
-        return IRInsn(
-            line, "LDG.E", "MEMORY", (dst_reg,), (10, 11),
-            pred_guard=pred_guard, stall=stall, noyld=noyld, wr_bar=wr_bar, rd_bar=0,
-            is_var_latency=True, has_rd_consumer=True,
-        )
-    if kind == "xq":
-        line = f"    S_LDG_E_64      R{dst_reg}, R8, 0, CTRL_WR_RD_WAIT({wr_bar}, 0, 0, {stall}){pred_suffix}"
-        return IRInsn(
-            line, "LDG.E.64", "MEMORY", (dst_reg, dst_reg + 1), (8, 9),
-            pred_guard=pred_guard, stall=stall, noyld=noyld, wr_bar=wr_bar, rd_bar=0,
-            is_var_latency=True, has_rd_consumer=True,
-        )
-    if kind == "xds":
-        line = f"    S_LDG_E_128     R{dst_reg}, R12, 0, CTRL_WR_RD_WAIT({wr_bar}, 0, 0, {stall}){pred_suffix}"
-        return IRInsn(
-            line, "LDG.E.128", "MEMORY", (dst_reg, dst_reg + 1, dst_reg + 2, dst_reg + 3), (12, 13),
-            pred_guard=pred_guard, stall=stall, noyld=noyld, wr_bar=wr_bar, rd_bar=0,
-            is_var_latency=True, has_rd_consumer=True,
-        )
-    raise ValueError(f"Unknown load kind: {kind}")
+    ctrl_arg = f"CTRL_WR_RD_WAIT({wr_bar}, 0, 0, {stall})"
+    addr_reg, _ = _LDG_ADDR_REG[kind]
+    if policy == "plain" and imm == 0:
+        mnem = {"hdr": "S_LDG_E_64", "qs": "S_LDG_E", "xq": "S_LDG_E_64", "xds": "S_LDG_E_128"}[kind]
+        line = f"    {mnem:<15s} R{dst_reg}, R{addr_reg}, 0, {ctrl_arg}{pred_macro}"
+    else:
+        hi_bits = _LDG_BASE_HI[kind] + _CACHE_POLICY_DELTA[policy]
+        pred_hint = f", PRED_{pred}" if pred else ""
+        line = f"    S_LDG_HINT      R{dst_reg}, R{addr_reg}, {imm}, 0x{hi_bits:08x}, {ctrl_arg}{pred_hint}"
+
+    dst_count = {"hdr": 2, "qs": 1, "xq": 2, "xds": 4}[kind]
+    op_name = {"hdr": "LDG.E.64", "qs": "LDG.E", "xq": "LDG.E.64", "xds": "LDG.E.128"}[kind]
+    return IRInsn(
+        line,
+        op_name,
+        "MEMORY",
+        tuple(range(dst_reg, dst_reg + dst_count)),
+        (addr_reg, addr_reg + 1),
+        pred_guard=pred_guard,
+        stall=stall,
+        noyld=noyld,
+        wr_bar=wr_bar,
+        rd_bar=0,
+        is_var_latency=True,
+        has_rd_consumer=True,
+    )
+
+
+def _emit_cnt_step(is_4w: bool, cnt_reg: int) -> list[IRInsn]:
+    if not is_4w:
+        return [
+            IRInsn(
+                f"    S_IADD3_I           R{cnt_reg}, R{cnt_reg}, -1, RZ, CTRL_ALU(PAD120(4, 1))",
+                "IADD3", "ALU", (cnt_reg,), (cnt_reg,), stall=4,
+            ),
+            IRInsn(
+                f"    S_ISETP_U32_I       CMP_NE, P1, R{cnt_reg}, 0, CTRL_YLD(13)",
+                "ISETP", "ALU", (), (cnt_reg,), pred_writes=("P1",), stall=13, noyld=0,
+            ),
+        ]
+    return [
+        IRInsn(
+            f"    S_IADD3_I           R{cnt_reg}, R{cnt_reg}, 4, RZ, CTRL_ALU(PAD120(4, 1))",
+            "IADD3", "ALU", (cnt_reg,), (cnt_reg,), stall=4,
+        ),
+        IRInsn(
+            f"    S_ISETP_U32_R       CMP_LT, P1, R{cnt_reg}, R22, CTRL_YLD(13)",
+            "ISETP", "ALU", (), (cnt_reg, 22), pred_writes=("P1",), stall=13, noyld=0,
+        ),
+    ]
 
 
 def _emit_advance(step_mult: int, is_4w: bool, cnt_reg: int) -> list[IRInsn]:
@@ -299,32 +356,7 @@ def _emit_advance(step_mult: int, is_4w: bool, cnt_reg: int) -> list[IRInsn]:
             "IMAD.WIDE.U32", "IMAD_WIDE", (12, 13), (21, 12, 13), stall=1,
         ),
     ]
-    if not is_4w:
-        insns.extend(
-            [
-                IRInsn(
-                    f"    S_IADD3_I           R{cnt_reg}, R{cnt_reg}, -1, RZ, CTRL_ALU(PAD120(4, 1))",
-                    "IADD3", "ALU", (cnt_reg,), (cnt_reg,), stall=4,
-                ),
-                IRInsn(
-                    f"    S_ISETP_U32_I       CMP_NE, P1, R{cnt_reg}, 0, CTRL_YLD(13)",
-                    "ISETP", "ALU", (), (cnt_reg,), pred_writes=("P1",), stall=13, noyld=0,
-                ),
-            ]
-        )
-    else:
-        insns.extend(
-            [
-                IRInsn(
-                    f"    S_IADD3_I           R{cnt_reg}, R{cnt_reg}, 4, RZ, CTRL_ALU(PAD120(4, 1))",
-                    "IADD3", "ALU", (cnt_reg,), (cnt_reg,), stall=4,
-                ),
-                IRInsn(
-                    f"    S_ISETP_U32_R       CMP_LT, P1, R{cnt_reg}, R22, CTRL_YLD(13)",
-                    "ISETP", "ALU", (), (cnt_reg, 22), pred_writes=("P1",), stall=13, noyld=0,
-                ),
-            ]
-        )
+    insns.extend(_emit_cnt_step(is_4w, cnt_reg))
     return insns
 
 
@@ -343,6 +375,28 @@ def _emit_loop(genome: Genome, *, is_4w: bool, tag: str, sm120: bool = False) ->
             "XDS0": bxds, "XDS1": bxds, "XDS2": bxds, "XDS3": bxds,
         }
 
+    def _build_loads(
+        kinds: Sequence[str],
+        regs: dict[str, int],
+        bars: dict[str, int],
+        pred: str | None = None,
+        stall_map: dict[str, int] | None = None,
+        *,
+        imm_idx: int = 0,
+        ensure_bar_ready: bool = False,
+    ) -> list[tuple[str, IRInsn]]:
+        idx_map = {k: i for i, k in enumerate(("hdr", "qs", "xq", "xds"))}
+        active = [k for k in genome.load_order if k in kinds]
+        out_loads: list[tuple[str, IRInsn]] = []
+        for pos, k in enumerate(active):
+            st = stall_map[k] if stall_map else l_stalls[idx_map[k]]
+            if ensure_bar_ready and pos == len(active) - 1:
+                st = max(2, st)
+            policy = genome.w_cache_policy if k in ("hdr", "qs") else genome.x_cache_policy
+            imm = imm_idx * _LDG_ADDR_REG[k][1] * step_mult
+            out_loads.append((k, _emit_ldg_slot(k, regs[k], bars[k], st, pred=pred, imm=imm, policy=policy, genome=genome)))
+        return out_loads
+
     def _emit_load_group(
         kinds: Sequence[str],
         regs: dict[str, int],
@@ -350,15 +404,13 @@ def _emit_loop(genome: Genome, *, is_4w: bool, tag: str, sm120: bool = False) ->
         pred: str | None = None,
         stall_map: dict[str, int] | None = None,
         *,
+        imm_idx: int = 0,
         ensure_bar_ready: bool = False,
     ) -> None:
-        idx_map = {k: i for i, k in enumerate(("hdr", "qs", "xq", "xds"))}
-        active = [k for k in genome.load_order if k in kinds]
-        for pos, k in enumerate(active):
-            st = stall_map[k] if stall_map else l_stalls[idx_map[k]]
-            if ensure_bar_ready and pos == len(active) - 1:
-                st = max(2, st)
-            insns.append(_emit_ldg_slot(k, regs[k], bars[k], st, pred=pred, genome=genome))
+        for _, l_ins in _build_loads(
+            kinds, regs, bars, pred, stall_map, imm_idx=imm_idx, ensure_bar_ready=ensure_bar_ready
+        ):
+            insns.append(l_ins)
 
     if pm == "baseline_w_pp":
         # Exact upstream barrier & load structure.
@@ -456,24 +508,59 @@ def _emit_loop(genome: Genome, *, is_4w: bool, tag: str, sm120: bool = False) ->
 
     regs_a = {"hdr": 16, "qs": 20, "xq": 30, "xds": 32}
     regs_b = {"hdr": 14, "qs": 28, "xq": 18, "xds": 24}
+    unroll = genome.unroll_ptr_stride
 
-    _emit_load_group(("hdr", "qs", "xq", "xds"), regs_a, bars_a, ensure_bar_ready=True)
-    insns.extend(_emit_advance(step_mult, is_4w, cnt_reg))
+    def _emit_stage(
+        next_regs: dict[str, int],
+        next_bars: dict[str, int],
+        curr_regs: dict[str, int],
+        curr_cmap: dict[str, int],
+        imm_idx: int,
+    ) -> None:
+        loads = _build_loads(("hdr", "qs", "xq", "xds"), next_regs, next_bars, pred="P1", imm_idx=imm_idx)
+        comp = _emit_compute_block(
+            genome, curr_regs["hdr"], curr_regs["qs"], curr_regs["xq"], curr_regs["xds"], curr_cmap, sm120=sm120
+        )
+        lp = genome.load_placement
+        if lp == "split_wx_mid":
+            w_loads = [l for k, l in loads if k in ("hdr", "qs")]
+            x_loads = [l for k, l in loads if k in ("xq", "xds")]
+            insns.extend(w_loads)
+            insns.extend(comp[:12])
+            insns.extend(x_loads)
+            insns.extend(comp[12:])
+        elif lp == "staggered_2x2":
+            insns.extend(l for _, l in loads[:2])
+            insns.extend(comp[:8])
+            insns.extend(l for _, l in loads[2:])
+            insns.extend(comp[8:])
+        else:
+            insns.extend(l for _, l in loads)
+            insns.extend(comp)
+
+    _emit_load_group(("hdr", "qs", "xq", "xds"), regs_a, bars_a, ensure_bar_ready=(unroll == 1))
+    if unroll == 1:
+        insns.extend(_emit_advance(step_mult, is_4w, cnt_reg))
+    else:
+        insns.extend(_emit_cnt_step(is_4w, cnt_reg))
+
     insns.append(IRInsn(f".{tag}_lp:", "LABEL", "OTHER", label=f".{tag}_lp"))
-
-    _emit_load_group(("hdr", "qs", "xq", "xds"), regs_b, bars_b, pred="P1")
-    insns.extend(_emit_compute_block(genome, 16, 20, 30, 32, cmap_a, sm120=sm120))
-    insns.append(
-        IRInsn(f"    S_BRA .{tag}_done, PRED_NP1, CTRL_ALU(5)", "BRA", "ALU", pred_guard=("P1", True), stall=5, branch_target=f".{tag}_done", is_bra=True)
-    )
-    insns.extend(_emit_advance(step_mult, is_4w, cnt_reg))
-
-    _emit_load_group(("hdr", "qs", "xq", "xds"), regs_a, bars_a, pred="P1")
-    insns.extend(_emit_compute_block(genome, 14, 28, 18, 24, cmap_b, sm120=sm120))
-    insns.append(
-        IRInsn(f"    S_BRA .{tag}_done, PRED_NP1, CTRL_ALU(5)", "BRA", "ALU", pred_guard=("P1", True), stall=5, branch_target=f".{tag}_done", is_bra=True)
-    )
-    insns.extend(_emit_advance(step_mult, is_4w, cnt_reg))
+    num_stages = 2 if unroll == 1 else unroll
+    for s in range(num_stages):
+        is_a = (s % 2) == 0
+        curr_r, curr_c = (regs_a, cmap_a) if is_a else (regs_b, cmap_b)
+        next_r, next_b = (regs_b, bars_b) if is_a else (regs_a, bars_a)
+        imm_idx = 0 if (unroll == 1 or s == num_stages - 1) else (s + 1)
+        _emit_stage(next_r, next_b, curr_r, curr_c, imm_idx)
+        insns.append(
+            IRInsn(f"    S_BRA .{tag}_done, PRED_NP1, CTRL_ALU(5)", "BRA", "ALU", pred_guard=("P1", True), stall=5, branch_target=f".{tag}_done", is_bra=True)
+        )
+        if unroll == 1:
+            insns.extend(_emit_advance(step_mult, is_4w, cnt_reg))
+        elif s == num_stages - 2:
+            insns.extend(_emit_advance(unroll * step_mult, is_4w, cnt_reg))
+        else:
+            insns.extend(_emit_cnt_step(is_4w, cnt_reg))
     insns.append(IRInsn(f"    S_BRA .{tag}_lp, PRED_PT, CTRL_ALU(5)", "BRA", "ALU", stall=5, branch_target=f".{tag}_lp", is_bra=True))
     insns.append(IRInsn(f".{tag}_done:", "LABEL", "OTHER", label=f".{tag}_done"))
     return insns

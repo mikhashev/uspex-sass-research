@@ -35,6 +35,7 @@ class EvalResult:
     parity_ok: bool
     compile_ms: float
     eval_ms: float
+    paired_baseline_us: float | None = None
 
 
 class EvalBackend(Protocol):
@@ -49,12 +50,20 @@ def q4k_bytes_160(M: int, K: int) -> int:
 class MockBackend:
     """Fast analytical performance simulator for offline algorithm & test verification."""
 
-    def __init__(self, M: int = 5120, K: int = 25600, variant: str = "4w", seed: int = 0) -> None:
+    def __init__(
+        self,
+        M: int = 5120,
+        K: int = 25600,
+        variant: str = "4w",
+        seed: int = 0,
+        interleave_baseline: bool = False,
+    ) -> None:
         self.M = M
         self.K = K
         self.variant = variant
         self.bytes_160 = q4k_bytes_160(M, K)
         self.rng = random.Random(seed)
+        self.interleave_baseline = interleave_baseline
         self.calls = 0
 
     def evaluate(
@@ -84,27 +93,49 @@ class MockBackend:
         )
         pipe_factor = {
             "baseline_w_pp": 1.000,
-            "x_pp": 0.985,
-            "wx_xds_pp": 0.968,
-            "wx_xds_pp_split": 0.962,
+            "x_pp": 0.945,
+            "wx_xds_pp": 0.912,
+            "wx_xds_pp_split": 0.912,
         }[genome.pipeline_mode]
 
-        load_bonus = 0.996 if genome.load_order[0] in ("xq", "hdr") and genome.load_order[1] != "xds" else 1.0
-        stall_sum = sum(genome.stall_overrides) + sum(genome.load_stalls)
-        stall_delta = max(-0.025, min(0.04, (stall_sum - 75) * 0.0008))
-        early_xds_ops = sum(
-            1
-            for pos, op_idx in enumerate(genome.compute_order[:15])
-            if any(s.startswith("XDS") for s in COMPUTE_OPS[op_idx].srcs)
-        )
-        dag_factor = 1.0 + 0.003 * early_xds_ops
-        reuse_factor = 0.994 if genome.reuse_mode == "auto_reuse" else 1.0
+        w_cache_factor = {
+            "plain": 1.000,
+            "ef": 0.992,
+            "na": 0.990,
+            "ltc128": 0.995,
+            "ltc256": 0.993,
+            "ef_ltc128": 0.986,
+            "ef_ltc256": 0.984,
+            "na_ltc256": 0.987,
+        }[genome.w_cache_policy]
+        x_cache_factor = {
+            "plain": 1.000,
+            "el": 0.991,
+            "constant": 0.989,
+            "lu": 0.994,
+            "el_ltc128": 0.987,
+            "const_el": 0.985,
+        }[genome.x_cache_policy]
+        unroll_factor = {1: 1.000, 2: 0.993, 4: 0.989}[genome.unroll_ptr_stride]
+        place_factor = {"burst_top": 1.000, "split_wx_mid": 0.992, "staggered_2x2": 0.996}[genome.load_placement]
+        reuse_factor = 0.997 if genome.reuse_mode == "auto_reuse" else 1.0
         yield_factor = 0.998 if genome.yield_mode == "yield_on_wait" else 1.0
         noise = 1.0 + self.rng.uniform(-0.0008, 0.0008)
 
-        elapsed_us = base_us * pipe_factor * load_bonus * (1.0 + stall_delta) * dag_factor * reuse_factor * yield_factor * noise
+        elapsed_us = (
+            base_us
+            * pipe_factor
+            * w_cache_factor
+            * x_cache_factor
+            * unroll_factor
+            * place_factor
+            * reuse_factor
+            * yield_factor
+            * noise
+        )
         gb_s = self.bytes_160 / (elapsed_us * 1e3)
-        return EvalResult(genome.key(), sha, "ok", "ok", elapsed_us, gb_s, True, compile_ms, 0.2)
+        paired_us = base_us * (1.0 + self.rng.uniform(-0.0008, 0.0008)) if self.interleave_baseline else None
+        return EvalResult(genome.key(), sha, "ok", "ok", elapsed_us, gb_s, True, compile_ms, 0.2, paired_us)
 
 
 class GpuHarnessBackend:
@@ -121,6 +152,8 @@ class GpuHarnessBackend:
         rounds: int = 4,
         parity_seeds: Sequence[int] = (101, 202),
         harness_dir: Path | None = None,
+        interleave_baseline: bool = False,
+        paired_rounds: int = 2,
     ) -> None:
         self.M = M
         self.K = K
@@ -132,6 +165,10 @@ class GpuHarnessBackend:
         self.bytes_160 = q4k_bytes_160(M, K)
         self.harness_dir = harness_dir or (REPO_ROOT / "harness")
         self.build_dir = self.harness_dir / "build"
+        self.interleave_baseline = interleave_baseline
+        self.paired_rounds = paired_rounds
+        self._baseline_dir: tempfile.TemporaryDirectory[str] | None = None
+        self._baseline_exe: Path | None = None
 
         self._ensure_support_objects()
         bench_src = (self.harness_dir / "q81_bench.asm").read_text(encoding="utf-8", errors="replace")
@@ -192,27 +229,69 @@ class GpuHarnessBackend:
             return False, "missing_parity_rows"
         return True, "ok"
 
+    def _get_baseline_exe(self) -> Path | None:
+        if self._baseline_exe is not None and self._baseline_exe.is_file():
+            return self._baseline_exe
+        if self._baseline_dir is None:
+            self._baseline_dir = tempfile.TemporaryDirectory()
+        bdir = Path(self._baseline_dir.name)
+        ok, obj_path, _, _, _ = assemble_candidate(Genome.baseline(), bdir, sm120=False)
+        if not ok or obj_path is None:
+            return None
+        exe_path = bdir / "q81_bench_baseline"
+        ld_ok, _, _ = self._link_executable(obj_path, exe_path)
+        if not ld_ok:
+            return None
+        self._baseline_exe = exe_path
+        return exe_path
+
     def _check_device_health(self) -> bool:
         """Re-run baseline parity check after a candidate timeout to verify GPU health."""
         try:
-            with tempfile.TemporaryDirectory() as tmp:
-                tmp_dir = Path(tmp)
-                ok, obj_path, _, _, _ = assemble_candidate(Genome.baseline(), tmp_dir, sm120=False)
-                if not ok or obj_path is None:
-                    return False
-                exe_path = tmp_dir / "q81_bench_health"
-                ld_ok, _, _ = self._link_executable(obj_path, exe_path)
-                if not ld_ok:
-                    return False
-                cmd = [str(exe_path), "--test-only"]
-                if self._has_seed_flag:
-                    cmd.extend(["--seed", str(self.parity_seeds[0])])
-                res = subprocess.run(cmd, capture_output=True, text=True, timeout=15, check=False)
-                rows = self._parse_ndjson(res.stdout)
-                ok_par, _ = self._check_parity_rows(rows, res.returncode)
-                return ok_par
+            exe_path = self._get_baseline_exe()
+            if exe_path is None:
+                return False
+            cmd = [str(exe_path), "--test-only"]
+            if self._has_seed_flag:
+                cmd.extend(["--seed", str(self.parity_seeds[0])])
+            res = subprocess.run(cmd, capture_output=True, text=True, timeout=15, check=False)
+            rows = self._parse_ndjson(res.stdout)
+            ok_par, _ = self._check_parity_rows(rows, res.returncode)
+            return ok_par
         except (subprocess.TimeoutExpired, DeviceFaultError, OSError):
             return False
+
+    def _time_paired_baseline(self) -> float | None:
+        exe_path = self._get_baseline_exe()
+        if exe_path is None:
+            return None
+        cmd = [
+            str(exe_path),
+            "--bench-only",
+            "--l2-mb",
+            str(self.l2_mb),
+            "--iters",
+            str(self.iters),
+            "--rounds",
+            str(self.paired_rounds),
+        ]
+        if self._has_shape_flag:
+            cmd.extend(["--shape", str(self.M), str(self.K)])
+        try:
+            res = subprocess.run(cmd, capture_output=True, text=True, timeout=30, check=False)
+        except subprocess.TimeoutExpired:
+            return None
+        rows = self._parse_ndjson(res.stdout)
+        target_shape = f"{self.M}x{self.K}"
+        samples = [
+            float(row["elapsed_ns"]) / (float(row["iters"]) * 1000.0)
+            for row in rows
+            if row.get("kind") == "bench"
+            and row.get("shape") == target_shape
+            and row.get("variant") == self.variant
+            and float(row.get("iters", 0)) > 0
+        ]
+        return statistics.median(samples) if samples else None
 
     def evaluate(
         self,
@@ -329,7 +408,8 @@ class GpuHarnessBackend:
 
             median_us = statistics.median(samples_us)
             gb_s = self.bytes_160 / (median_us * 1e3)
-            return EvalResult(genome.key(), sha, "ok", "ok", median_us, gb_s, True, compile_ms, eval_ms)
+            paired_us = self._time_paired_baseline() if self.interleave_baseline else None
+            return EvalResult(genome.key(), sha, "ok", "ok", median_us, gb_s, True, compile_ms, eval_ms, paired_us)
 
     def verify_multiseed(self, genome: Genome, seeds: Sequence[int] = (101, 202, 303)) -> tuple[bool, str]:
         """Run --test-only across multiple data seeds for winner verification."""
@@ -443,6 +523,11 @@ class BudgetedEvaluator:
             if res.elapsed_us is not None and self.baseline_us > 0
             else None
         )
+        paired_sp = (
+            round((res.paired_baseline_us - res.elapsed_us) / res.paired_baseline_us * 100.0, 4)
+            if res.elapsed_us is not None and res.paired_baseline_us and res.paired_baseline_us > 0
+            else None
+        )
         return {
             "eval_idx": self.evals_used,
             "method": self.method,
@@ -456,6 +541,8 @@ class BudgetedEvaluator:
             "elapsed_us": round(res.elapsed_us, 4) if res.elapsed_us is not None else None,
             "gb_s": round(res.gb_s, 3) if res.gb_s is not None else None,
             "speedup_pct": speedup,
+            "paired_baseline_us": round(res.paired_baseline_us, 4) if res.paired_baseline_us is not None else None,
+            "paired_speedup_pct": paired_sp,
             "parity_ok": res.parity_ok,
             "compile_ms": round(res.compile_ms, 2),
             "eval_ms": round(res.eval_ms, 2),

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 import hashlib
 import json
 import random
@@ -43,6 +43,26 @@ LOAD_ORDERS: tuple[tuple[str, ...], ...] = (
 
 YIELD_MODES: tuple[str, ...] = ("baseline", "yield_on_wait", "yield_on_high_stall")
 REUSE_MODES: tuple[str, ...] = ("none", "auto_reuse")
+W_CACHE_POLICIES: tuple[str, ...] = (
+    "plain",
+    "ef",
+    "na",
+    "ltc128",
+    "ltc256",
+    "ef_ltc128",
+    "ef_ltc256",
+    "na_ltc256",
+)
+X_CACHE_POLICIES: tuple[str, ...] = (
+    "plain",
+    "el",
+    "constant",
+    "lu",
+    "el_ltc128",
+    "const_el",
+)
+UNROLL_PTR_STRIDES: tuple[int, ...] = (1, 2, 4)
+LOAD_PLACEMENTS: tuple[str, ...] = ("burst_top", "split_wx_mid", "staggered_2x2")
 
 BASELINE_STALLS: tuple[int, ...] = tuple(op.baseline_stall for op in COMPUTE_OPS)
 BASELINE_LOAD_STALLS: tuple[int, int, int, int] = (1, 1, 1, 2)
@@ -96,6 +116,10 @@ class Genome:
     yield_mode: str = "baseline"
     reuse_mode: str = "none"
     reg_perm: tuple[int, ...] = DEFAULT_REG_PERM
+    w_cache_policy: str = "plain"
+    x_cache_policy: str = "plain"
+    unroll_ptr_stride: int = 1
+    load_placement: str = "burst_top"
 
     def __post_init__(self) -> None:
         if self.pipeline_mode not in PIPELINE_MODES:
@@ -116,6 +140,14 @@ class Genome:
             raise ValueError(f"Unknown reuse_mode: {self.reuse_mode}")
         if len(self.reg_perm) != 8 or set(self.reg_perm) != set(range(8)):
             raise ValueError(f"Invalid reg_perm: {self.reg_perm}")
+        if self.w_cache_policy not in W_CACHE_POLICIES:
+            raise ValueError(f"Unknown w_cache_policy: {self.w_cache_policy}")
+        if self.x_cache_policy not in X_CACHE_POLICIES:
+            raise ValueError(f"Unknown x_cache_policy: {self.x_cache_policy}")
+        if self.unroll_ptr_stride not in UNROLL_PTR_STRIDES:
+            raise ValueError(f"Invalid unroll_ptr_stride: {self.unroll_ptr_stride}")
+        if self.load_placement not in LOAD_PLACEMENTS:
+            raise ValueError(f"Unknown load_placement: {self.load_placement}")
 
     @classmethod
     def baseline(cls) -> "Genome":
@@ -131,6 +163,10 @@ class Genome:
             "yield_mode": self.yield_mode,
             "reuse_mode": self.reuse_mode,
             "reg_perm": list(self.reg_perm),
+            "w_cache_policy": self.w_cache_policy,
+            "x_cache_policy": self.x_cache_policy,
+            "unroll_ptr_stride": self.unroll_ptr_stride,
+            "load_placement": self.load_placement,
         }
 
     @classmethod
@@ -144,6 +180,10 @@ class Genome:
             yield_mode=str(data["yield_mode"]),
             reuse_mode=str(data["reuse_mode"]),
             reg_perm=tuple(int(x) for x in data["reg_perm"]),
+            w_cache_policy=str(data.get("w_cache_policy", "plain")),
+            x_cache_policy=str(data.get("x_cache_policy", "plain")),
+            unroll_ptr_stride=int(data.get("unroll_ptr_stride", 1)),
+            load_placement=str(data.get("load_placement", "burst_top")),
         )
 
     def key(self) -> str:
@@ -186,32 +226,32 @@ def repair_stalls(genome: Genome, sm120: bool = False) -> Genome:
         repaired_by_idx[op_idx] = stalls_by_pos[pos]
 
     load_stalls = tuple(max(2 if sm120 else 1, min(11, s)) for s in genome.load_stalls)
-    return Genome(
-        pipeline_mode=genome.pipeline_mode,
-        load_order=genome.load_order,
-        compute_order=genome.compute_order,
+    return replace(
+        genome,
         stall_overrides=tuple(repaired_by_idx),
         load_stalls=load_stalls,  # type: ignore[arg-type]
-        yield_mode=genome.yield_mode,
-        reuse_mode=genome.reuse_mode,
-        reg_perm=genome.reg_perm,
     )
 
 
 def genome_distance(a: Genome, b: Genome) -> float:
     """Normalized structural distance in [0, 1] for USPEX diversity niching."""
-    d_pipe = 0.0 if a.pipeline_mode == b.pipeline_mode else 0.30
-    d_load = 0.0 if a.load_order == b.load_order else 0.08
+    d_pipe = 0.0 if a.pipeline_mode == b.pipeline_mode else 0.22
+    d_cache = (0.08 if a.w_cache_policy != b.w_cache_policy else 0.0) + (
+        0.07 if a.x_cache_policy != b.x_cache_policy else 0.0
+    )
+    d_unroll = 0.0 if a.unroll_ptr_stride == b.unroll_ptr_stride else 0.08
+    d_place = 0.0 if a.load_placement == b.load_placement else 0.07
+    d_load = 0.0 if a.load_order == b.load_order else 0.06
     max_inv = NUM_COMPUTE_OPS * (NUM_COMPUTE_OPS - 1) / 2.0
-    d_order = 0.28 * (order_kendall_distance(a.compute_order, b.compute_order) / max_inv)
+    d_order = 0.20 * (order_kendall_distance(a.compute_order, b.compute_order) / max_inv)
     stall_diff = sum(abs(x - y) for x, y in zip(a.stall_overrides, b.stall_overrides))
     load_diff = sum(abs(x - y) for x, y in zip(a.load_stalls, b.load_stalls))
-    d_stall = 0.22 * min(1.0, (stall_diff + load_diff) / 48.0)
-    d_flags = (0.04 if a.yield_mode != b.yield_mode else 0.0) + (
-        0.04 if a.reuse_mode != b.reuse_mode else 0.0
+    d_stall = 0.14 * min(1.0, (stall_diff + load_diff) / 48.0)
+    d_flags = (0.02 if a.yield_mode != b.yield_mode else 0.0) + (
+        0.02 if a.reuse_mode != b.reuse_mode else 0.0
     )
     d_reg = 0.04 * (sum(1 for x, y in zip(a.reg_perm, b.reg_perm) if x != y) / 8.0)
-    return min(1.0, d_pipe + d_load + d_order + d_stall + d_flags + d_reg)
+    return min(1.0, d_pipe + d_cache + d_unroll + d_place + d_load + d_order + d_stall + d_flags + d_reg)
 
 
 def sample_random_genome(
@@ -244,6 +284,10 @@ def sample_random_genome(
         yield_mode=rng.choice(YIELD_MODES),
         reuse_mode=rng.choice(REUSE_MODES),
         reg_perm=tuple(reg_perm),
+        w_cache_policy=rng.choice(W_CACHE_POLICIES),
+        x_cache_policy=rng.choice(X_CACHE_POLICIES),
+        unroll_ptr_stride=rng.choice(UNROLL_PTR_STRIDES),
+        load_placement=rng.choice(LOAD_PLACEMENTS),
     )
     return repair_stalls(g, sm120=sm120)
 
@@ -264,11 +308,27 @@ def mutate_genome(
     yield_mode = genome.yield_mode
     reuse_mode = genome.reuse_mode
     reg_perm = list(genome.reg_perm)
+    w_cache = genome.w_cache_policy
+    x_cache = genome.x_cache_policy
+    unroll = genome.unroll_ptr_stride
+    placement = genome.load_placement
     pool = allowed_pipelines or PIPELINE_MODES
 
     op_kind = rng.choices(
-        ["dag_swap", "stall", "pipeline", "load_order", "load_stall", "flags", "reg_perm"],
-        weights=[0.28, 0.25, 0.14, 0.08, 0.09, 0.08, 0.08],
+        [
+            "dag_swap",
+            "stall",
+            "pipeline",
+            "w_cache",
+            "x_cache",
+            "unroll",
+            "load_placement",
+            "load_order",
+            "load_stall",
+            "flags",
+            "reg_perm",
+        ],
+        weights=[0.18, 0.16, 0.12, 0.12, 0.10, 0.08, 0.08, 0.05, 0.05, 0.03, 0.03],
         k=1,
     )[0]
 
@@ -281,6 +341,14 @@ def mutate_genome(
     elif op_kind == "pipeline":
         alts = [p for p in pool if p != mode]
         mode = rng.choice(alts) if alts else mode
+    elif op_kind == "w_cache":
+        w_cache = rng.choice([c for c in W_CACHE_POLICIES if c != w_cache])
+    elif op_kind == "x_cache":
+        x_cache = rng.choice([c for c in X_CACHE_POLICIES if c != x_cache])
+    elif op_kind == "unroll":
+        unroll = rng.choice([u for u in UNROLL_PTR_STRIDES if u != unroll])
+    elif op_kind == "load_placement":
+        placement = rng.choice([lp for lp in LOAD_PLACEMENTS if lp != placement])
     elif op_kind == "load_order":
         alts = [lo for lo in LOAD_ORDERS if lo != load_order]
         load_order = rng.choice(alts)
@@ -305,6 +373,10 @@ def mutate_genome(
         yield_mode=yield_mode,
         reuse_mode=reuse_mode,
         reg_perm=tuple(reg_perm),
+        w_cache_policy=w_cache,
+        x_cache_policy=x_cache,
+        unroll_ptr_stride=unroll,
+        load_placement=placement,
     )
     return repair_stalls(mutated, sm120=sm120)
 
@@ -328,6 +400,10 @@ def crossover_genome(a: Genome, b: Genome, rng: random.Random, sm120: bool = Fal
         yield_mode=a.yield_mode if rng.random() < 0.5 else b.yield_mode,
         reuse_mode=a.reuse_mode if rng.random() < 0.5 else b.reuse_mode,
         reg_perm=a.reg_perm if rng.random() < 0.5 else b.reg_perm,
+        w_cache_policy=a.w_cache_policy if rng.random() < 0.5 else b.w_cache_policy,
+        x_cache_policy=a.x_cache_policy if rng.random() < 0.5 else b.x_cache_policy,
+        unroll_ptr_stride=a.unroll_ptr_stride if rng.random() < 0.5 else b.unroll_ptr_stride,
+        load_placement=a.load_placement if rng.random() < 0.5 else b.load_placement,
     )
     return repair_stalls(child, sm120=sm120)
 
@@ -335,7 +411,7 @@ def crossover_genome(a: Genome, b: Genome, rng: random.Random, sm120: bool = Fal
 def local_relaxation_neighbors(
     genome: Genome, rng: random.Random, max_neighbors: int = 8, sm120: bool = False
 ) -> list[Genome]:
-    """Generate USPEX local-relaxation neighbors (stall trim, flags, bank swizzle, 1-step DAG)."""
+    """Generate USPEX local-relaxation neighbors across stalls, flags, macro-axes, and 1-step DAG."""
     candidates: list[Genome] = []
     seen = {genome.key()}
 
@@ -352,94 +428,47 @@ def local_relaxation_neighbors(
     for pos, op_idx in enumerate(genome.compute_order):
         tight_stalls[op_idx] = mins[pos]
     _add(
-        Genome(
-            pipeline_mode=genome.pipeline_mode,
-            load_order=genome.load_order,
-            compute_order=genome.compute_order,
+        replace(
+            genome,
             stall_overrides=tuple(tight_stalls),
             load_stalls=(2, 2, 2, 2) if sm120 else (1, 1, 1, 1),
-            yield_mode=genome.yield_mode,
-            reuse_mode=genome.reuse_mode,
-            reg_perm=genome.reg_perm,
         )
     )
 
-    # 2. Toggle .reuse and yield_mode.
-    _add(
-        Genome(
-            pipeline_mode=genome.pipeline_mode,
-            load_order=genome.load_order,
-            compute_order=genome.compute_order,
-            stall_overrides=genome.stall_overrides,
-            load_stalls=genome.load_stalls,
-            yield_mode=genome.yield_mode,
-            reuse_mode="auto_reuse" if genome.reuse_mode == "none" else "none",
-            reg_perm=genome.reg_perm,
-        )
-    )
+    # 2. Macro-axis single-step flips (cache policy, unroll stride, load placement) and flags.
+    for wc in rng.sample(W_CACHE_POLICIES, min(3, len(W_CACHE_POLICIES))):
+        if wc != genome.w_cache_policy:
+            _add(replace(genome, w_cache_policy=wc))
+    for xc in rng.sample(X_CACHE_POLICIES, min(3, len(X_CACHE_POLICIES))):
+        if xc != genome.x_cache_policy:
+            _add(replace(genome, x_cache_policy=xc))
+    for u in UNROLL_PTR_STRIDES:
+        if u != genome.unroll_ptr_stride:
+            _add(replace(genome, unroll_ptr_stride=u))
+    for lp in LOAD_PLACEMENTS:
+        if lp != genome.load_placement:
+            _add(replace(genome, load_placement=lp))
+
+    _add(replace(genome, reuse_mode="auto_reuse" if genome.reuse_mode == "none" else "none"))
     for ym in YIELD_MODES:
         if ym != genome.yield_mode:
-            _add(
-                Genome(
-                    pipeline_mode=genome.pipeline_mode,
-                    load_order=genome.load_order,
-                    compute_order=genome.compute_order,
-                    stall_overrides=genome.stall_overrides,
-                    load_stalls=genome.load_stalls,
-                    yield_mode=ym,
-                    reuse_mode=genome.reuse_mode,
-                    reg_perm=genome.reg_perm,
-                )
-            )
+            _add(replace(genome, yield_mode=ym))
 
     # 3. Single-step compute stall trims and 1-swap DAG refinement.
-    for op_idx in rng.sample(range(NUM_COMPUTE_OPS), min(6, NUM_COMPUTE_OPS)):
+    for op_idx in rng.sample(range(NUM_COMPUTE_OPS), min(4, NUM_COMPUTE_OPS)):
         if genome.stall_overrides[op_idx] > 1:
             st = list(genome.stall_overrides)
             st[op_idx] -= 1
-            _add(
-                Genome(
-                    pipeline_mode=genome.pipeline_mode,
-                    load_order=genome.load_order,
-                    compute_order=genome.compute_order,
-                    stall_overrides=tuple(st),
-                    load_stalls=genome.load_stalls,
-                    yield_mode=genome.yield_mode,
-                    reuse_mode=genome.reuse_mode,
-                    reg_perm=genome.reg_perm,
-                )
-            )
+            _add(replace(genome, stall_overrides=tuple(st)))
 
-    for _ in range(4):
-        _add(
-            Genome(
-                pipeline_mode=genome.pipeline_mode,
-                load_order=genome.load_order,
-                compute_order=tuple(mutate_dag_swap(genome.compute_order, rng, steps=1)),
-                stall_overrides=genome.stall_overrides,
-                load_stalls=genome.load_stalls,
-                yield_mode=genome.yield_mode,
-                reuse_mode=genome.reuse_mode,
-                reg_perm=genome.reg_perm,
-            )
-        )
+    for _ in range(3):
+        _add(replace(genome, compute_order=tuple(mutate_dag_swap(genome.compute_order, rng, steps=1))))
 
     # 4. Modulo-4 register bank swizzle.
     perm = list(genome.reg_perm)
     i, j = rng.sample(range(8), 2)
     perm[i], perm[j] = perm[j], perm[i]
-    _add(
-        Genome(
-            pipeline_mode=genome.pipeline_mode,
-            load_order=genome.load_order,
-            compute_order=genome.compute_order,
-            stall_overrides=genome.stall_overrides,
-            load_stalls=genome.load_stalls,
-            yield_mode=genome.yield_mode,
-            reuse_mode=genome.reuse_mode,
-            reg_perm=tuple(perm),
-        )
-    )
+    _add(replace(genome, reg_perm=tuple(perm)))
 
     if len(candidates) > max_neighbors:
         rng.shuffle(candidates)
