@@ -89,13 +89,22 @@ the start.
   `dense-q4k-embed-count-34`, commit 7bf08c0, two lines of the host code; the kernel pack the
   same bytes as stock): no Xid line, and the engine printed its perf block and exited normally:
   "Prefill: 2 tok in 3.85 ms", "Decode: 1 tok in 2.12 ms". One call; not a timing.
+- A third start, the same build with a normal prefill of 512 tokens (`--bench-pp 512
+  --bench-tg 8`, no `--pp-serial`; `hang/start.txt`, third block of
+  `hang/starts_kernel_log.txt`): no Xid line, the same 24 driver lines as the second start, the
+  perf block and a normal exit: "Prefill: 512 tok in 30.17 ms", "Decode: 8 tok in 20.78 ms".
+  One call; not a timing. So the batched GEMM `k_gemm_q4_k_hmma_sm86`, which touches R127 under
+  a count of 128, ran on this host without the exception. The kernel at a count of 40,
+  `k_qk_norm_rope_kv_batch_bias`, is not launched for these files (the host code takes it for a
+  model with a bias; read, not measured).
 
 Measured, then: on this host the engine stopped at its first launch, the embedding kernel,
-which writes R30 under a register count of 32. Not known: why this host keeps the two registers;
-whether the batched prefill passes with this build (`k_embed_batch_q6_k` is covered,
-`k_gemm_q4_k_hmma_sm86` with R127 under 128 is not); and whether the rest of the decode graph
-is exact, the outputs of that call having been compared with nothing. A count of 34 belongs to
-every arm of a comparison alike.
+which writes R30 under a register count of 32, and it passes once that count is 34, in the
+token-by-token prefill and in a batched prefill of 512 tokens. So "the two registers below the
+count are not usable" is not a rule for every count on this host: it was seen at 32 (here) and
+at 48 (the morning's experiment on the harness), and not at 128. Not known: why it holds at 32
+and 48; whether it holds at 40, 56 and the other counts. A count of 34 belongs to every arm of
+a comparison alike. What the engine computes on this host is the next section but one.
 
 ## The candidate in the engine as text: `graft.py`
 
@@ -199,6 +208,39 @@ per engine the median, the least and the greatest of prefill and of decode time 
 block, the difference of each other engine against the stock engine in percent of the stock
 engine; every call is in `calls.jsonl`. It has been dry-run on fake engines only, and its design
 is to be fixed by the registration before it runs on the GPU.
+
+## Does arm A compute correctly on this host: `sanity_arm_a/`
+
+Before the stock engine was run against itself, it was run once per model outside the bench on
+a fixed prompt (`sanity.py`: `--tokens --seed 42 -p "What is the capital of France?" -n 48`,
+the question of the engine's own check against llama.cpp, which the engine wraps in its no-think
+chat template; the engine's defaults otherwise, the cache in FP32 and the batched prefill). The
+three calls exited normally, with no Xid line; 10.4 s of wall time in all.
+
+| model | what the engine printed | generated tokens | prompt tokens |
+|---|---|---|---|
+| Qwen3-0.6B-Q4_K_M | The capital of France is **Paris**. | 9 | 19 |
+| Qwen3-1.7B-Q4_K_M | The capital of France is Paris. | 7 | 19 |
+| Qwen3-4B-Q4_K_M | The capital of France is **Paris**. | 9 | 19 |
+
+- **Read in the engine's documentation, not measured here:** its `verify_gguf.py` compares this
+  answer with llama.cpp's on other hardware; the record of the SM120 port says that
+  `Qwen3-0.6B-Q4_K_M` passes that check (the text above, token for token as `llama-cli` gives it
+  in all four modes: both cache precisions, batched and token by token), and that
+  `Qwen3-4B-Q4_K_M` gives llama.cpp's answer token by token and, batched, splits at token 5 on a
+  near tie (`Paris.` against `**Paris**.`). On this host the 4B file gives the `**Paris**.`
+  answer batched.
+- **Measured against the model files themselves** (`tokenizer_check.py`, on the CPU, without
+  the engine): for each of the three calls, the generated ids decoded from the vocabulary in
+  the file give exactly the text the engine printed; and the ids of the question in the engine's
+  prompt, `3838 374 279 6722 315 9625 30`, are what the byte-level BPE of the file's own merges
+  gives for it. That is one question of ASCII letters: the engine's own check against llama.cpp
+  has seven samples with Cyrillic, CJK and emoji, and this is not that.
+- **Not done:** llama.cpp is not on this host, nor a build tool for it, so no greedy
+  continuation has been compared with llama.cpp's here; the 1.7B answer is judged by sense only.
+
+The generated ids are in `sanity_arm_a/calls.jsonl`; the same call on the other arms is to give
+theirs for the comparison with these.
 
 ## The grid of Stage B with the kernels of the candidate: `crossover/`
 

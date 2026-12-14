@@ -1,0 +1,7 @@
+Qwen3-4B-Q4_K_M.gguf: tokenizer gpt2, pre qwen2; 151936 tokens, 151387 merges
+the text the engine printed : 'The capital of France is **Paris**.'
+the generated ids decoded   : 'The capital of France is **Paris**.'
+the question as the engine's prompt has it: [3838, 374, 279, 6722, 315, 9625, 30]
+the question encoded here, without the engine: [3838, 374, 279, 6722, 315, 9625, 30]
+generated ids equal the printed text once decoded: True
+the question's ids equal the ones encoded here: True
