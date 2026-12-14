@@ -915,3 +915,67 @@ Read from it:
 - **Outside the graph.** The step as read here is 2550 us on A for the 0.6B file, where the plain
   build takes 2708 us a token; the rest is the host between two chains, and the profiled build's
   own work among it. Nothing here says how that part splits.
+
+### What the profile is bound by: `profile_bandwidth.py`
+
+What each weight kernel streams against the time it takes, and what in a step grows with the
+position. `profile_bandwidth.py --engine <the profiling build's binary> [--profile <folder>]
+[--grid <stock.json>] [--arm C]` reads the summary, the trace of the first call of a file and
+the grid of the two plain kernels (`crossover/stock.json`), and needs the engine only for the
+names of the kernels, read with `nm` from the pack next to the binary. The bytes are worked out
+from the files: Q4_K is 160 bytes for 256 weights and Q6_K 210; the fused kernel streams gate
+and up of a layer in one launch; the Q6_K four-warp kernel is V and Down in the layers where
+they are Q6_K; the plain Q4_K launches are O in every layer, Q and K where V is Q6_K, Q, K and
+V where it is Q4_K, and Down there; the head is one launch over the vocabulary. The output of
+the run above is `profile_decode/bandwidth.txt`.
+
+| file | fused kernel: launches | MB a launch | us a launch | GB/s | the plain kernels in the nearest cells of the grid, GB/s | at the best rate near that volume: us less a step | at the best rate any cell shows, 347 GB/s |
+|---|---:|---:|---:|---:|---|---:|---:|
+| Qwen3-0.6B | 28 | 3.93 | 13.97 | 281.5 | 275 to 280 | 13.2, 0.56 % | 74.2, 3.14 % |
+| Qwen3-1.7B | 28 | 15.73 | 48.26 | 325.9 | 324 to 329 | 24.5, 0.53 % | 83.9, 1.81 % |
+| Qwen3-4B | 36 | 31.13 | 91.98 | 338.4 | 339 to 342 | 35.4, 0.37 % | 86.3, 0.90 % |
+
+| file | every weight kernel: us | of the step | MB | GB/s | at 347 GB/s: us less | attention: us | of the step | ns a position a layer | at 2048 positions: us | of the step |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| Qwen3-0.6B | 1533 | 64.8 % | 414 | 270 | 340, 14.4 % | 598 | 25.3 % | 29.6 | 1818 | 50.7 % |
+| Qwen3-1.7B | 3774 | 81.6 % | 1200 | 318 | 320, 6.9 % | 603 | 13.0 % | 21.9 | 1515 | 27.4 % |
+| Qwen3-4B | 8278 | 86.8 % | 2745 | 332 | 379, 4.0 % | 928 | 9.7 % | 40.7 | 3082 | 26.4 % |
+
+Read from it:
+
+- **The fused kernel streams at the rate of the plain kernels at its volume.** In the engine's
+  chain it takes 3.93 MB in 13.97 us on the 0.6B file, where the plain kernels, timed on the
+  harness, take the cells of that size at 275 to 280 GB/s; 325.9 against 324 to 329 GB/s on the
+  1.7B file; 338.4 against 339 to 342 on the 4B file. Against the best plain kernel in any cell
+  near its volume it has 0.4 to 0.6 % of a step left; against the best rate any cell of the
+  grid shows, 347 GB/s at 84 MB, 0.9 to 3.1 %. The fused kernel is the
+  largest kernel on the two larger files because it is the largest stream of bytes, not because
+  it is slower per byte.
+- **All the weight kernels together** are 65, 82 and 87 % of a step at 270, 318 and 332 GB/s on
+  the whole, the card's 360 at most. Even if every one of them streamed at the best rate the
+  grid shows, a step would lose 14.4, 6.9 and 4.0 %: that is the ceiling of every change to the
+  weight kernels together, and most of what is below it is in the small launches of the 0.6B
+  file (the Q6_K four-warp kernel at 205 GB/s over 8.4 us launches, the plain Q4_K launches at
+  244 GB/s over 7.5 us), where the floor of a launch is a tenth of the time.
+- **Attention is the part that grows.** `k_fused_qk_rope_gqa` grows straight with the position
+  where the weight kernels do not: 29.6, 21.9 and 40.7 ns a position a layer between the first
+  and the last eight of the 127 steps, the fused kernel 391 and 391 us over the same steps. The
+  call prefilled 512 tokens and the kernel was
+  25.3, 13.0 and 9.7 % of a step; carried on as a straight line, it is 51, 27 and 26 % at 2048
+  positions and 67, 41 and 41 % at 4096, the step 3584, 5537 and 11687 us if nothing else
+  changed. The part that does not grow, by the same line, is 2 to 9 us a layer; with 119
+  positions between the two ends of the line that figure is uncertain by half.
+- **What the attention kernel does on this target.** One CTA a query head, 512 threads: 16 or
+  32 CTAs on 28 SMs, the KV range not split. The decode cache is FP32 (`kv_head_stride` is
+  `max_seq * 128 * 4` bytes), so every position of a layer is 1 KiB of K and V a KV head, read
+  by each of the two or four query heads of that KV head: 132, 132 and 170 MB a step, 220, 219
+  and 183 GB/s of it over the kernel's time, with the double or the quadruple of it in the
+  loads issued. Each warp walks every sixteenth position with one K and one V load in flight an
+  iteration. The SM120 build keeps the cache in FP16, keeps four positions' loads in flight a
+  warp and splits the KV range over up to eight CTAs a head, with a merge; none of the three is
+  in the SM86 build. Whether the kernel on this card is held by the latency of a warp's loads,
+  by the bandwidth, or by the SMs it does not use, the profile does not say.
+- **The uncertainty of a kernel's time.** The floor of a launch is in every kernel's time, and
+  time moves between a kernel and its neighbours by about that much: 2 us is 15 % of a 0.6B
+  fused-kernel launch and 2 % of a 4B one. The rates above are good to that; the Q6_K four-warp
+  kernel's 359 GB/s on the 4B file, above any cell of the grid, is of that size.
