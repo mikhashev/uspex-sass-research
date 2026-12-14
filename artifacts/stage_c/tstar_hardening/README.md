@@ -66,8 +66,41 @@ it gets before anyone proposes it for the engine.
     scan of Phase 0 saw. It has been timed on these six shapes only: it has not had the
     thirty-one shapes, the parity on six seeds or the stress that `T*` had in `run/`.
 
+- `harden_t_ef.py` and `run_t_ef/` are that check, in another session, on a clean tree at
+  the commit its `run.log` names. `T_ef` is `T*` with the weights read with `ef` instead
+  of `ef_ltc256`, everything else the same.
+  - `T_ef` on the thirty-one shapes, six seeds each: 186 runs and 2232 parity lines, all
+    equal to the stock harness's; three runs of 50000 chained launches per kernel,
+    passed.
+  - The stock harness, `T_ref`, `T*` and `T_ef` on the thirty-one shapes, both kernels,
+    five runs each. `T_ef` is built and timed twice.
+  - Against `T_ref`, `T_ef` is faster on all sixty-two pairs of shape and kernel, by
+    0.8 % to 9.5 %.
+  - Against the stock harness, faster by more than 0.5 % on 59 of the 62, by up to
+    24.0 %. The two pairs the engine uses on which it is not are `3072x1024` with the
+    four-warp kernel, 0.5 % behind, and `4096x1024` with the four-warp kernel, below.
+  - Against `T*`, on the kernel the engine gives each shape: 6.6 % and 5.0 % faster on
+    `6144x2560` and `32768x2560`, 0.5 % and 0.6 % faster on `4096x4096` and `2560x9728`,
+    within 0.5 % on twenty shapes, among them `5120x25600`, 0.3 % behind, and 0.5 % to
+    0.8 % slower on the six shapes with K 1024 and K 2048 that go to the four-warp
+    kernel.
+  - `4096x1024` with the four-warp kernel is not stable. The two readings of `T_ef`
+    differ by 6.3 %, 15.09 us and 14.14 us; the stock harness read 15.13 us in
+    `shapes/` and 14.30 us here, `T*` 15.02 us and 14.09 us, while `T_ref` read
+    15.36 us and 15.35 us. Nothing is said on that pair. On the other sixty the two
+    readings of `T_ef` differ by at most 0.7 %.
+  - `per_model.py` sums the sweep per model, over QKV, O, Down and `lm_head` on the
+    kernel the engine gives each, by the rule of `artifacts/stage_b_dispatch/README.md`
+    (`per_model.txt`). Against the stock harness `T_ef` is 2.7 % to 6.9 % faster on the
+    1.7B, 4B, 8B, 14B and 32B models, and on the 0.6B 0.9 % with the first reading of
+    `4096x1024` and 3.3 % with the second. Against `T*` it is 2.8 % faster on the 4B,
+    within 0.3 % on the 1.7B, 8B, 14B and 32B, and on the 0.6B 2.9 % slower with the
+    first reading and 0.3 % with the second.
+
 ```bash
 python3 artifacts/stage_c/tstar_hardening/harden.py --out-dir artifacts/stage_c/tstar_hardening/run
 python3 artifacts/stage_c/tstar_hardening/shapes.py --out-dir artifacts/stage_c/tstar_hardening/shapes
 python3 artifacts/stage_c/tstar_hardening/which_gene.py --out-dir artifacts/stage_c/tstar_hardening/which_gene
+python3 artifacts/stage_c/tstar_hardening/harden_t_ef.py --out-dir artifacts/stage_c/tstar_hardening/run_t_ef
+python3 artifacts/stage_c/tstar_hardening/per_model.py
 ```
