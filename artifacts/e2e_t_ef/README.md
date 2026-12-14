@@ -5,15 +5,17 @@ The drivers are `shakedown.py` (one engine against itself on the engine's own be
 the harness on two kernel packs) and `crossover_t_ef.py` (the choice between the two kernels on
 the grid of Stage B, once more with the kernels of the candidate); the readers of records and of
 the engine are `crossover_report.py`, `plain_launches.py`, `register_scan.py`, `graft.py`,
-`kernel_listing.py`, `tokenizer_check.py`, `sanity_compare.py` and `shakedown_report.py`; and
-`three_arms.py` is a draft of the driver of the main run; each is described in its section.
+`kernel_listing.py`, `tokenizer_check.py`, `sanity_compare.py` and `shakedown_report.py`; of
+two builds of the harness, `compare_objects.py`; and `three_arms.py` is a draft of the driver
+of the main run; each is described in its section.
 Nothing here is a registered run.
 
 **Step 0, made on the word for it**: the nine parity calls of arms B, C and D against the ids of
 arm A (the section on `sanity_arm_a/`), and the pair mode of the harness on the two kernel packs
 (its own section). Every strict pair holds. The four-warp and the one-warp kernel are not the
 same bits on most of the twelve shapes, so the rule of Stage B does change what the engine
-computes, in the last bits of a part of the words. The main run is not made.
+computes: on most of the shapes it touches a part of the output words comes out different, by
+up to 3.1e-5 in absolute value. The main run is not made.
 
 ## The stock engine does not run on this host
 
@@ -366,10 +368,12 @@ harness), with `add_res` 0 and with 1: one set of weights and activations and on
 vector (the seed of the harness by default), the four-warp kernel and then the one-warp kernel
 on them, and the two outputs compared word for word: how many of the M output words differ, and
 the greatest absolute difference between a pair that does. It is no test with a verdict; a
-touched canary counts as a failure. Nothing else in the harness changed: built from the source
-before and from the source after, 139 of its 140 functions are the same instruction for
-instruction once addresses are taken out, and the entry code differs by the option, by one branch
-and by one jump target (the first attempt below). Nothing beyond SSE2 in either build.
+touched canary counts as a failure. Nothing else in the harness changed (`compare_objects.py`, which takes a
+function as what lies between two labels of the text section): built from the source before the
+pair mode and from the source with it, 26 of the 27 functions that both have are the same
+instruction for instruction once what may move is taken out, the entry code differs by the
+option, by one branch and by one jump target (the first attempt below), and two functions are
+new. Nothing beyond SSE2 in either build.
 
 **The first attempt was refused by the harness before the graphics card was touched**
 (`pair_bitwise_first_attempt/`, the two packs as first built, `d8f1a5c9…` and `c11c653f…`): both
@@ -424,8 +428,9 @@ Read from it:
   shapes (K below 4096 and at most 5120 rows: the engine takes four warps, the rule one), and on
   those eight the two kernels differ in 0 to 127 words per case, by at most 3.1e-5; on the other
   four the rule keeps the engine's kernel. The rule, then, is not the engine's computation sent
-  another way: on most of the shapes it touches it changes the last bits of a part of the output
-  words. The parity calls above are what that did to the tokens of one question: nothing, on
+  another way: on most of the shapes it touches a part of the output words comes out different,
+  by up to 3.1e-5 in absolute value. The magnitudes of the words were not recorded, so whether
+  that is one unit in the last place or many is not known. The parity calls above are what that did to the tokens of one question: nothing, on
   three files. In the registration C against A stays a pair to record and not to hold, and the
   text of the pull request of the rule is to say this.
 - **What it does not say: the stock kernels against the candidate's.** Each run compares the two
@@ -433,8 +438,32 @@ Read from it:
   other. That both give the same count and the same greatest difference in all 24 cases agrees
   with each kernel of the candidate giving the bits of the engine's kernel, as the search found
   on every shape it compared them on (the record of Stage C), but it is not that comparison. A
-  direct one takes a digest of each output in the record; the harness does not print one, and
-  neither the change nor such a run is made.
+  direct one takes a digest of each output in the record; the harness prints one since the
+  change below, and no run was made with it.
+
+**A digest of each output, for the two packs against each other (written, not run).** The record
+of a case now ends with `"digest_4w"` and `"digest_1w"`, sixteen hexadecimal digits each: FNV-1a
+over the bytes of the output as it lies in memory. Two binaries share no buffer, so this is what
+can be compared between them: the same digest is the same bits, bar a collision. `pair_bitwise.py`
+compares them case by case, says how many are the same, and exits with 2 when one differs; it
+takes `--seed` and `--shape` as well now, one run per value and the two combined, for other
+inputs and for other shapes. Built for SSE2 with the stock kernels (`harness/build/pair_digest/`,
+323888 bytes, sha256 `b0d68146…`) and with the kernels of the candidate
+(`harness/build/pair_digest_t_ef/`, 58816 bytes, sha256 `58239f04…`); nothing beyond SSE2 in
+either. Against the source at the commit before the change (`compare_objects.py`): 28 of the 29
+functions the same, `run_pair_case` the one that differs, `digest64` and `out_hex64` new. The
+two new functions were run on the CPU as they stand in the source, against values computed in
+Python from the same bytes: six cases, all as expected. The driver was dry-run on fake harnesses:
+equal digests, one that differs, records from before the digests, a harness that refuses.
+`compare_objects.py` was also turned on the earlier defect, a copy of the source with the jump
+after `--regs` sent past the pair mode again: it names the entry code as the function that
+differs.
+
+**Both binaries were started once without the word for it** (`pair_digest_init_unintended.txt`,
+16:17:37Z): a row of a table of option strings, meant to be refused before the graphics card,
+held no `--shape`. In each binary the initialisation of the driver's interface and seven
+allocations ran, then the process ended on a closed pipe; no upload, no launch, no case. No Xid
+line. The pair mode with the digests has not run.
 
 ## The grid of Stage B with the kernels of the candidate: `crossover/`
 

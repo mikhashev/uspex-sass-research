@@ -1,0 +1,11 @@
+An initialisation of the two harness binaries that print the digests, made without the word for it.
+
+At 16:17:37 UTC a table of option strings was run to see, without the GPU, where the harness refuses each of them. Every row held `--shape` with no value, which the harness refuses before the graphics card is touched, but one row did not, and it started both binaries: the pack of the stock kernels and the pack of the candidate's (harness/build/pair_digest/ and harness/build/pair_digest_t_ef/). The output was cut after 70 bytes, so each process ended on the closed pipe while printing its init line. By the code of the init, what had run in each binary: the initialisation of the driver's interface and seven allocations; no upload, no launch, no case of the pair mode. No harness process was left, and nothing was being measured on the node at the time.
+
+The kernel log of it, the journal's prefix removed, the times in UTC:
+
+16:17:37.391 NVRM: GPU0 _kchannelAllocOrDescribeInstMem: Client must allocate USERD
+16:17:37.392 NVRM: GPU0 nvAssertOkFailedNoLog: Assertion failed: Invalid argument to call [NV_ERR_INVALID_ARGUMENT] (0x0000001F) returned from _kchannelAllocOrDescribeInstMem(pKernelChannel, pChannelGpfifoParams) @ kernel_channel.c:899
+16:17:37.494 NVRM: GPU0 _kchannelAllocOrDescribeInstMem: Client must allocate USERD
+16:17:37.494 NVRM: GPU0 nvAssertOkFailedNoLog: Assertion failed: Invalid argument to call [NV_ERR_INVALID_ARGUMENT] (0x0000001F) returned from _kchannelAllocOrDescribeInstMem(pKernelChannel, pChannelGpfifoParams) @ kernel_channel.c:899
+Lines with Xid in them: 0.
