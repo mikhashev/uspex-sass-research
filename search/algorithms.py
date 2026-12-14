@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 import random
 
 from search.evaluator import BudgetedEvaluator, EvalResult
@@ -15,6 +15,27 @@ from search.genome import (
     mutate_genome,
     sample_random_genome,
 )
+
+
+def default_start_genome(allowed_pipelines: tuple[str, ...] = PIPELINE_MODES) -> Genome:
+    """Return the common starting genome (T_ref) strictly inside allowed_pipelines."""
+    pool = allowed_pipelines or PIPELINE_MODES
+    base = Genome.baseline()
+    if base.pipeline_mode in pool:
+        return base
+    return replace(base, pipeline_mode=pool[0])
+
+
+def _evaluate_start(
+    evaluator: BudgetedEvaluator, allowed_pipelines: tuple[str, ...]
+) -> tuple[Individual, bool]:
+    """Evaluate the common T_ref starting genome as the first billed evaluation."""
+    start_g = default_start_genome(allowed_pipelines)
+    res = evaluator.evaluate(start_g, is_relaxation=False)
+    if res is not None and res.status == "ok" and res.elapsed_us is not None:
+        return Individual(start_g, res), True
+    fallback = EvalResult(start_g.key(), "", "rejected_error", "start_failed", None, None, False, 0.0, 0.0)
+    return Individual(start_g, fallback), False
 
 
 @dataclass(frozen=True)
@@ -65,13 +86,15 @@ def run_random_search(
     evaluator: BudgetedEvaluator,
     rng: random.Random,
     *,
-    baseline_res: EvalResult,
+    baseline_res: EvalResult | None = None,
     allowed_pipelines: tuple[str, ...] = PIPELINE_MODES,
 ) -> SearchOutcome:
     """Uniform random search over the statically valid genome space under fixed budget."""
-    best = Individual(Genome.baseline(), baseline_res)
+    del baseline_res
+    pool = allowed_pipelines or PIPELINE_MODES
+    best, _ = _evaluate_start(evaluator, pool)
     while evaluator.remaining > 0:
-        cand = sample_random_genome(rng, allowed_pipelines=allowed_pipelines)
+        cand = sample_random_genome(rng, allowed_pipelines=pool)
         res = evaluator.evaluate(cand, is_relaxation=False)
         if res is None:
             break
@@ -84,16 +107,24 @@ def run_local_search(
     evaluator: BudgetedEvaluator,
     rng: random.Random,
     *,
-    baseline_res: EvalResult,
+    baseline_res: EvalResult | None = None,
     allowed_pipelines: tuple[str, ...] = PIPELINE_MODES,
 ) -> SearchOutcome:
     """Greedy hill climbing with random restarts when a local neighborhood stalls."""
-    global_best = Individual(Genome.baseline(), baseline_res)
+    del baseline_res
+    pool = allowed_pipelines or PIPELINE_MODES
+    global_best, start_ok = _evaluate_start(evaluator, pool)
     current = global_best
+    if not start_ok and evaluator.remaining > 0:
+        cand = sample_random_genome(rng, allowed_pipelines=pool)
+        res = evaluator.evaluate(cand, is_relaxation=False)
+        if res is not None and res.status == "ok" and res.elapsed_us is not None:
+            current = Individual(cand, res)
+            global_best = current
     while evaluator.remaining > 0:
         neighbors = local_relaxation_neighbors(current.genome, rng, max_neighbors=8)
         for _ in range(4):
-            neighbors.append(mutate_genome(current.genome, rng, allowed_pipelines=allowed_pipelines))
+            neighbors.append(mutate_genome(current.genome, rng, allowed_pipelines=pool))
         rng.shuffle(neighbors)
 
         improved = False
@@ -111,8 +142,8 @@ def run_local_search(
                 break
 
         if not improved and evaluator.remaining > 0:
-            # Random restart across remaining pipeline modes or random valid sample.
-            restart_g = sample_random_genome(rng, allowed_pipelines=allowed_pipelines)
+            # Random restart strictly within allowed_pipelines.
+            restart_g = sample_random_genome(rng, allowed_pipelines=pool)
             res = evaluator.evaluate(restart_g, is_relaxation=False)
             if res is None:
                 break
@@ -177,7 +208,7 @@ def run_uspex_search(
     evaluator: BudgetedEvaluator,
     rng: random.Random,
     *,
-    baseline_res: EvalResult,
+    baseline_res: EvalResult | None = None,
     allowed_pipelines: tuple[str, ...] = PIPELINE_MODES,
     pop_size: int = 8,
     elite_k: int = 2,
@@ -185,12 +216,14 @@ def run_uspex_search(
     min_distance: float = 0.12,
 ) -> SearchOutcome:
     """USPEX-style search: diverse init, bounded relaxation, elitism, niching, DAG crossover."""
+    del baseline_res
     pool = allowed_pipelines or PIPELINE_MODES
-    population: list[Individual] = [Individual(Genome.baseline(), baseline_res)]
-    best = population[0]
+    start_ind, start_ok = _evaluate_start(evaluator, pool)
+    population: list[Individual] = [start_ind] if start_ok else []
+    best = start_ind
 
     # Stratified initial population covering allowed pipeline modes.
-    idx = 0
+    idx = 1 if start_ok else 0
     while len(population) < pop_size and evaluator.remaining > 0:
         pm = pool[idx % len(pool)]
         idx += 1
@@ -204,7 +237,7 @@ def run_uspex_search(
             if ind.latency < best.latency:
                 best = ind
 
-    while evaluator.remaining > 0:
+    while evaluator.remaining > 0 and population:
         parents = _niching_select(population, max(2, min(pop_size // 2, len(population))), min_distance)
         elites = sorted(population, key=lambda x: x.latency)[:elite_k]
         next_gen: list[Individual] = list(elites)

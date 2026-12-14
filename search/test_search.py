@@ -47,6 +47,8 @@ from search.emitter import (  # noqa: E402
 )
 from search.evaluator import BudgetedEvaluator, DeviceFaultError, GpuHarnessBackend, MockBackend  # noqa: E402
 from dataclasses import replace  # noqa: E402
+import io  # noqa: E402
+from unittest import mock  # noqa: E402
 from search.genome import (  # noqa: E402
     LOAD_PLACEMENTS,
     PIPELINE_MODES,
@@ -60,6 +62,8 @@ from search.genome import (  # noqa: E402
     repair_stalls,
     sample_random_genome,
 )
+from search.algorithms import default_start_genome  # noqa: E402
+from search.evaluator import EvalResult  # noqa: E402
 from search.run_search import main as run_search_main  # noqa: E402
 
 
@@ -181,6 +185,7 @@ class SearchOfflineTests(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as tmp:
             tmp_dir = Path(tmp)
+            assembled: list[tuple[int, Genome, dict[str, bytes]]] = []
             for idx, g in enumerate(test_genomes):
                 _, k1, k4 = render_candidate_asm(g, sm120=False)
                 self.assertEqual(verify_ir_static(k1, sm120=False), [])
@@ -194,9 +199,12 @@ class SearchOfflineTests(unittest.TestCase):
                 self.assertTrue(ok, f"idx={idx} {g.pipeline_mode}: {reason}")
                 self.assertTrue(sha)
                 assert slices is not None
+                assembled.append((idx, g, slices))
 
-                if nvdisasm is None:
-                    continue
+            if nvdisasm is None:
+                self.skipTest("nvdisasm not found on PATH; static IR and NASM assembly checks passed")
+
+            for idx, g, slices in assembled:
                 for kn in ("k_matvec_q4_k_q8_1", "k_matvec_q4_k_q8_1_4w"):
                     raw = slices[kn]
                     bin_p = tmp_dir / f"{kn}_{idx}.bin"
@@ -324,6 +332,7 @@ class SearchOfflineTests(unittest.TestCase):
         ]
         with tempfile.TemporaryDirectory() as tmp:
             tmp_dir = Path(tmp)
+            assembled: list[tuple[int, str, str, dict[str, bytes]]] = []
             for idx, (wc, xc) in enumerate(pairs):
                 g = replace(Genome.baseline(), pipeline_mode="wx_xds_pp", w_cache_policy=wc, x_cache_policy=xc)
                 _, k1, k4 = render_candidate_asm(g, sm120=False)
@@ -332,8 +341,12 @@ class SearchOfflineTests(unittest.TestCase):
                 ok, _, slices, _, reason = assemble_candidate(g, tmp_dir, sm120=False)
                 self.assertTrue(ok, f"{wc}/{xc}: {reason}")
                 assert slices is not None
-                if nvdisasm is None:
-                    continue
+                assembled.append((idx, wc, xc, slices))
+
+            if nvdisasm is None:
+                self.skipTest("nvdisasm not found on PATH; static IR and NASM assembly checks passed")
+
+            for idx, wc, xc, slices in assembled:
                 for kn in ("k_matvec_q4_k_q8_1", "k_matvec_q4_k_q8_1_4w"):
                     raw = slices[kn]
                     bin_p = tmp_dir / f"cache_{idx}_{kn}.bin"
@@ -358,6 +371,7 @@ class SearchOfflineTests(unittest.TestCase):
         combos = [(u, lp) for u in UNROLL_PTR_STRIDES for lp in LOAD_PLACEMENTS]
         with tempfile.TemporaryDirectory() as tmp:
             tmp_dir = Path(tmp)
+            assembled: list[tuple[int, str, dict[str, bytes]]] = []
             for idx, (u, lp) in enumerate(combos):
                 pm = "wx_xds_pp" if idx % 2 == 0 else "wx_xds_pp_split"
                 g = replace(
@@ -378,8 +392,12 @@ class SearchOfflineTests(unittest.TestCase):
                 ok, _, slices, _, reason = assemble_candidate(g, tmp_dir, sm120=False)
                 self.assertTrue(ok, f"u={u}, lp={lp}: {reason}")
                 assert slices is not None
-                if nvdisasm is None:
-                    continue
+                assembled.append((u, lp, slices))
+
+            if nvdisasm is None:
+                self.skipTest("nvdisasm not found on PATH; static IR and NASM assembly checks passed")
+
+            for u, lp, slices in assembled:
                 for kn in ("k_matvec_q4_k_q8_1", "k_matvec_q4_k_q8_1_4w"):
                     raw = slices[kn]
                     bin_p = tmp_dir / f"unroll_{u}_{lp}_{kn}.bin"
@@ -501,6 +519,204 @@ class SearchOfflineTests(unittest.TestCase):
                 check=False,
             )
             self.assertEqual(nres.returncode, 0, nres.stderr)
+
+    def test_common_start_tref_and_no_out_of_space_leak(self) -> None:
+        allowed = ("wx_xds_pp", "wx_xds_pp_split")
+        expected_tref = default_start_genome(allowed)
+        self.assertEqual(expected_tref.pipeline_mode, "wx_xds_pp")
+        self.assertEqual(expected_tref.w_cache_policy, "plain")
+        self.assertEqual(expected_tref.x_cache_policy, "plain")
+        self.assertEqual(expected_tref.unroll_ptr_stride, 1)
+        self.assertEqual(expected_tref.load_placement, "burst_top")
+
+        base_backend = MockBackend(M=5120, K=25600, variant="4w", seed=101)
+        base_res = base_backend.evaluate(Genome.baseline())
+        assert base_res.elapsed_us is not None
+
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_dir = Path(tmp)
+            for name, fn in (("random", run_random_search), ("local", run_local_search), ("uspex", run_uspex_search)):
+                trace_path = tmp_dir / f"{name}.jsonl"
+                ev = BudgetedEvaluator(
+                    MockBackend(seed=101),
+                    budget=24,
+                    baseline_us=base_res.elapsed_us,
+                    method=name,
+                    seed=101,
+                    trace_path=trace_path,
+                )
+                out = fn(ev, random.Random(101), baseline_res=base_res, allowed_pipelines=allowed)
+                self.assertIn(out.best_genome.pipeline_mode, allowed)
+                rows = [json.loads(line) for line in trace_path.read_text(encoding="utf-8").splitlines()]
+                self.assertGreater(len(rows), 0)
+                self.assertEqual(rows[0]["genome"], expected_tref.to_dict())
+                for row in rows:
+                    self.assertIn(row["genome"]["pipeline_mode"], allowed, f"{name} leaked out-of-space pipeline")
+
+    def test_run_search_seed_outer_rotation_refusals_and_run_log(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_dir = Path(tmp)
+            out_dir = tmp_dir / "rot_run"
+            with mock.patch("sys.stdout", new=io.StringIO()):
+                rc = run_search_main(
+                    [
+                        "--mode",
+                        "mock",
+                        "--methods",
+                        "random,local,uspex",
+                        "--seeds",
+                        "101,202,303",
+                        "--pipelines",
+                        "wx_xds_pp,wx_xds_pp_split",
+                        "--budget",
+                        "6",
+                        "--out-dir",
+                        str(out_dir),
+                    ]
+                )
+            self.assertEqual(rc, 0)
+            summary = json.loads((out_dir / "summary.json").read_text(encoding="utf-8"))
+            self.assertEqual(
+                [(r["seed"], r["method"]) for r in summary["run_order"]],
+                [
+                    (101, "random"),
+                    (101, "local"),
+                    (101, "uspex"),
+                    (202, "local"),
+                    (202, "uspex"),
+                    (202, "random"),
+                    (303, "uspex"),
+                    (303, "random"),
+                    (303, "local"),
+                ],
+            )
+            log_bytes = (out_dir / "run.log").read_bytes()
+            self.assertNotIn(b"\r\n", log_bytes)
+            log_text = log_bytes.decode("utf-8")
+            self.assertIn("cmd: --mode mock", log_text)
+            self.assertIn("utc_start:", log_text)
+            self.assertIn("--- output ---", log_text)
+            self.assertIn("[RUN_OK] seed=202 method=local rot=1", log_text)
+            self.assertIn("utc_end:", log_text)
+            self.assertIn("exit_code: 0", log_text)
+
+            # Refusal on existing out_dir without --overwrite.
+            with self.assertRaises(FileExistsError):
+                run_search_main(["--mode", "mock", "--budget", "4", "--out-dir", str(out_dir)])
+
+            # Refusal on invalid --pipelines must leave no output folder behind.
+            bad_dir = tmp_dir / "should_not_exist"
+            with self.assertRaises(ValueError):
+                run_search_main(["--mode", "mock", "--pipelines", "nope", "--out-dir", str(bad_dir)])
+            self.assertFalse(bad_dir.exists())
+
+            # Failure after out_dir creation still closes run.log with exit_code: 1 and utc_end.
+            fail_dir = tmp_dir / "fail_run"
+
+            class _FailBaseBackend:
+                def evaluate(self, genome, **kwargs):
+                    del genome, kwargs
+                    return EvalResult("k", "", "rejected_error", "forced_fail", None, None, False, 1.0, 0.0)
+
+            with (
+                mock.patch("search.run_search._build_backend", return_value=_FailBaseBackend()),
+                mock.patch("sys.stderr", new=io.StringIO()),
+            ):
+                with self.assertRaises(RuntimeError):
+                    run_search_main(["--mode", "mock", "--budget", "4", "--out-dir", str(fail_dir)])
+            fail_log = (fail_dir / "run.log").read_text(encoding="utf-8")
+            self.assertIn("RuntimeError: Baseline failed correctness gate", fail_log)
+            self.assertIn("utc_end:", fail_log)
+            self.assertIn("exit_code: 1", fail_log)
+
+    def test_run_search_device_fault_retry_and_exclusion(self) -> None:
+        real_mock = MockBackend(M=5120, K=25600, variant="4w", seed=101)
+        counts: dict[str, int] = {"n": 0}
+
+        class _SequencedBackend:
+            def __init__(self, idx: int) -> None:
+                self.idx = idx
+
+            def evaluate(self, genome, **kwargs):
+                del kwargs
+                # Call 0: baseline check; Call 1: random attempt 1 (fault);
+                # Call 2: random attempt 2 (succeeds); Call 3 & 4: local attempt 1 & 2 (fault);
+                # Call 5: uspex attempt 1 (succeeds).
+                if self.idx == 1:
+                    raise DeviceFaultError("transient_nvrm")
+                if self.idx in (3, 4):
+                    raise DeviceFaultError("persistent_nvrm")
+                return real_mock.evaluate(genome)
+
+        def _fake_build(args, M, K, seed_offset):
+            del args, M, K, seed_offset
+            idx = counts["n"]
+            counts["n"] += 1
+            return _SequencedBackend(idx)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            out_dir = Path(tmp) / "fault_run"
+            with (
+                mock.patch("search.run_search._build_backend", side_effect=_fake_build),
+                mock.patch("sys.stdout", new=io.StringIO()),
+                mock.patch("sys.stderr", new=io.StringIO()),
+            ):
+                rc = run_search_main(
+                    [
+                        "--mode",
+                        "mock",
+                        "--methods",
+                        "random,local,uspex",
+                        "--seeds",
+                        "101",
+                        "--pipelines",
+                        "wx_xds_pp,wx_xds_pp_split",
+                        "--budget",
+                        "4",
+                        "--out-dir",
+                        str(out_dir),
+                    ]
+                )
+            self.assertEqual(rc, 0)
+            summary = json.loads((out_dir / "summary.json").read_text(encoding="utf-8"))
+            self.assertEqual(summary["excluded_count"], 1)
+            self.assertEqual(summary["excluded_runs"][0]["method"], "local")
+            self.assertEqual(summary["excluded_runs"][0]["seed"], 101)
+            self.assertEqual({r["method"] for r in summary["runs"]}, {"random", "uspex"})
+            self.assertTrue((out_dir / "random_seed101_abort1.jsonl").is_file())
+            self.assertTrue((out_dir / "local_seed101_abort1.jsonl").is_file())
+            self.assertTrue((out_dir / "local_seed101_abort2.jsonl").is_file())
+            log_text = (out_dir / "run.log").read_text(encoding="utf-8")
+            self.assertIn("attempt=1/2 retrying", log_text)
+            self.assertIn("attempt=2/2 excluding run", log_text)
+
+    def test_verify_multiseed_passes_target_shape(self) -> None:
+        backend = GpuHarnessBackend.__new__(GpuHarnessBackend)
+        backend.M, backend.K = 5120, 25600
+        backend.harness_dir = REPO_ROOT / "harness"
+        backend.build_dir = backend.harness_dir / "build"
+        backend._has_seed_flag = True
+        backend._has_shape_flag = True
+
+        seen_cmds: list[list[str]] = []
+
+        def _fake_run(cmd, **kwargs):
+            del kwargs
+            seen_cmds.append(list(cmd))
+            stdout = json.dumps({"kind": "parity", "name": "shape", "pass": True, "canary_ok": True}) + "\n"
+            return subprocess.CompletedProcess(cmd, 0, stdout=stdout, stderr="")
+
+        with (
+            mock.patch("search.evaluator.assemble_candidate", return_value=(True, Path("cand.o"), {}, "abc", "ok")),
+            mock.patch.object(backend, "_link_executable", return_value=(True, "", 1.0)),
+            mock.patch("search.evaluator.subprocess.run", side_effect=_fake_run),
+        ):
+            ok, reason = backend.verify_multiseed(Genome.baseline(), seeds=(101, 202, 303))
+
+        self.assertTrue(ok, reason)
+        self.assertEqual(len(seen_cmds), 3)
+        for seed, cmd in zip((101, 202, 303), seen_cmds):
+            self.assertEqual(cmd[1:], ["--test-only", "--seed", str(seed), "--shape", "5120", "25600"])
 
 
 if __name__ == "__main__":

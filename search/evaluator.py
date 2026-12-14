@@ -426,8 +426,10 @@ class GpuHarnessBackend:
                 cmd = [str(exe_path), "--test-only"]
                 if self._has_seed_flag:
                     cmd.extend(["--seed", str(pseed)])
+                if self._has_shape_flag:
+                    cmd.extend(["--shape", str(self.M), str(self.K)])
                 try:
-                    t_res = subprocess.run(cmd, capture_output=True, text=True, timeout=20, check=False)
+                    t_res = subprocess.run(cmd, capture_output=True, text=True, timeout=60, check=False)
                 except subprocess.TimeoutExpired as exc:
                     raise DeviceFaultError(f"Multiseed verify timeout on seed={pseed}") from exc
                 rows = self._parse_ndjson(t_res.stdout)
