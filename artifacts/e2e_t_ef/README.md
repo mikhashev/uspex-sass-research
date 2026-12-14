@@ -284,11 +284,12 @@ without `SASS_SM120`, the new rule is also in the `nvidia-ad10x` target (SM89), 
 the same file, and the Linux binary detects Ada at run time; there the rule was not measured. The
 first record said the one-warp kernel served four rows; it serves one: a block of 128 threads takes
 four rows, one per warp, and the record is corrected. After the pull request was opened its
-reviewer asked that cards not measured keep the previous choice; the same record holds, as a
-proposal not in the pull request, the rule behind a define off by default
-(`arms/dispatch_pr_opt_in.diff`: with the define off every built file is the same bytes as main,
-with it on the object is the one checked), and the grid of the two kernels as a table for a
-comment on the pull request (`arms/dispatch_pr_grid_table.md`, not posted).
+reviewer asked that cards not measured keep the previous choice, and the pull request took the
+rule behind a define off by default, `-DQ4K_DISPATCH_BY_K`: its head was checked the same way,
+without the define every built file is the same bytes as main, with it the dispatcher's object is
+the one checked before. `arms/dispatch_pr_opt_in.diff` is the proposal that preceded it, under
+another name of the define; `arms/dispatch_pr_grid_table.md` the grid of the two kernels as a
+table, of which the comment on the pull request has every cell the same.
 
 ## The main run, first start: `main_run_first_start/`
 

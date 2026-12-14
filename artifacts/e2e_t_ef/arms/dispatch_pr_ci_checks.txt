@@ -162,3 +162,25 @@ dispatch_pr_grid_table.md is the grid of the two kernels as a table for a commen
 request, made from crossover/stock.json: per cell the two medians, the faster kernel, and how far
 behind it each rule leaves the cell, in percent of the faster kernel's time, the figures of the
 pull request's text (mean and worst cell the same to the second decimal). Not posted.
+
+9. The pull request as it stands: the rule behind a define
+----------------------------------------------------------
+On the decision that cards not measured keep the previous choice, the pull request was made
+opt-in: its head ae8b4d6, on 80a76a9, the rule under %ifdef Q4K_DISPATCH_BY_K and the engine's
+comparison in %else; no guard for SM120, since a build that takes the define takes the rule on
+whatever architecture it is built for. Ten lines of gpu_model.asm and the sentence of
+ENGINEERING.md. The define is named otherwise than in the proposal of section 8, which it
+supersedes.
+
+Fetched read-only and built from clean (ci_steps.sh), without the define: every built file is the
+same bytes as main, 75 of 75 on the default target, 75 of 75 on SM120, 17 of 17 on SM70, 32 of 32
+of the SSE2 build, 64 of 64 of bare metal; the exit codes those of section 4. gpu_model.o assembled
+by hand without the define: the same bytes as main in all four flavours. With the define, in the
+default and the SSE2 build: the same bytes as the object of the first revision, the one of sections
+2 and 7. So the checks of sections 1 to 5 and the end-to-end check of arm C stand for a build with
+the define.
+
+The grid of the two kernels is a comment on the pull request: ninety cells, the two medians in
+microseconds to two decimals, the kernel each rule takes, and how far behind the faster one it
+leaves the cell, in percent of the faster kernel's time. Every cell was set against
+crossover/stock.json: the same.
