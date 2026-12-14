@@ -1,13 +1,18 @@
 #!/usr/bin/env python3
 """The token ids of other engines against the stock engine's, call by call and model by model.
 
-Reads the `summary.json` of folders written by `sanity.py`: the first is the reference (the
-stock engine), the others are compared with it. For each model and each other engine: whether
-the generated ids are the reference's, the first position at which they differ, and how many
-tokens it has more than the reference. Calls that did not exit 0 are named and count as not
-equal. Nothing is judged beyond that: where the ids differ, the reason is not in these records.
+Reads the `summary.json` of folders written by `sanity.py`: the reference is the stock engine,
+`A`; the others are named engines compared with it. For each model and engine: whether the
+generated ids are the reference's, the first position at which they differ, and how many tokens
+it has more than the reference. Calls that did not exit 0 count as not equal. On top of that the
+criteria agreed on before the calls: pairs that must be equal token for token (`--strict`), and
+pairs for which the length of the common prefix is only recorded (`--recorded`). Without
+arguments the pairs are the ones of the arms of the end-to-end check: B against A, and D against
+C, strict; C against A, and D against B, recorded. Where ids differ, the reason is not in these
+records.
 
-Usage: sanity_compare.py --reference <dir> --other <dir> [--other <dir> ...] [--out <file>]
+Usage: sanity_compare.py --reference <dir of A> --engine B=<dir> --engine C=<dir> [--engine D=<dir>]
+                         [--strict B:A ...] [--recorded C:A ...] [--out <file>]
 """
 
 from __future__ import annotations
@@ -30,38 +35,63 @@ def difference(a: list[int], b: list[int]) -> dict:
     return {"first_difference": first, "tokens_more": len(a) - len(b)}
 
 
+def generated(rows: list[dict], model: str) -> tuple[int, list[int]]:
+    """The exit code of the engine's call on a model and the ids it generated."""
+    row = next(r for r in rows if r["model"] == model)
+    return row["returncode"], row["token_ids"].get("Gen token IDs", [[]])[0]
+
+
+def head(summary: dict) -> str:
+    h = summary["engine_checkout_head"]
+    return h[:7] if len(h) == 40 else h
+
+
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
     ref_summary, ref_rows = load(args.reference)
-    engines = {args.reference.name: (ref_summary, ref_rows)}
-    for folder in args.other:
-        engines[folder.name] = load(folder)
-    head = lambda s: s['engine_checkout_head'][:7] if len(s['engine_checkout_head']) == 40 else s['engine_checkout_head']  # noqa: E731
-    out = [f"reference: {args.reference.name}, engine {ref_summary['engine']['sha256'][:16]}, checkout {head(ref_summary)}, "
+    engines = {"A": (args.reference.name, ref_summary, ref_rows)}
+    for value in args.engine:
+        name, _, folder = value.partition("=")
+        engines[name] = (Path(folder).name, *load(Path(folder)))
+    others = [name for name in engines if name != "A"]
+    strict = args.strict or ["B:A"] + (["D:C"] if "D" in engines else [])
+    recorded = args.recorded or ["C:A"] + (["D:B"] if "D" in engines else [])
+    out = [f"reference: A = {args.reference.name}, engine {ref_summary['engine']['sha256'][:16]}, checkout {head(ref_summary)}, "
            f"prompt {ref_summary['setting']['prompt']!r}, -n {ref_summary['setting']['n']}, seed {ref_summary['setting']['seed']}"]
     all_equal = True
     for model in ref_summary["models"]:
         out.append(f"== {model}")
-        for name, (summary, rows) in engines.items():
+        ref_exit, ref_ids = generated(ref_rows, model)
+        for name in others:
+            folder, summary, rows = engines[name]
             if summary["setting"] != ref_summary["setting"]:
-                out.append(f"   {name}: the setting differs from the reference's ({summary['setting']}); not compared.")
+                out.append(f"   {name} ({folder}): the setting differs from the reference's ({summary['setting']}); not compared.")
                 all_equal = False
                 continue
-            row = next((r for r in rows if r["model"] == model), None)
-            if row is None:
-                out.append(f"   {name}: no call for this model.")
-                all_equal = False
-                continue
-            ids = row["token_ids"].get("Gen token IDs", [[]])[0]
-            ref_ids = next(r for r in ref_rows if r["model"] == model)["token_ids"].get("Gen token IDs", [[]])[0]
-            same = row["returncode"] == 0 and ids == ref_ids
-            all_equal &= same
-            how = "the same ids" if same else ("exit " + str(row["returncode"]) if row["returncode"] != 0 else
-                   f"DIFFERENT: first difference at token {difference(ids, ref_ids)['first_difference']}, "
-                   f"{difference(ids, ref_ids)['tokens_more']:+d} tokens against the reference")
-            out.append(f"   {name:24} engine {summary['engine']['sha256'][:12]}, checkout {head(summary)}: "
-                       f"{len(ids)} tokens, {how}")
-    out.append("every other engine gives the reference's ids on every model: " + str(all_equal))
+            code, ids = generated(rows, model)
+            same = code == 0 and ref_exit == 0 and ids == ref_ids
+            d = difference(ids, ref_ids)
+            how = "the same ids as A" if same else (f"exit {code}" if code != 0 else
+                   f"DIFFERENT from A: first difference at token {d['first_difference']}, {d['tokens_more']:+d} tokens against A")
+            out.append(f"   {name} ({folder}): engine {summary['engine']['sha256'][:12]}, checkout {head(summary)}: {len(ids)} tokens, {how}")
+        for kind, pairs in (("strict", strict), ("recorded", recorded)):
+            for pair in pairs:
+                arm, _, against = pair.partition(":")
+                if arm not in engines or against not in engines:
+                    out.append(f"   {kind} {arm} against {against}: no such engine here.")
+                    all_equal = False
+                    continue
+                (exit_a, ids_a), (exit_b, ids_b) = generated(engines[arm][2], model), generated(engines[against][2], model)
+                d = difference(ids_a, ids_b)
+                if kind == "strict":
+                    equal = exit_a == 0 and exit_b == 0 and ids_a == ids_b
+                    all_equal &= equal
+                    out.append(f"   strict   {arm} == {against}: {'yes' if equal else 'NO'}"
+                               + ("" if equal else f" (first difference at token {d['first_difference']}, {d['tokens_more']:+d} tokens)"))
+                else:
+                    common = d["first_difference"] if d["first_difference"] is not None else min(len(ids_a), len(ids_b))
+                    out.append(f"   recorded {arm} against {against}: common prefix {common} tokens ({len(ids_a)} against {len(ids_b)}); exits {exit_a}, {exit_b}")
+    out.append("every strict pair gives the same ids on every model: " + str(all_equal))
     text = "\n".join(out) + "\n"
     if args.out:
         args.out.write_text(text, encoding="utf-8")
@@ -71,8 +101,10 @@ def main(argv: list[str] | None = None) -> int:
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    p.add_argument("--reference", type=Path, required=True)
-    p.add_argument("--other", type=Path, action="append", default=[])
+    p.add_argument("--reference", type=Path, required=True, help="the folder of the stock engine, A")
+    p.add_argument("--engine", action="append", default=[], metavar="NAME=DIR", help="another engine: B=..., C=..., D=...")
+    p.add_argument("--strict", action="append", default=[], metavar="ARM:AGAINST", help="a pair that must give the same ids")
+    p.add_argument("--recorded", action="append", default=[], metavar="ARM:AGAINST", help="a pair whose common prefix is recorded")
     p.add_argument("--out", type=Path)
     return p.parse_args(argv)
 

@@ -253,7 +253,8 @@ three calls exited normally, with no Xid line; 10.4 s of wall time in all.
   continuation has been compared with llama.cpp's here; the 1.7B answer is judged by sense only.
 
 The generated ids are in `sanity_arm_a/calls.jsonl`; the same call on the other arms is to give
-theirs, and `sanity_compare.py` sets them against these, call by call and model by model.
+theirs, and `sanity_compare.py` sets them against these, call by call and model by model, under
+the criteria below.
 
 **The criterion for those calls, written before the first of them** (the proposal of one
 reviewer in the group, seconded by another; no arm but A has been called on the GPU at the time
