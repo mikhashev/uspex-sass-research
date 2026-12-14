@@ -1,0 +1,241 @@
+# The kernel log of step 0, from 15:47:03.259 to 15:52:31.920 on this day: the journal's prefix removed, the times in UTC.
+# In it: the nine parity calls of the engines B, C and D (three models each), and the second attempt of the pair mode of the harness,
+# two runs. The first attempt of the pair mode was refused by the harness before the graphics card was touched and left no lines.
+# 235 lines; with Xid in them: 0; lines not understood: 0
+# by kind: 11 x channel alloc, first layout refused; 11 x the assertion of that refusal; 186 x dmaAllocMapping; 27 x reusemappingdb
+
+15:47:03.259 NVRM: GPU0 _kchannelAllocOrDescribeInstMem: Client must allocate USERD
+15:47:03.277 NVRM: GPU0 nvAssertOkFailedNoLog: Assertion failed: Invalid argument to call [NV_ERR_INVALID_ARGUMENT] (0x0000001F) returned from _kchannelAllocOrDescribeInstMem(pKernelChannel, pChannelGpfifoParams) @ kernel_channel.c:899
+15:47:03.277 NVRM: dmaAllocMapping_GM107: can't alloc VA space for mapping.
+15:47:03.277 NVRM: nvAssertOkFailedNoLog: Assertion failed: Invalid argument to call [NV_ERR_INVALID_ARGUMENT] (0x0000001F) returned from pReuseMappingDb->pMapCb(pReuseMappingDb->pGlobalCtx, pAllocCtx, range, cachingFlags, &token, _reusemappingdbAddMappingCallback) @ mapping_reuse.c:273
+15:47:03.277 NVRM: dmaAllocMapping_GM107: can't alloc VA space for mapping.
+15:47:03.277 NVRM: dmaAllocMapping_GM107: can't alloc VA space for mapping.
+15:47:03.277 NVRM: dmaAllocMapping_GM107: can't alloc VA space for mapping.
+15:47:03.277 NVRM: dmaAllocMapping_GM107: can't alloc VA space for mapping.
+15:47:03.277 NVRM: dmaAllocMapping_GM107: can't alloc VA space for mapping.
+15:47:03.277 NVRM: dmaAllocMapping_GM107: can't alloc VA space for mapping.
+15:47:03.277 NVRM: dmaAllocMapping_GM107: can't alloc VA space for mapping.
+15:47:03.277 NVRM: dmaAllocMapping_GM107: can't alloc VA space for mapping.
+15:47:03.277 NVRM: dmaAllocMapping_GM107: can't alloc VA space for mapping.
+15:47:03.277 NVRM: dmaAllocMapping_GM107: can't alloc VA space for mapping.
+15:47:03.277 NVRM: dmaAllocMapping_GM107: can't alloc VA space for mapping.
+15:47:03.277 NVRM: dmaAllocMapping_GM107: can't alloc VA space for mapping.
+15:47:03.277 NVRM: dmaAllocMapping_GM107: can't alloc VA space for mapping.
+15:47:03.277 NVRM: dmaAllocMapping_GM107: can't alloc VA space for mapping.
+15:47:03.277 NVRM: dmaAllocMapping_GM107: can't alloc VA space for mapping.
+15:47:03.277 NVRM: dmaAllocMapping_GM107: can't alloc VA space for mapping.
+15:47:03.277 NVRM: dmaAllocMapping_GM107: can't alloc VA space for mapping.
+15:47:03.277 NVRM: dmaAllocMapping_GM107: can't alloc VA space for mapping.
+15:47:03.277 NVRM: nvAssertOkFailedNoLog: Assertion failed: Out of memory [NV_ERR_NO_MEMORY] (0x00000051) returned from pReuseMappingDb->pMapCb(pReuseMappingDb->pGlobalCtx, pAllocCtx, range, cachingFlags, &token, _reusemappingdbAddMappingCallback) @ mapping_reuse.c:273
+15:47:03.277 NVRM: nvAssertOkFailedNoLog: Assertion failed: Out of memory [NV_ERR_NO_MEMORY] (0x00000051) returned from reusemappingdbMap(&pBar1VaInfo->reuseDb, pMappingType, mapRange, pMemArea, cachingFlags) @ kern_bus_gm107.c:3145
+15:47:05.608 NVRM: GPU0 _kchannelAllocOrDescribeInstMem: Client must allocate USERD
+15:47:05.608 NVRM: GPU0 nvAssertOkFailedNoLog: Assertion failed: Invalid argument to call [NV_ERR_INVALID_ARGUMENT] (0x0000001F) returned from _kchannelAllocOrDescribeInstMem(pKernelChannel, pChannelGpfifoParams) @ kernel_channel.c:899
+15:47:05.623 NVRM: dmaAllocMapping_GM107: can't alloc VA space for mapping.
+15:47:05.623 NVRM: nvAssertOkFailedNoLog: Assertion failed: Invalid argument to call [NV_ERR_INVALID_ARGUMENT] (0x0000001F) returned from pReuseMappingDb->pMapCb(pReuseMappingDb->pGlobalCtx, pAllocCtx, range, cachingFlags, &token, _reusemappingdbAddMappingCallback) @ mapping_reuse.c:273
+15:47:05.623 NVRM: dmaAllocMapping_GM107: can't alloc VA space for mapping.
+15:47:05.623 NVRM: dmaAllocMapping_GM107: can't alloc VA space for mapping.
+15:47:05.623 NVRM: dmaAllocMapping_GM107: can't alloc VA space for mapping.
+15:47:05.624 NVRM: dmaAllocMapping_GM107: can't alloc VA space for mapping.
+15:47:05.624 NVRM: dmaAllocMapping_GM107: can't alloc VA space for mapping.
+15:47:05.624 NVRM: dmaAllocMapping_GM107: can't alloc VA space for mapping.
+15:47:05.624 NVRM: dmaAllocMapping_GM107: can't alloc VA space for mapping.
+15:47:05.624 NVRM: dmaAllocMapping_GM107: can't alloc VA space for mapping.
+15:47:05.624 NVRM: dmaAllocMapping_GM107: can't alloc VA space for mapping.
+15:47:05.624 NVRM: dmaAllocMapping_GM107: can't alloc VA space for mapping.
+15:47:05.624 NVRM: dmaAllocMapping_GM107: can't alloc VA space for mapping.
+15:47:05.624 NVRM: dmaAllocMapping_GM107: can't alloc VA space for mapping.
+15:47:05.624 NVRM: dmaAllocMapping_GM107: can't alloc VA space for mapping.
+15:47:05.624 NVRM: dmaAllocMapping_GM107: can't alloc VA space for mapping.
+15:47:05.624 NVRM: dmaAllocMapping_GM107: can't alloc VA space for mapping.
+15:47:05.624 NVRM: dmaAllocMapping_GM107: can't alloc VA space for mapping.
+15:47:05.624 NVRM: dmaAllocMapping_GM107: can't alloc VA space for mapping.
+15:47:05.624 NVRM: dmaAllocMapping_GM107: can't alloc VA space for mapping.
+15:47:05.624 NVRM: dmaAllocMapping_GM107: can't alloc VA space for mapping.
+15:47:05.624 NVRM: dmaAllocMapping_GM107: can't alloc VA space for mapping.
+15:47:05.624 NVRM: nvAssertOkFailedNoLog: Assertion failed: Out of memory [NV_ERR_NO_MEMORY] (0x00000051) returned from pReuseMappingDb->pMapCb(pReuseMappingDb->pGlobalCtx, pAllocCtx, range, cachingFlags, &token, _reusemappingdbAddMappingCallback) @ mapping_reuse.c:273
+15:47:05.624 NVRM: nvAssertOkFailedNoLog: Assertion failed: Out of memory [NV_ERR_NO_MEMORY] (0x00000051) returned from reusemappingdbMap(&pBar1VaInfo->reuseDb, pMappingType, mapRange, pMemArea, cachingFlags) @ kern_bus_gm107.c:3145
+15:47:11.441 NVRM: GPU0 _kchannelAllocOrDescribeInstMem: Client must allocate USERD
+15:47:11.441 NVRM: GPU0 nvAssertOkFailedNoLog: Assertion failed: Invalid argument to call [NV_ERR_INVALID_ARGUMENT] (0x0000001F) returned from _kchannelAllocOrDescribeInstMem(pKernelChannel, pChannelGpfifoParams) @ kernel_channel.c:899
+15:47:11.456 NVRM: dmaAllocMapping_GM107: can't alloc VA space for mapping.
+15:47:11.456 NVRM: nvAssertOkFailedNoLog: Assertion failed: Invalid argument to call [NV_ERR_INVALID_ARGUMENT] (0x0000001F) returned from pReuseMappingDb->pMapCb(pReuseMappingDb->pGlobalCtx, pAllocCtx, range, cachingFlags, &token, _reusemappingdbAddMappingCallback) @ mapping_reuse.c:273
+15:47:11.456 NVRM: dmaAllocMapping_GM107: can't alloc VA space for mapping.
+15:47:11.456 NVRM: dmaAllocMapping_GM107: can't alloc VA space for mapping.
+15:47:11.456 NVRM: dmaAllocMapping_GM107: can't alloc VA space for mapping.
+15:47:11.456 NVRM: dmaAllocMapping_GM107: can't alloc VA space for mapping.
+15:47:11.457 NVRM: dmaAllocMapping_GM107: can't alloc VA space for mapping.
+15:47:11.457 NVRM: dmaAllocMapping_GM107: can't alloc VA space for mapping.
+15:47:11.457 NVRM: dmaAllocMapping_GM107: can't alloc VA space for mapping.
+15:47:11.457 NVRM: dmaAllocMapping_GM107: can't alloc VA space for mapping.
+15:47:11.457 NVRM: dmaAllocMapping_GM107: can't alloc VA space for mapping.
+15:47:11.457 NVRM: dmaAllocMapping_GM107: can't alloc VA space for mapping.
+15:47:11.457 NVRM: dmaAllocMapping_GM107: can't alloc VA space for mapping.
+15:47:11.457 NVRM: dmaAllocMapping_GM107: can't alloc VA space for mapping.
+15:47:11.457 NVRM: dmaAllocMapping_GM107: can't alloc VA space for mapping.
+15:47:11.457 NVRM: dmaAllocMapping_GM107: can't alloc VA space for mapping.
+15:47:11.457 NVRM: dmaAllocMapping_GM107: can't alloc VA space for mapping.
+15:47:11.457 NVRM: dmaAllocMapping_GM107: can't alloc VA space for mapping.
+15:47:11.457 NVRM: dmaAllocMapping_GM107: can't alloc VA space for mapping.
+15:47:11.457 NVRM: dmaAllocMapping_GM107: can't alloc VA space for mapping.
+15:47:11.457 NVRM: dmaAllocMapping_GM107: can't alloc VA space for mapping.
+15:47:11.457 NVRM: dmaAllocMapping_GM107: can't alloc VA space for mapping.
+15:47:11.457 NVRM: dmaAllocMapping_GM107: can't alloc VA space for mapping.
+15:47:11.457 NVRM: nvAssertOkFailedNoLog: Assertion failed: Out of memory [NV_ERR_NO_MEMORY] (0x00000051) returned from pReuseMappingDb->pMapCb(pReuseMappingDb->pGlobalCtx, pAllocCtx, range, cachingFlags, &token, _reusemappingdbAddMappingCallback) @ mapping_reuse.c:273
+15:47:11.459 NVRM: nvAssertOkFailedNoLog: Assertion failed: Out of memory [NV_ERR_NO_MEMORY] (0x00000051) returned from reusemappingdbMap(&pBar1VaInfo->reuseDb, pMappingType, mapRange, pMemArea, cachingFlags) @ kern_bus_gm107.c:3145
+15:47:24.447 NVRM: GPU0 _kchannelAllocOrDescribeInstMem: Client must allocate USERD
+15:47:24.447 NVRM: GPU0 nvAssertOkFailedNoLog: Assertion failed: Invalid argument to call [NV_ERR_INVALID_ARGUMENT] (0x0000001F) returned from _kchannelAllocOrDescribeInstMem(pKernelChannel, pChannelGpfifoParams) @ kernel_channel.c:899
+15:47:24.461 NVRM: dmaAllocMapping_GM107: can't alloc VA space for mapping.
+15:47:24.461 NVRM: nvAssertOkFailedNoLog: Assertion failed: Invalid argument to call [NV_ERR_INVALID_ARGUMENT] (0x0000001F) returned from pReuseMappingDb->pMapCb(pReuseMappingDb->pGlobalCtx, pAllocCtx, range, cachingFlags, &token, _reusemappingdbAddMappingCallback) @ mapping_reuse.c:273
+15:47:24.461 NVRM: dmaAllocMapping_GM107: can't alloc VA space for mapping.
+15:47:24.462 NVRM: dmaAllocMapping_GM107: can't alloc VA space for mapping.
+15:47:24.462 NVRM: dmaAllocMapping_GM107: can't alloc VA space for mapping.
+15:47:24.463 NVRM: dmaAllocMapping_GM107: can't alloc VA space for mapping.
+15:47:24.463 NVRM: dmaAllocMapping_GM107: can't alloc VA space for mapping.
+15:47:24.463 NVRM: dmaAllocMapping_GM107: can't alloc VA space for mapping.
+15:47:24.463 NVRM: dmaAllocMapping_GM107: can't alloc VA space for mapping.
+15:47:24.463 NVRM: dmaAllocMapping_GM107: can't alloc VA space for mapping.
+15:47:24.463 NVRM: dmaAllocMapping_GM107: can't alloc VA space for mapping.
+15:47:24.463 NVRM: dmaAllocMapping_GM107: can't alloc VA space for mapping.
+15:47:24.463 NVRM: dmaAllocMapping_GM107: can't alloc VA space for mapping.
+15:47:24.463 NVRM: dmaAllocMapping_GM107: can't alloc VA space for mapping.
+15:47:24.463 NVRM: dmaAllocMapping_GM107: can't alloc VA space for mapping.
+15:47:24.463 NVRM: dmaAllocMapping_GM107: can't alloc VA space for mapping.
+15:47:24.463 NVRM: dmaAllocMapping_GM107: can't alloc VA space for mapping.
+15:47:24.463 NVRM: dmaAllocMapping_GM107: can't alloc VA space for mapping.
+15:47:24.463 NVRM: dmaAllocMapping_GM107: can't alloc VA space for mapping.
+15:47:24.463 NVRM: dmaAllocMapping_GM107: can't alloc VA space for mapping.
+15:47:24.463 NVRM: nvAssertOkFailedNoLog: Assertion failed: Out of memory [NV_ERR_NO_MEMORY] (0x00000051) returned from pReuseMappingDb->pMapCb(pReuseMappingDb->pGlobalCtx, pAllocCtx, range, cachingFlags, &token, _reusemappingdbAddMappingCallback) @ mapping_reuse.c:273
+15:47:24.463 NVRM: nvAssertOkFailedNoLog: Assertion failed: Out of memory [NV_ERR_NO_MEMORY] (0x00000051) returned from reusemappingdbMap(&pBar1VaInfo->reuseDb, pMappingType, mapRange, pMemArea, cachingFlags) @ kern_bus_gm107.c:3145
+15:47:26.871 NVRM: GPU0 _kchannelAllocOrDescribeInstMem: Client must allocate USERD
+15:47:26.871 NVRM: GPU0 nvAssertOkFailedNoLog: Assertion failed: Invalid argument to call [NV_ERR_INVALID_ARGUMENT] (0x0000001F) returned from _kchannelAllocOrDescribeInstMem(pKernelChannel, pChannelGpfifoParams) @ kernel_channel.c:899
+15:47:26.886 NVRM: dmaAllocMapping_GM107: can't alloc VA space for mapping.
+15:47:26.886 NVRM: nvAssertOkFailedNoLog: Assertion failed: Invalid argument to call [NV_ERR_INVALID_ARGUMENT] (0x0000001F) returned from pReuseMappingDb->pMapCb(pReuseMappingDb->pGlobalCtx, pAllocCtx, range, cachingFlags, &token, _reusemappingdbAddMappingCallback) @ mapping_reuse.c:273
+15:47:26.886 NVRM: dmaAllocMapping_GM107: can't alloc VA space for mapping.
+15:47:26.886 NVRM: dmaAllocMapping_GM107: can't alloc VA space for mapping.
+15:47:26.886 NVRM: dmaAllocMapping_GM107: can't alloc VA space for mapping.
+15:47:26.887 NVRM: dmaAllocMapping_GM107: can't alloc VA space for mapping.
+15:47:26.887 NVRM: dmaAllocMapping_GM107: can't alloc VA space for mapping.
+15:47:26.887 NVRM: dmaAllocMapping_GM107: can't alloc VA space for mapping.
+15:47:26.887 NVRM: dmaAllocMapping_GM107: can't alloc VA space for mapping.
+15:47:26.887 NVRM: dmaAllocMapping_GM107: can't alloc VA space for mapping.
+15:47:26.887 NVRM: dmaAllocMapping_GM107: can't alloc VA space for mapping.
+15:47:26.887 NVRM: dmaAllocMapping_GM107: can't alloc VA space for mapping.
+15:47:26.887 NVRM: dmaAllocMapping_GM107: can't alloc VA space for mapping.
+15:47:26.887 NVRM: dmaAllocMapping_GM107: can't alloc VA space for mapping.
+15:47:26.887 NVRM: dmaAllocMapping_GM107: can't alloc VA space for mapping.
+15:47:26.887 NVRM: dmaAllocMapping_GM107: can't alloc VA space for mapping.
+15:47:26.887 NVRM: dmaAllocMapping_GM107: can't alloc VA space for mapping.
+15:47:26.887 NVRM: dmaAllocMapping_GM107: can't alloc VA space for mapping.
+15:47:26.887 NVRM: dmaAllocMapping_GM107: can't alloc VA space for mapping.
+15:47:26.887 NVRM: dmaAllocMapping_GM107: can't alloc VA space for mapping.
+15:47:26.887 NVRM: dmaAllocMapping_GM107: can't alloc VA space for mapping.
+15:47:26.887 NVRM: dmaAllocMapping_GM107: can't alloc VA space for mapping.
+15:47:26.887 NVRM: nvAssertOkFailedNoLog: Assertion failed: Out of memory [NV_ERR_NO_MEMORY] (0x00000051) returned from pReuseMappingDb->pMapCb(pReuseMappingDb->pGlobalCtx, pAllocCtx, range, cachingFlags, &token, _reusemappingdbAddMappingCallback) @ mapping_reuse.c:273
+15:47:26.887 NVRM: nvAssertOkFailedNoLog: Assertion failed: Out of memory [NV_ERR_NO_MEMORY] (0x00000051) returned from reusemappingdbMap(&pBar1VaInfo->reuseDb, pMappingType, mapRange, pMemArea, cachingFlags) @ kern_bus_gm107.c:3145
+15:47:32.969 NVRM: GPU0 _kchannelAllocOrDescribeInstMem: Client must allocate USERD
+15:47:32.969 NVRM: GPU0 nvAssertOkFailedNoLog: Assertion failed: Invalid argument to call [NV_ERR_INVALID_ARGUMENT] (0x0000001F) returned from _kchannelAllocOrDescribeInstMem(pKernelChannel, pChannelGpfifoParams) @ kernel_channel.c:899
+15:47:32.984 NVRM: dmaAllocMapping_GM107: can't alloc VA space for mapping.
+15:47:32.984 NVRM: nvAssertOkFailedNoLog: Assertion failed: Invalid argument to call [NV_ERR_INVALID_ARGUMENT] (0x0000001F) returned from pReuseMappingDb->pMapCb(pReuseMappingDb->pGlobalCtx, pAllocCtx, range, cachingFlags, &token, _reusemappingdbAddMappingCallback) @ mapping_reuse.c:273
+15:47:32.984 NVRM: dmaAllocMapping_GM107: can't alloc VA space for mapping.
+15:47:32.984 NVRM: dmaAllocMapping_GM107: can't alloc VA space for mapping.
+15:47:32.984 NVRM: dmaAllocMapping_GM107: can't alloc VA space for mapping.
+15:47:32.984 NVRM: dmaAllocMapping_GM107: can't alloc VA space for mapping.
+15:47:32.985 NVRM: dmaAllocMapping_GM107: can't alloc VA space for mapping.
+15:47:32.985 NVRM: dmaAllocMapping_GM107: can't alloc VA space for mapping.
+15:47:32.985 NVRM: dmaAllocMapping_GM107: can't alloc VA space for mapping.
+15:47:32.985 NVRM: dmaAllocMapping_GM107: can't alloc VA space for mapping.
+15:47:32.985 NVRM: dmaAllocMapping_GM107: can't alloc VA space for mapping.
+15:47:32.985 NVRM: dmaAllocMapping_GM107: can't alloc VA space for mapping.
+15:47:32.985 NVRM: dmaAllocMapping_GM107: can't alloc VA space for mapping.
+15:47:32.985 NVRM: dmaAllocMapping_GM107: can't alloc VA space for mapping.
+15:47:32.985 NVRM: dmaAllocMapping_GM107: can't alloc VA space for mapping.
+15:47:32.985 NVRM: dmaAllocMapping_GM107: can't alloc VA space for mapping.
+15:47:32.985 NVRM: dmaAllocMapping_GM107: can't alloc VA space for mapping.
+15:47:32.985 NVRM: dmaAllocMapping_GM107: can't alloc VA space for mapping.
+15:47:32.985 NVRM: dmaAllocMapping_GM107: can't alloc VA space for mapping.
+15:47:32.985 NVRM: dmaAllocMapping_GM107: can't alloc VA space for mapping.
+15:47:32.985 NVRM: dmaAllocMapping_GM107: can't alloc VA space for mapping.
+15:47:32.985 NVRM: dmaAllocMapping_GM107: can't alloc VA space for mapping.
+15:47:32.985 NVRM: dmaAllocMapping_GM107: can't alloc VA space for mapping.
+15:47:32.985 NVRM: nvAssertOkFailedNoLog: Assertion failed: Out of memory [NV_ERR_NO_MEMORY] (0x00000051) returned from pReuseMappingDb->pMapCb(pReuseMappingDb->pGlobalCtx, pAllocCtx, range, cachingFlags, &token, _reusemappingdbAddMappingCallback) @ mapping_reuse.c:273
+15:47:32.987 NVRM: nvAssertOkFailedNoLog: Assertion failed: Out of memory [NV_ERR_NO_MEMORY] (0x00000051) returned from reusemappingdbMap(&pBar1VaInfo->reuseDb, pMappingType, mapRange, pMemArea, cachingFlags) @ kern_bus_gm107.c:3145
+15:47:46.564 NVRM: GPU0 _kchannelAllocOrDescribeInstMem: Client must allocate USERD
+15:47:46.564 NVRM: GPU0 nvAssertOkFailedNoLog: Assertion failed: Invalid argument to call [NV_ERR_INVALID_ARGUMENT] (0x0000001F) returned from _kchannelAllocOrDescribeInstMem(pKernelChannel, pChannelGpfifoParams) @ kernel_channel.c:899
+15:47:46.580 NVRM: dmaAllocMapping_GM107: can't alloc VA space for mapping.
+15:47:46.580 NVRM: nvAssertOkFailedNoLog: Assertion failed: Invalid argument to call [NV_ERR_INVALID_ARGUMENT] (0x0000001F) returned from pReuseMappingDb->pMapCb(pReuseMappingDb->pGlobalCtx, pAllocCtx, range, cachingFlags, &token, _reusemappingdbAddMappingCallback) @ mapping_reuse.c:273
+15:47:46.580 NVRM: dmaAllocMapping_GM107: can't alloc VA space for mapping.
+15:47:46.580 NVRM: dmaAllocMapping_GM107: can't alloc VA space for mapping.
+15:47:46.580 NVRM: dmaAllocMapping_GM107: can't alloc VA space for mapping.
+15:47:46.581 NVRM: dmaAllocMapping_GM107: can't alloc VA space for mapping.
+15:47:46.581 NVRM: dmaAllocMapping_GM107: can't alloc VA space for mapping.
+15:47:46.581 NVRM: dmaAllocMapping_GM107: can't alloc VA space for mapping.
+15:47:46.581 NVRM: dmaAllocMapping_GM107: can't alloc VA space for mapping.
+15:47:46.581 NVRM: dmaAllocMapping_GM107: can't alloc VA space for mapping.
+15:47:46.581 NVRM: dmaAllocMapping_GM107: can't alloc VA space for mapping.
+15:47:46.581 NVRM: dmaAllocMapping_GM107: can't alloc VA space for mapping.
+15:47:46.581 NVRM: dmaAllocMapping_GM107: can't alloc VA space for mapping.
+15:47:46.581 NVRM: dmaAllocMapping_GM107: can't alloc VA space for mapping.
+15:47:46.581 NVRM: dmaAllocMapping_GM107: can't alloc VA space for mapping.
+15:47:46.581 NVRM: dmaAllocMapping_GM107: can't alloc VA space for mapping.
+15:47:46.581 NVRM: dmaAllocMapping_GM107: can't alloc VA space for mapping.
+15:47:46.581 NVRM: dmaAllocMapping_GM107: can't alloc VA space for mapping.
+15:47:46.581 NVRM: dmaAllocMapping_GM107: can't alloc VA space for mapping.
+15:47:46.581 NVRM: dmaAllocMapping_GM107: can't alloc VA space for mapping.
+15:47:46.581 NVRM: nvAssertOkFailedNoLog: Assertion failed: Out of memory [NV_ERR_NO_MEMORY] (0x00000051) returned from pReuseMappingDb->pMapCb(pReuseMappingDb->pGlobalCtx, pAllocCtx, range, cachingFlags, &token, _reusemappingdbAddMappingCallback) @ mapping_reuse.c:273
+15:47:46.581 NVRM: nvAssertOkFailedNoLog: Assertion failed: Out of memory [NV_ERR_NO_MEMORY] (0x00000051) returned from reusemappingdbMap(&pBar1VaInfo->reuseDb, pMappingType, mapRange, pMemArea, cachingFlags) @ kern_bus_gm107.c:3145
+15:47:48.961 NVRM: GPU0 _kchannelAllocOrDescribeInstMem: Client must allocate USERD
+15:47:48.961 NVRM: GPU0 nvAssertOkFailedNoLog: Assertion failed: Invalid argument to call [NV_ERR_INVALID_ARGUMENT] (0x0000001F) returned from _kchannelAllocOrDescribeInstMem(pKernelChannel, pChannelGpfifoParams) @ kernel_channel.c:899
+15:47:48.976 NVRM: dmaAllocMapping_GM107: can't alloc VA space for mapping.
+15:47:48.976 NVRM: nvAssertOkFailedNoLog: Assertion failed: Invalid argument to call [NV_ERR_INVALID_ARGUMENT] (0x0000001F) returned from pReuseMappingDb->pMapCb(pReuseMappingDb->pGlobalCtx, pAllocCtx, range, cachingFlags, &token, _reusemappingdbAddMappingCallback) @ mapping_reuse.c:273
+15:47:48.976 NVRM: dmaAllocMapping_GM107: can't alloc VA space for mapping.
+15:47:48.976 NVRM: dmaAllocMapping_GM107: can't alloc VA space for mapping.
+15:47:48.976 NVRM: dmaAllocMapping_GM107: can't alloc VA space for mapping.
+15:47:48.977 NVRM: dmaAllocMapping_GM107: can't alloc VA space for mapping.
+15:47:48.977 NVRM: dmaAllocMapping_GM107: can't alloc VA space for mapping.
+15:47:48.977 NVRM: dmaAllocMapping_GM107: can't alloc VA space for mapping.
+15:47:48.977 NVRM: dmaAllocMapping_GM107: can't alloc VA space for mapping.
+15:47:48.977 NVRM: dmaAllocMapping_GM107: can't alloc VA space for mapping.
+15:47:48.977 NVRM: dmaAllocMapping_GM107: can't alloc VA space for mapping.
+15:47:48.977 NVRM: dmaAllocMapping_GM107: can't alloc VA space for mapping.
+15:47:48.977 NVRM: dmaAllocMapping_GM107: can't alloc VA space for mapping.
+15:47:48.977 NVRM: dmaAllocMapping_GM107: can't alloc VA space for mapping.
+15:47:48.977 NVRM: dmaAllocMapping_GM107: can't alloc VA space for mapping.
+15:47:48.977 NVRM: dmaAllocMapping_GM107: can't alloc VA space for mapping.
+15:47:48.977 NVRM: dmaAllocMapping_GM107: can't alloc VA space for mapping.
+15:47:48.977 NVRM: dmaAllocMapping_GM107: can't alloc VA space for mapping.
+15:47:48.977 NVRM: dmaAllocMapping_GM107: can't alloc VA space for mapping.
+15:47:48.977 NVRM: dmaAllocMapping_GM107: can't alloc VA space for mapping.
+15:47:48.977 NVRM: dmaAllocMapping_GM107: can't alloc VA space for mapping.
+15:47:48.977 NVRM: dmaAllocMapping_GM107: can't alloc VA space for mapping.
+15:47:48.977 NVRM: nvAssertOkFailedNoLog: Assertion failed: Out of memory [NV_ERR_NO_MEMORY] (0x00000051) returned from pReuseMappingDb->pMapCb(pReuseMappingDb->pGlobalCtx, pAllocCtx, range, cachingFlags, &token, _reusemappingdbAddMappingCallback) @ mapping_reuse.c:273
+15:47:48.977 NVRM: nvAssertOkFailedNoLog: Assertion failed: Out of memory [NV_ERR_NO_MEMORY] (0x00000051) returned from reusemappingdbMap(&pBar1VaInfo->reuseDb, pMappingType, mapRange, pMemArea, cachingFlags) @ kern_bus_gm107.c:3145
+15:47:54.990 NVRM: GPU0 _kchannelAllocOrDescribeInstMem: Client must allocate USERD
+15:47:54.990 NVRM: GPU0 nvAssertOkFailedNoLog: Assertion failed: Invalid argument to call [NV_ERR_INVALID_ARGUMENT] (0x0000001F) returned from _kchannelAllocOrDescribeInstMem(pKernelChannel, pChannelGpfifoParams) @ kernel_channel.c:899
+15:47:55.004 NVRM: dmaAllocMapping_GM107: can't alloc VA space for mapping.
+15:47:55.004 NVRM: nvAssertOkFailedNoLog: Assertion failed: Invalid argument to call [NV_ERR_INVALID_ARGUMENT] (0x0000001F) returned from pReuseMappingDb->pMapCb(pReuseMappingDb->pGlobalCtx, pAllocCtx, range, cachingFlags, &token, _reusemappingdbAddMappingCallback) @ mapping_reuse.c:273
+15:47:55.004 NVRM: dmaAllocMapping_GM107: can't alloc VA space for mapping.
+15:47:55.004 NVRM: dmaAllocMapping_GM107: can't alloc VA space for mapping.
+15:47:55.004 NVRM: dmaAllocMapping_GM107: can't alloc VA space for mapping.
+15:47:55.004 NVRM: dmaAllocMapping_GM107: can't alloc VA space for mapping.
+15:47:55.004 NVRM: dmaAllocMapping_GM107: can't alloc VA space for mapping.
+15:47:55.004 NVRM: dmaAllocMapping_GM107: can't alloc VA space for mapping.
+15:47:55.004 NVRM: dmaAllocMapping_GM107: can't alloc VA space for mapping.
+15:47:55.004 NVRM: dmaAllocMapping_GM107: can't alloc VA space for mapping.
+15:47:55.004 NVRM: dmaAllocMapping_GM107: can't alloc VA space for mapping.
+15:47:55.004 NVRM: dmaAllocMapping_GM107: can't alloc VA space for mapping.
+15:47:55.004 NVRM: dmaAllocMapping_GM107: can't alloc VA space for mapping.
+15:47:55.004 NVRM: dmaAllocMapping_GM107: can't alloc VA space for mapping.
+15:47:55.004 NVRM: dmaAllocMapping_GM107: can't alloc VA space for mapping.
+15:47:55.004 NVRM: dmaAllocMapping_GM107: can't alloc VA space for mapping.
+15:47:55.004 NVRM: dmaAllocMapping_GM107: can't alloc VA space for mapping.
+15:47:55.004 NVRM: dmaAllocMapping_GM107: can't alloc VA space for mapping.
+15:47:55.004 NVRM: dmaAllocMapping_GM107: can't alloc VA space for mapping.
+15:47:55.004 NVRM: dmaAllocMapping_GM107: can't alloc VA space for mapping.
+15:47:55.004 NVRM: dmaAllocMapping_GM107: can't alloc VA space for mapping.
+15:47:55.004 NVRM: dmaAllocMapping_GM107: can't alloc VA space for mapping.
+15:47:55.004 NVRM: dmaAllocMapping_GM107: can't alloc VA space for mapping.
+15:47:55.004 NVRM: nvAssertOkFailedNoLog: Assertion failed: Out of memory [NV_ERR_NO_MEMORY] (0x00000051) returned from pReuseMappingDb->pMapCb(pReuseMappingDb->pGlobalCtx, pAllocCtx, range, cachingFlags, &token, _reusemappingdbAddMappingCallback) @ mapping_reuse.c:273
+15:47:55.006 NVRM: nvAssertOkFailedNoLog: Assertion failed: Out of memory [NV_ERR_NO_MEMORY] (0x00000051) returned from reusemappingdbMap(&pBar1VaInfo->reuseDb, pMappingType, mapRange, pMemArea, cachingFlags) @ kern_bus_gm107.c:3145
+15:52:31.649 NVRM: GPU0 _kchannelAllocOrDescribeInstMem: Client must allocate USERD
+15:52:31.655 NVRM: GPU0 nvAssertOkFailedNoLog: Assertion failed: Invalid argument to call [NV_ERR_INVALID_ARGUMENT] (0x0000001F) returned from _kchannelAllocOrDescribeInstMem(pKernelChannel, pChannelGpfifoParams) @ kernel_channel.c:899
+15:52:31.920 NVRM: GPU0 _kchannelAllocOrDescribeInstMem: Client must allocate USERD
+15:52:31.920 NVRM: GPU0 nvAssertOkFailedNoLog: Assertion failed: Invalid argument to call [NV_ERR_INVALID_ARGUMENT] (0x0000001F) returned from _kchannelAllocOrDescribeInstMem(pKernelChannel, pChannelGpfifoParams) @ kernel_channel.c:899

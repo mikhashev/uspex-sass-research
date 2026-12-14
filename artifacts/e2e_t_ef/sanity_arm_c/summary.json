@@ -1,0 +1,126 @@
+{
+ "stage": "e2e_sanity",
+ "utc_start": "2026-12-14T15:47:24Z",
+ "engine": {
+  "file": "asm-llm-gpu",
+  "sha256": "f2d354e7fe67bdb501cb4c5f2525f7c6ffac7d4263a2e299589f6134930209cd",
+  "bytes": 328208
+ },
+ "engine_checkout_head": "9d44fe064e03e23bb9765e846f43a491c60beef0",
+ "engine_checkout_clean": true,
+ "setting": {
+  "gpu": 0,
+  "prompt": "What is the capital of France?",
+  "n": 48,
+  "seed": 42
+ },
+ "models": {
+  "Qwen3-0.6B-Q4_K_M.gguf": {
+   "file": "Qwen3-0.6B-Q4_K_M.gguf",
+   "bytes": 396705472,
+   "sha256": "ac2d97712095a558e31573f62f466a3f9d93990898b0ec79d7c974c1780d524a",
+   "returncode": 0,
+   "wall_s": 1.355,
+   "text": "The capital of France is **Paris**.",
+   "generated": 9,
+   "sha256_of_generated_ids": "f082acf79fcb20f523e7910874da4839e1ec9e926374a8261b7631069523d930",
+   "prompt_tokens": 19
+  },
+  "Qwen3-1.7B-Q4_K_M.gguf": {
+   "file": "Qwen3-1.7B-Q4_K_M.gguf",
+   "bytes": 1107409472,
+   "sha256": "b139949c5bd74937ad8ed8c8cf3d9ffb1e99c866c823204dc42c0d91fa181897",
+   "returncode": 0,
+   "wall_s": 3.061,
+   "text": "The capital of France is Paris.",
+   "generated": 7,
+   "sha256_of_generated_ids": "4e6bdc53a0a0b2f004f0cd0635462295a0f33066033e1d3455de89c622d08cea",
+   "prompt_tokens": 19
+  },
+  "Qwen3-4B-Q4_K_M.gguf": {
+   "file": "Qwen3-4B-Q4_K_M.gguf",
+   "bytes": 2497280256,
+   "sha256": "7485fe6f11af29433bc51cab58009521f205840f5b4ae3a32fa7f92e8534fdf5",
+   "returncode": 0,
+   "wall_s": 6.536,
+   "text": "The capital of France is **Paris**.",
+   "generated": 9,
+   "sha256_of_generated_ids": "f082acf79fcb20f523e7910874da4839e1ec9e926374a8261b7631069523d930",
+   "prompt_tokens": 19
+  }
+ },
+ "utc_end": "2026-12-14T15:47:46Z",
+ "gpu_end": {
+  "source": "nvml",
+  "reading": {
+   "utc": "2026-12-14T15:47:46Z",
+   "sm_clock_mhz": 210,
+   "mem_clock_mhz": 405,
+   "temp_c": 32,
+   "power_w": 5.384,
+   "pstate": "P8",
+   "util_pct": 0,
+   "throttle_reasons": "0x0000000000000001"
+  }
+ },
+ "provenance": {
+  "git_head": "b40d575a1da8da2ae8af49928463e5c058bccf38",
+  "git_dirty": true,
+  "llm_asm_head": "f7b06d2ef3ce98a09e7fc4d4a598528214cc0bb6",
+  "search_sha256": {
+   "__init__.py": "db7984ee5c00e963",
+   "algorithms.py": "68f13da5ca83b0f5",
+   "dag.py": "9f1a6697b81e612a",
+   "emitter.py": "e3e3cc221980087e",
+   "evaluator.py": "19c6afcc9e0c95c7",
+   "genome.py": "db416c7836038c9b",
+   "run_search.py": "2c447a6add7be116",
+   "test_search.py": "42e9331457479304"
+  },
+  "scripts_sha256": {
+   "bench_stats.py": "31d3b7c3db16b410",
+   "bench_sweeps.py": "4818fdc195effd63",
+   "check_bench_sse2.py": "e1684a82f1fc788d",
+   "check_fixed_latency.py": "7ac0e8de28dfbdde",
+   "check_harness_sse2.py": "f3fde54db6cf2b53",
+   "emu_dp4a.py": "7bf18c7b5303063b",
+   "gpu_telemetry.py": "26d79b25d00f6ac7",
+   "harden_candidate.py": "26ebf87722850c08",
+   "hw_candidate.py": "7110577f9bc9efa4",
+   "hw_pipelines.py": "b2f53cd9d33c60d8",
+   "inspect_kernel.py": "502806395bb0a5f8",
+   "paths.py": "8e0ed82411304acc",
+   "reg_probe.py": "1970d777714237f0",
+   "search_trace_stats.py": "52999a9e2647835e",
+   "shape_sweep.py": "3939cab6efdf8a7c",
+   "split_header_load.py": "a0faf1b4b6c6b59e",
+   "stage_c_analyze.py": "845af7d7141e5494",
+   "stage_c_common.py": "0b886ecc5c8daabd",
+   "stage_c_confirm.py": "8b4572c97c380fac",
+   "stage_c_phase0.py": "d2ba20413bb1f43d",
+   "test_bench_checker.py": "c4aba8a8d7f2c2e6",
+   "test_emu_dp4a.py": "2577d8f9a0c610f0",
+   "test_fixed_latency.py": "42fe99e047e8ac36",
+   "test_kernels_set.py": "d5a4a15f957f00eb",
+   "test_stage_c.py": "766fc5dbc3ef47d2"
+  },
+  "harness": {
+   "q81_bench_sha256": "31b9c1571fba3debc66d85919bab00920d979b681a192bebfaaade8a110cc566",
+   "q81_bench_asm_sha256": "b238c968d21c28e465c5ad254206f7faab2faa901ab0f7b91ad4731e1d3f534d"
+  },
+  "prereg_status": "FROZEN",
+  "tools": {
+   "python": "3.12.3",
+   "nasm": "NASM version 2.16.01",
+   "nvdisasm": "Build cuda_13.3.r13.3/compiler.37818446_0",
+   "gpu": "NVIDIA GeForce RTX 3060, 595.112.07"
+  },
+  "engine_checkout_head": "9d44fe064e03e23bb9765e846f43a491c60beef0",
+  "engine_checkout_status": "",
+  "engine": {
+   "file": "asm-llm-gpu",
+   "sha256": "f2d354e7fe67bdb501cb4c5f2525f7c6ffac7d4263a2e299589f6134930209cd",
+   "bytes": 328208
+  }
+ }
+}

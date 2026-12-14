@@ -1,11 +1,19 @@
 # End-to-end check of the candidate in the engine
 
-The drivers are `shakedown.py` (one engine against itself on the engine's own bench) and
-`crossover_t_ef.py` (the choice between the two kernels on the grid of Stage B, once more with
-the kernels of the candidate); the readers of records and of the engine
-are `crossover_report.py`, `plain_launches.py`, `register_scan.py`, `graft.py`,
-`kernel_listing.py`, `sanity.py` with `tokenizer_check.py`, and `shakedown_report.py`; and
-`three_arms.py` is a draft of the driver of the main run; each is described in its section. Nothing here is a registered run.
+The drivers are `shakedown.py` (one engine against itself on the engine's own bench),
+`sanity.py` (one engine, once per model, on a fixed prompt), `pair_bitwise.py` (the pair mode of
+the harness on two kernel packs) and `crossover_t_ef.py` (the choice between the two kernels on
+the grid of Stage B, once more with the kernels of the candidate); the readers of records and of
+the engine are `crossover_report.py`, `plain_launches.py`, `register_scan.py`, `graft.py`,
+`kernel_listing.py`, `tokenizer_check.py`, `sanity_compare.py` and `shakedown_report.py`; and
+`three_arms.py` is a draft of the driver of the main run; each is described in its section.
+Nothing here is a registered run.
+
+**Step 0, made on the word for it**: the nine parity calls of arms B, C and D against the ids of
+arm A (the section on `sanity_arm_a/`), and the pair mode of the harness on the two kernel packs
+(its own section). Every strict pair holds. The four-warp and the one-warp kernel are not the
+same bits on most of the twelve shapes, so the rule of Stage B does change what the engine
+computes, in the last bits of a part of the words. The main run is not made.
 
 ## The stock engine does not run on this host
 
@@ -177,9 +185,10 @@ after it. It raises nothing.
 Four worktrees of the clone of the engine, each built with
 `make -C 00-engine/kernels/sm86/dense BUILD=build/sse2 SSE2=1`. `arms/builds.txt` holds the
 branches, the commits, the sizes and the hashes of the binaries and of their kernel packs, and
-the engine's scan for instructions beyond SSE2 (none in the four). Nothing of these has run on
-the GPU except arm A: the call told in the section on the hang, the three calls of the next
-section, and the shakedown.
+the engine's scan for instructions beyond SSE2 (none in the four). Arm A has run on the GPU in
+the call told in the section on the hang, the three calls of the next section and the shakedown;
+arms B, C and D in the three parity calls each of the next section and in nothing else. No arm
+has run in the main run.
 
 All four carry the same host change, the register count 34 at the two Q6_K embedding kernels
 (`arms/count_34.diff`), so that each differs from arm A in one thing:
@@ -200,8 +209,8 @@ All four carry the same host change, the register count 34 at the two Q6_K embed
 
 The plan named three arms, A, B and C. Arm D was built after the shakedown, without the GPU,
 because the claims registry describes arm C as the kernels of the candidate under the rule of
-Stage B, and with A, B and C as above that combination is not measured. Which arms enter the
-main run is for the registration to say.
+Stage B, and with A, B and C as above that combination is not measured. The main run takes the
+four: the question was put with three and four as the answers, and the answer was four.
 
 What the arms should differ by in the plain Q4_K launches of a decode token is in the table of
 sums below: on stock kernels the rule of Stage B against the rule of the engine, and on the
@@ -211,16 +220,23 @@ decode time.
 **The driver of the main run is a draft.** `three_arms.py` takes three or four binaries and,
 per model, makes one call of every engine outside the bench on the synthesized prompt of the
 bench (`--bench-pp`, `--tokens`, `--seed`) or on a fixed prompt (`--parity-prompt`); the token
-sequences go against the stock engine's under the criteria written below. Then one warm-up call
-of the stock engine, and blocks of one call per engine. The order inside a block turns through
-orders in which every engine stands once in each place and every pair of neighbours occurs as
-often as every other, since one call heats the card for the next: all six permutations with
-three engines, ABDC, BCAD, CDBA, DACB with four (a Williams square; the driver checks the
-balance). The summary holds per engine the median, the least and the greatest of prefill and of
-decode time and, block by block, the difference of each other engine against the stock engine in
-percent of the stock engine; every call is in `calls.jsonl`. It has been dry-run on fake engines
-only, with three and with four, and its design is to be fixed by the registration before it
-runs on the GPU.
+sequences go against the stock engine's under the criteria written below, and a strict pair that
+does not hold stops the run. Then one warm-up call of the stock engine, and blocks of one call
+per engine, each a run of the engine's bench with `--bench-pp 512 --bench-tg 512`. The order
+inside a block turns through orders in which every engine stands once in each place and every
+pair of neighbours occurs as often as every other, since one call heats the card for the next:
+all six permutations with three engines, ABDC, BCAD, CDBA, DACB with four (a Williams square;
+the driver checks the balance). The summary holds per engine the median, the least and the
+greatest of prefill and of decode time and, block by block, the difference of each other engine
+against the stock engine in percent of the stock engine; every call is in `calls.jsonl`.
+The run stops, with the exit code 3 and the reason in `summary.json`, on a call that exits with
+anything but 0, prints no perf block or does not end in time, on a strict pair that does not
+hold, and on a line with Xid in the kernel log; the log is kept in `kernel_log.txt` without the
+journal's prefix, and no call is dropped for its value. With `--require-clean` the run is
+refused, before its folder exists, unless the tree is clean, the registration of the end-to-end
+check reads FROZEN at the commit, and the checkout of every engine is clean. It has been
+dry-run on fake engines only, with three and with four; its design is to be fixed by the
+registration before it runs on the GPU.
 
 ## Does arm A compute correctly on this host: `sanity_arm_a/`
 
@@ -252,9 +268,8 @@ three calls exited normally, with no Xid line; 10.4 s of wall time in all.
 - **Not done:** llama.cpp is not on this host, nor a build tool for it, so no greedy
   continuation has been compared with llama.cpp's here; the 1.7B answer is judged by sense only.
 
-The generated ids are in `sanity_arm_a/calls.jsonl`; the same call on the other arms is to give
-theirs, and `sanity_compare.py` sets them against these, call by call and model by model, under
-the criteria below.
+The generated ids are in `sanity_arm_a/calls.jsonl`; `sanity_compare.py` sets the ids of another
+arm against these, call by call and model by model, under the criteria below.
 
 **The criterion for those calls, written before the first of them** (the proposal of one
 reviewer in the group, seconded by another; no arm but A has been called on the GPU at the time
@@ -267,7 +282,25 @@ of writing):
 - **Recorded, not held:** C against A, and D against B: the length of the common prefix of the
   ids. The rule of Stage B moves shapes from the four-warp kernel to the one-warp kernel, and the
   two sum in different orders, so their outputs need not be the same bits; whether they are, on
-  the shapes of these files, is what the pair mode of the harness below is for.
+  the shapes of these files, is what the pair mode of the harness below is for (they are not).
+
+**The calls of arms B, C and D: `sanity_arm_b/`, `sanity_arm_c/`, `sanity_arm_d/`,
+`sanity_compare_step0.txt`.** The same call, in the order B, C, D, from 15:47:02Z to 15:48:08Z,
+on the word for it and after the criteria above were written. Nine calls, all exited normally,
+1.3 to 6.5 s of wall time each; no Xid line from the first to the last (`step0_kernel_log.txt`,
+which holds the lines of the pair mode below as well). Set against the calls of arm A by
+`sanity_compare.py`:
+
+| model | B, the kernels of the candidate | C, the rule | D, both | strict: B = A, D = C | recorded: C against A | recorded: D against B |
+|---|---|---|---|---|---|---|
+| Qwen3-0.6B-Q4_K_M | the 9 ids of A | the 9 ids of A | the 9 ids of A | hold, hold | 9 of 9 | 9 of 9 |
+| Qwen3-1.7B-Q4_K_M | the 7 ids of A | the 7 ids of A | the 7 ids of A | hold, hold | 7 of 7 | 7 of 7 |
+| Qwen3-4B-Q4_K_M | the 9 ids of A | the 9 ids of A | the 9 ids of A | hold, hold | 9 of 9 | 9 of 9 |
+
+Every strict pair holds. C gives the ids of A, and D the ids of B, on this question on all
+three files: the rule changed no token here. That is seven to nine tokens on one question; the
+pair mode below says why a token could change under the rule, and the main run makes its own
+parity calls, on more tokens, before its first timed call.
 
 ## The stock engine against itself: `shakedown_a_tg128/`, `shakedown_a_tg512/`
 
@@ -330,18 +363,78 @@ tolerance until now, never the two with each other. So it has a mode for it
 
 On each of the twelve shapes of the plain Q4_K launches in the three files (`pair_shapes` in the
 harness), with `add_res` 0 and with 1: one set of weights and activations and one initial output
-vector, the four-warp kernel and then the one-warp kernel on them, and the two outputs compared
-word for word: how many of the M output words differ, and the greatest absolute difference
-between a pair that does. It is no test with a verdict; a touched canary counts as a failure.
-Nothing else in the harness changed: built from the source before and from the source after,
-139 of its 140 functions are the same instruction for instruction once addresses are taken out,
-and the entry code differs by the option and by one branch. Nothing beyond SSE2 in either build.
+vector (the seed of the harness by default), the four-warp kernel and then the one-warp kernel
+on them, and the two outputs compared word for word: how many of the M output words differ, and
+the greatest absolute difference between a pair that does. It is no test with a verdict; a
+touched canary counts as a failure. Nothing else in the harness changed: built from the source
+before and from the source after, 139 of its 140 functions are the same instruction for
+instruction once addresses are taken out, and the entry code differs by the option, by one branch
+and by one jump target (the first attempt below). Nothing beyond SSE2 in either build.
 
-Built for SSE2 with the stock kernels (`harness/build/pair/`, sha256 `d8f1a5c9…`) and with the
-kernels of the candidate (`harness/build/pair_t_ef/`, sha256 `c11c653f…`, its two kernels of 3328
-and 3584 bytes). **Not run**: it takes the GPU, and the word for it has not been given. Seconds,
-when it is. `pair_bitwise.py` runs both packs, keeps what they printed, and sets their records
-side by side; it has been dry-run on fake harnesses only.
+**The first attempt was refused by the harness before the graphics card was touched**
+(`pair_bitwise_first_attempt/`, the two packs as first built, `d8f1a5c9…` and `c11c653f…`): both
+runs exited with 2 and printed `{"kind":"error","stage":"args"}`. The new option could not be
+reached: the checks of the options are chained by explicit jumps, and the one after `--regs`
+jumped past the check of the new option. The comparison of the functions before and after had
+asked what each function holds, not whether the new code is reached. The jump now goes to the
+check of the new option. Without the GPU: `--pair-bitwise --shape` is refused at the shape
+(`"stage":"shape"`), and `--bogus --shape` at the options (`"stage":"args"`).
+
+**The second attempt ran** (`pair_bitwise.py`, `pair_bitwise/`, 15:52:31Z to 15:52:32Z, on the
+word for it). Built for SSE2 with the stock kernels (`harness/build/pair/`, 323616 bytes,
+sha256 `9ec1c2d3e2d7dcb8…`) and with the kernels of the candidate (`harness/build/pair_t_ef/`,
+58536 bytes, sha256 `c98512d353097cfd…`); against the source at the commit before the fix, 157
+of 158 functions are the same instruction for instruction and the entry code differs by that
+one jump target. Two runs, both exited 0, 25 lines each, no Xid line, no canary touched. The
+table as the driver set it is `pair_bitwise/report.txt`; the records of the two runs are
+`stock.stdout.jsonl` and `candidate.stdout.jsonl` in the same folder.
+
+In each pack, per shape and `add_res`: words of the M in which the two kernels differ, and the
+greatest absolute difference between two such words. Both packs give the same two figures in
+all 24 cases, so one pair of columns stands for both. The two columns before them say which of
+the two kernels the engine as shipped takes for the shape (`M <= 5120`: four warps) and which
+the rule of Stage B takes (`K >= 4096 and M >= 1536`: four warps).
+
+| shape | the engine | the rule of Stage B | `add_res` 0 | `add_res` 1 |
+|---|---|---|---|---|
+| 1024 x 2048 | four warps | one warp, a change | 4 of 1024, 7.6e-6 | 3 of 1024, 7.6e-6 |
+| 3072 x 1024 | four warps | one warp, a change | 8 of 3072, 7.6e-6 | 0 of 3072, 0.0e+00 |
+| 4096 x 1024 | four warps | one warp, a change | 4 of 4096, 7.6e-6 | 0 of 4096, 0.0e+00 |
+| 1024 x 3072 | four warps | one warp, a change | 78 of 1024, 1.5e-5 | 127 of 1024, 3.1e-5 |
+| 2048 x 2048 | four warps | one warp, a change | 8 of 2048, 7.6e-6 | 12 of 2048, 1.5e-5 |
+| 3072 x 2048 | four warps | one warp, a change | 52 of 3072, 1.5e-5 | 6 of 3072, 7.6e-6 |
+| 4096 x 2048 | four warps | one warp, a change | 23 of 4096, 1.5e-5 | 36 of 4096, 1.5e-5 |
+| 2048 x 6144 | four warps | four warps | 540 of 2048, 3.1e-5 | 288 of 2048, 3.1e-5 |
+| 2560 x 4096 | four warps | four warps | 872 of 2560, 3.1e-5 | 576 of 2560, 2.3e-5 |
+| 5120 x 2560 | four warps | one warp, a change | 195 of 5120, 2.3e-5 | 17 of 5120, 1.5e-5 |
+| 6144 x 2560 | one warp | one warp | 101 of 6144, 3.1e-5 | 269 of 6144, 1.5e-5 |
+| 2560 x 9728 | four warps | four warps | 1113 of 2560, 6.1e-5 | 1143 of 2560, 6.1e-5 |
+
+Read from it:
+
+- **The two kernels are not the same bits.** On 22 of the 24 cases at least one word differs:
+  from 3 of 1024 to 1143 of 2560, which is 44.6 % of the words; by 7.6e-6 to 6.1e-5 in absolute
+  value. The magnitudes of the words were not recorded, so this is not said in units of the last
+  place. The two cases without a differing word are 3072 x 1024 and 4096 x 1024 with `add_res`
+  1.
+- **How many words differ depends on the shape.** At most 1.7 % of the words where K is 2048 or
+  less, 0.3 to 4.4 % at K 2560, 7.6 and 12.4 % at K 3072 (M 1024), 14 to 45 % at K 4096 and
+  more. That is one set of inputs per case.
+- **What it means for the rule of Stage B.** The rule changes the kernel on eight of the twelve
+  shapes (K below 4096 and at most 5120 rows: the engine takes four warps, the rule one), and on
+  those eight the two kernels differ in 0 to 127 words per case, by at most 3.1e-5; on the other
+  four the rule keeps the engine's kernel. The rule, then, is not the engine's computation sent
+  another way: on most of the shapes it touches it changes the last bits of a part of the output
+  words. The parity calls above are what that did to the tokens of one question: nothing, on
+  three files. In the registration C against A stays a pair to record and not to hold, and the
+  text of the pull request of the rule is to say this.
+- **What it does not say: the stock kernels against the candidate's.** Each run compares the two
+  kernels inside its own pack; the two packs are two binaries and were not compared with each
+  other. That both give the same count and the same greatest difference in all 24 cases agrees
+  with each kernel of the candidate giving the bits of the engine's kernel, as the search found
+  on every shape it compared them on (the record of Stage C), but it is not that comparison. A
+  direct one takes a digest of each output in the record; the harness does not print one, and
+  neither the change nor such a run is made.
 
 ## The grid of Stage B with the kernels of the candidate: `crossover/`
 

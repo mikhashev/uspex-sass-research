@@ -41,4 +41,4 @@ k_matvec_q4_k_q8_1: engine 3328 bytes 1a2a16b2f1b37fdf189b93a318bbc56fcb123b2ac5
 k_matvec_q4_k_q8_1_4w: engine 3584 bytes b4fc365544c4940c9e58b01fdbc644952f6df021231c3cdea6f2bdd27221d0f9; candidate 3584 bytes b4fc365544c4940c9e58b01fdbc644952f6df021231c3cdea6f2bdd27221d0f9; equal
 == arm A and arm C against the stock pack of the clone's main checkout
 8e954896c39cdac3af247f01992bf07d87e08145a1680afca8e89fcb3737988a  llm.asm-dense-q4k/00-engine/kernels/sm86/dense/build/sse2/kernels_sm86.o
-== GPU calls made on these binaries: arm A, the first start of the hang section, the three calls of sanity_arm_a and the 66 of the shakedown; arm B, arm C and arm D, none
+== GPU calls made on these binaries: arm A, the first start of the hang section, the three calls of sanity_arm_a and the 66 of the shakedown; arm B, arm C and arm D, three parity calls each (sanity_arm_b, sanity_arm_c, sanity_arm_d), and nothing else. The pair mode of the harness ran on kernel packs built by graft.py, not on these binaries

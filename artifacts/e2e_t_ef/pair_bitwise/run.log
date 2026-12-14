@@ -1,0 +1,27 @@
+cmd: --stock harness/build/pair/q81_bench --candidate harness/build/pair_t_ef/q81_bench --out-dir artifacts/e2e_t_ef/pair_bitwise
+utc_start: 2026-12-14T15:52:31Z
+git_head: b40d575a1da8da2ae8af49928463e5c058bccf38
+git_dirty: True
+llm_asm_head: f7b06d2ef3ce98a09e7fc4d4a598528214cc0bb6
+search_sha256: {"__init__.py": "db7984ee5c00e963", "algorithms.py": "68f13da5ca83b0f5", "dag.py": "9f1a6697b81e612a", "emitter.py": "e3e3cc221980087e", "evaluator.py": "19c6afcc9e0c95c7", "genome.py": "db416c7836038c9b", "run_search.py": "2c447a6add7be116", "test_search.py": "42e9331457479304"}
+--- output ---
+{
+ "purpose": "the two plain Q4_K kernels on the same input, their outputs compared word for word, on two kernel packs",
+ "harness": {
+  "stock": {
+   "file": "q81_bench",
+   "sha256": "9ec1c2d3e2d7dcb842d77de996c5b6145f52223bd75a257389bc8e034bc3c225",
+   "bytes": 323616
+  },
+  "candidate": {
+   "file": "q81_bench",
+   "sha256": "c98512d353097cfd59080372e4be70f1e56000a4fdff1e2a8f0c9155b6d8afad",
+   "bytes": 58536
+  }
+ }
+}
+stock: exit 0, 25 lines
+candidate: exit 0, 25 lines
+--- end ---
+utc_end: 2026-12-14T15:52:32Z
+exit_code: 0

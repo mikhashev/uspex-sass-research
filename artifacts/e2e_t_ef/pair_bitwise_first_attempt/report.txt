@@ -1,0 +1,2 @@
+shape        add_res | stock: words that differ, greatest difference | the candidate: words that differ, greatest difference | canaries
+exit codes not 0: 2; lines that are not pair records: 2

@@ -1,0 +1,12 @@
+=== llm.asm Phase 07: Pure x86-64 NASM + Hand-Assembled Ampere SM86 SASS ===
+    Zero libcuda.so | Zero libc | Zero nvcc/ptxas | Direct NVRM+GPFIFO+QMDv03_00
+[OK] Loaded model into VRAM + baked 347-QMD chained GPU graph (6260.73 ms)
+Prompt token IDs: 151644 872 198 3838 374 279 6722 315 9625 30 151645 198 151644 77091 198 151667 271 151668 271 
+[..] Prompt tokens: 19
+--- Output ---
+
+Gen token IDs: 785 6722 315 9625 374 3070 59604 334 13 
+
+--- Perf (RTX 3090, pure SM86 SASS, 0 libcuda) ---
+Prefill: 19 tok in 29.21 ms (650.53 tok/s)
+Decode:  8 tok in 79.00 ms (101.26 tok/s)

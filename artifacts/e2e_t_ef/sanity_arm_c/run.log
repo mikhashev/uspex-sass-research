@@ -1,0 +1,61 @@
+cmd: --engine asm-llm-gpu --models <qwen3-gguf> --out-dir artifacts/e2e_t_ef/sanity_arm_c
+utc_start: 2026-12-14T15:47:24Z
+git_head: b40d575a1da8da2ae8af49928463e5c058bccf38
+git_dirty: True
+llm_asm_head: f7b06d2ef3ce98a09e7fc4d4a598528214cc0bb6
+search_sha256: {"__init__.py": "db7984ee5c00e963", "algorithms.py": "68f13da5ca83b0f5", "dag.py": "9f1a6697b81e612a", "emitter.py": "e3e3cc221980087e", "evaluator.py": "19c6afcc9e0c95c7", "genome.py": "db416c7836038c9b", "run_search.py": "2c447a6add7be116", "test_search.py": "42e9331457479304"}
+--- output ---
+{
+ "purpose": "one call per model outside the bench on a fixed prompt: the text and the token ids",
+ "gpu": {
+  "source": "nvml",
+  "reading": {
+   "utc": "2026-12-14T15:47:24Z",
+   "sm_clock_mhz": 210,
+   "mem_clock_mhz": 405,
+   "temp_c": 31,
+   "power_w": 4.851,
+   "pstate": "P8",
+   "util_pct": 0,
+   "throttle_reasons": "0x0000000000000001"
+  },
+  "nvml": "agrees with nvidia-smi"
+ },
+ "engine": {
+  "file": "asm-llm-gpu",
+  "sha256": "f2d354e7fe67bdb501cb4c5f2525f7c6ffac7d4263a2e299589f6134930209cd",
+  "bytes": 328208
+ },
+ "engine_checkout_head": "9d44fe064e03e23bb9765e846f43a491c60beef0",
+ "setting": [
+  "--gpu",
+  "0",
+  "--tokens",
+  "--seed",
+  "42",
+  "-p",
+  "What is the capital of France?",
+  "-n",
+  "48"
+ ],
+ "models": [
+  "Qwen3-0.6B-Q4_K_M.gguf",
+  "Qwen3-1.7B-Q4_K_M.gguf",
+  "Qwen3-4B-Q4_K_M.gguf"
+ ]
+}
+
+== Qwen3-0.6B-Q4_K_M.gguf: exit 0, 1.355 s
+text: 'The capital of France is **Paris**.'
+tokens: 9 generated; 19 in the prompt
+
+== Qwen3-1.7B-Q4_K_M.gguf: exit 0, 3.061 s
+text: 'The capital of France is Paris.'
+tokens: 7 generated; 19 in the prompt
+
+== Qwen3-4B-Q4_K_M.gguf: exit 0, 6.536 s
+text: 'The capital of France is **Paris**.'
+tokens: 9 generated; 19 in the prompt
+--- end ---
+utc_end: 2026-12-14T15:47:46Z
+exit_code: 0

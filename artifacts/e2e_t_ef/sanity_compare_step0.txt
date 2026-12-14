@@ -1,0 +1,26 @@
+reference: A = sanity_arm_a, engine 8110490182dea34b, checkout 7bf08c0, prompt 'What is the capital of France?', -n 48, seed 42
+== Qwen3-0.6B-Q4_K_M.gguf
+   B (sanity_arm_b): engine 7a1eeb5dcf26, checkout 03e1d2c: 9 tokens, the same ids as A
+   C (sanity_arm_c): engine f2d354e7fe67, checkout 9d44fe0: 9 tokens, the same ids as A
+   D (sanity_arm_d): engine 086746897205, checkout ec4cdc2: 9 tokens, the same ids as A
+   strict   B == A: yes
+   strict   D == C: yes
+   recorded C against A: common prefix 9 tokens (9 against 9); exits 0, 0
+   recorded D against B: common prefix 9 tokens (9 against 9); exits 0, 0
+== Qwen3-1.7B-Q4_K_M.gguf
+   B (sanity_arm_b): engine 7a1eeb5dcf26, checkout 03e1d2c: 7 tokens, the same ids as A
+   C (sanity_arm_c): engine f2d354e7fe67, checkout 9d44fe0: 7 tokens, the same ids as A
+   D (sanity_arm_d): engine 086746897205, checkout ec4cdc2: 7 tokens, the same ids as A
+   strict   B == A: yes
+   strict   D == C: yes
+   recorded C against A: common prefix 7 tokens (7 against 7); exits 0, 0
+   recorded D against B: common prefix 7 tokens (7 against 7); exits 0, 0
+== Qwen3-4B-Q4_K_M.gguf
+   B (sanity_arm_b): engine 7a1eeb5dcf26, checkout 03e1d2c: 9 tokens, the same ids as A
+   C (sanity_arm_c): engine f2d354e7fe67, checkout 9d44fe0: 9 tokens, the same ids as A
+   D (sanity_arm_d): engine 086746897205, checkout ec4cdc2: 9 tokens, the same ids as A
+   strict   B == A: yes
+   strict   D == C: yes
+   recorded C against A: common prefix 9 tokens (9 against 9); exits 0, 0
+   recorded D against B: common prefix 9 tokens (9 against 9); exits 0, 0
+every strict pair gives the same ids on every model: True
