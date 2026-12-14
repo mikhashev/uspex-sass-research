@@ -1,0 +1,161 @@
+k_matvec_q4_k_q8_1 of kernels_sm86.o: 2560 bytes, 160 instructions
+   0  +0x0000  S2R R0, SR_TID.X | stall=4 wr=0
+   1  +0x0010  S2R R1, SR_CTAID.X | stall=4 wr=1
+   2  +0x0020  IMAD.MOV.U32 R2, RZ, RZ, c[0x0][0x178] | stall=1
+   3  +0x0030  IMAD.MOV.U32 R3, RZ, RZ, c[0x0][0x17c] | stall=1
+   4  +0x0040  IMAD.MOV.U32 R4, RZ, RZ, c[0x0][0x180] | stall=1
+   5  +0x0050  IMAD.MOV.U32 R6, RZ, RZ, c[0x0][0x168] | stall=1
+   6  +0x0060  IMAD.MOV.U32 R7, RZ, RZ, c[0x0][0x16c] | stall=1
+   7  +0x0070  IMAD.MOV.U32 R8, RZ, RZ, c[0x0][0x170] | stall=1
+   8  +0x0080  IMAD.MOV.U32 R9, RZ, RZ, c[0x0][0x174] | stall=1
+   9  +0x0090  IMAD.MOV.U32 R12, RZ, RZ, c[0x0][0x188] | stall=1
+  10  +0x00a0  IMAD.MOV.U32 R13, RZ, RZ, c[0x0][0x18c] | stall=1
+  11  +0x00b0  IMAD.MOV.U32 R21, RZ, RZ, 0x1 | stall=1
+  12  +0x00c0  IMAD.MOV.U32 R29, RZ, RZ, 0x0 | stall=4
+  13  +0x00d0  SHF.R.U32.HI R5, RZ, 0x5, R0 | stall=2 wait=0x3
+  14  +0x00e0  LOP3.LUT R0, R0, 0x1f, RZ, 0xc0, !PT | stall=6
+  15  +0x00f0  IMAD.U32 R1, R1, 0x4, R5 | stall=6
+  16  +0x0100  ISETP.GE.U32.AND P0, PT, R1, R2, PT | stall=13 yield=1
+  17  +0x0110  @P0 EXIT | stall=4
+  18  +0x0120  IMAD.WIDE.U32 R6, R1, R4, R6 | stall=6
+  19  +0x0130  IMAD.U32 R5, R0, 0x4, RZ | stall=6
+  20  +0x0140  IMAD.WIDE.U32 R10, R5, 0x1, R6 | stall=2
+  21  +0x0150  SHF.R.U32.HI R5, RZ, 0x1, R3 | stall=1
+  22  +0x0160  SHF.R.U32.HI R18, RZ, 0x3, R0 | stall=6
+  23  +0x0170  IMAD.U32 R5, R18, 0x8, R5 | stall=6
+  24  +0x0180  IMAD.WIDE.U32 R6, R5, 0x1, R6 | stall=6
+  25  +0x0190  SHF.R.U32.HI R5, RZ, 0x3, R0 | stall=1
+  26  +0x01a0  IMAD.U32 R14, R0, 0x8, RZ | stall=6
+  27  +0x01b0  IMAD.WIDE.U32 R8, R14, 0x1, R8 | stall=1
+  28  +0x01c0  IMAD.WIDE.U32 R12, R5, 0x10, R12 | stall=2
+  29  +0x01d0  SHF.R.U32.HI R3, RZ, 0x8, R3 | stall=1
+  30  +0x01e0  IMAD.MOV.U32 R2, RZ, RZ, 0x4b400000 | stall=1
+  31  +0x01f0  IMAD.MOV.U32 R4, RZ, RZ, 0x4b000000 | stall=1
+  32  +0x0200  IMAD.MOV.U32 R5, RZ, RZ, 0x47000000 | stall=6
+  33  +0x0210  LDG.E.64 R16, [R6.64] | stall=1 wr=1 rd=0
+  34  +0x0220  LDG.E R20, [R10.64] | stall=1 wr=1 rd=0
+  35  +0x0230  LDG.E.64 R30, [R8.64] | stall=1 wr=3 rd=0
+  36  +0x0240  LDG.E.128 R32, [R12.64] | stall=2 wr=3 rd=0
+  37  +0x0250  IMAD.WIDE.U32 R6, R21, 0x20, R6 | stall=1 wait=0x1
+  38  +0x0260  IMAD.WIDE.U32 R10, R21, 0x80, R10 | stall=1
+  39  +0x0270  IMAD.WIDE.U32 R8, R21, 0x100, R8 | stall=1
+  40  +0x0280  IMAD.WIDE.U32 R12, R21, 0x40, R12 | stall=1
+  41  +0x0290  IADD3 R3, R3, 0xffffffff, RZ | stall=4
+  42  +0x02a0  ISETP.NE.U32.AND P1, PT, R3, 0x0, PT | stall=13 yield=1
+  43  +0x02b0  @P1 LDG.E.64 R14, [R6.64] | stall=1 wr=2 rd=0
+  44  +0x02c0  @P1 LDG.E R28, [R10.64] | stall=1 wr=2 rd=0
+  45  +0x02d0  @P1 LDG.E.64 R18, [R8.64] | stall=1 wr=4 rd=0
+  46  +0x02e0  @P1 LDG.E.128 R24, [R12.64] | stall=2 wr=4 rd=0
+  47  +0x02f0  SHF.R.U32.HI R37, RZ, 0x4, R20 | stall=1 wait=0x2
+  48  +0x0300  LOP3.LUT R36, R20, 0xf0f0f0f, RZ, 0xc0, !PT | stall=1
+  49  +0x0310  LOP3.LUT R40, R17, 0xff, RZ, 0xc0, !PT | stall=1
+  50  +0x0320  PRMT R42, R17, 0x4441, RZ | stall=2
+  51  +0x0330  LOP3.LUT R37, R37, 0xf0f0f0f, RZ, 0xc0, !PT | stall=1
+  52  +0x0340  IDP.4A.S8.S8 R36, R36, R30, RZ | stall=1 wait=0x8
+  53  +0x0350  PRMT R41, R17, 0x7652, R4 | stall=1
+  54  +0x0360  PRMT R43, R17, 0x7634, R5 | stall=3
+  55  +0x0370  IDP.4A.S8.S8 R37, R37, R31, RZ | stall=1
+  56  +0x0380  IMAD.U32 R36, R36, R40, R2 | stall=1
+  57  +0x0390  HADD2.F32 R38, -RZ, R16.H0_H0 | stall=1
+  58  +0x03a0  HADD2.F32 R39, -RZ, R16.H1_H1 | stall=1
+  59  +0x03b0  FADD R41, R41, 0xcb000000 | stall=1
+  60  +0x03c0  FADD R43, R43, 0xc7000000 | stall=1
+  61  +0x03d0  IMAD.U32 R37, R37, R42, R2 | stall=1
+  62  +0x03e0  FADD R36, R36, 0xcb400000 | stall=5
+  63  +0x03f0  FADD R37, R37, 0xcb400000 | stall=1
+  64  +0x0400  FMUL R36, R36, R32 | stall=1
+  65  +0x0410  FMUL R41, R41, R33 | stall=1
+  66  +0x0420  FMUL R43, R43, R35 | stall=6
+  67  +0x0430  FADD R41, R41, R43 | stall=5
+  68  +0x0440  FFMA R36, R37, R34, R36 | stall=6
+  69  +0x0450  FFMA R29, R38, R36, R29 | stall=6
+  70  +0x0460  FFMA R29, -R39, R41, R29 | stall=6
+  71  +0x0470  @!P1 BRA 0x720 | stall=5  -> instruction 114
+  72  +0x0480  IMAD.WIDE.U32 R6, R21, 0x20, R6 | stall=1 wait=0x1
+  73  +0x0490  IMAD.WIDE.U32 R10, R21, 0x80, R10 | stall=1
+  74  +0x04a0  IMAD.WIDE.U32 R8, R21, 0x100, R8 | stall=1
+  75  +0x04b0  IMAD.WIDE.U32 R12, R21, 0x40, R12 | stall=1
+  76  +0x04c0  IADD3 R3, R3, 0xffffffff, RZ | stall=4
+  77  +0x04d0  ISETP.NE.U32.AND P1, PT, R3, 0x0, PT | stall=13 yield=1
+  78  +0x04e0  @P1 LDG.E.64 R16, [R6.64] | stall=1 wr=1 rd=0
+  79  +0x04f0  @P1 LDG.E R20, [R10.64] | stall=1 wr=1 rd=0
+  80  +0x0500  @P1 LDG.E.64 R30, [R8.64] | stall=1 wr=3 rd=0
+  81  +0x0510  @P1 LDG.E.128 R32, [R12.64] | stall=2 wr=3 rd=0
+  82  +0x0520  SHF.R.U32.HI R37, RZ, 0x4, R28 | stall=1 wait=0x4
+  83  +0x0530  LOP3.LUT R36, R28, 0xf0f0f0f, RZ, 0xc0, !PT | stall=1
+  84  +0x0540  LOP3.LUT R40, R15, 0xff, RZ, 0xc0, !PT | stall=1
+  85  +0x0550  PRMT R42, R15, 0x4441, RZ | stall=2
+  86  +0x0560  LOP3.LUT R37, R37, 0xf0f0f0f, RZ, 0xc0, !PT | stall=1
+  87  +0x0570  IDP.4A.S8.S8 R36, R36, R18, RZ | stall=1 wait=0x10
+  88  +0x0580  PRMT R41, R15, 0x7652, R4 | stall=1
+  89  +0x0590  PRMT R43, R15, 0x7634, R5 | stall=3
+  90  +0x05a0  IDP.4A.S8.S8 R37, R37, R19, RZ | stall=1
+  91  +0x05b0  IMAD.U32 R36, R36, R40, R2 | stall=1
+  92  +0x05c0  HADD2.F32 R38, -RZ, R14.H0_H0 | stall=1
+  93  +0x05d0  HADD2.F32 R39, -RZ, R14.H1_H1 | stall=1
+  94  +0x05e0  FADD R41, R41, 0xcb000000 | stall=1
+  95  +0x05f0  FADD R43, R43, 0xc7000000 | stall=1
+  96  +0x0600  IMAD.U32 R37, R37, R42, R2 | stall=1
+  97  +0x0610  FADD R36, R36, 0xcb400000 | stall=5
+  98  +0x0620  FADD R37, R37, 0xcb400000 | stall=1
+  99  +0x0630  FMUL R36, R36, R24 | stall=1
+ 100  +0x0640  FMUL R41, R41, R25 | stall=1
+ 101  +0x0650  FMUL R43, R43, R27 | stall=6
+ 102  +0x0660  FADD R41, R41, R43 | stall=5
+ 103  +0x0670  FFMA R36, R37, R26, R36 | stall=6
+ 104  +0x0680  FFMA R29, R38, R36, R29 | stall=6
+ 105  +0x0690  FFMA R29, -R39, R41, R29 | stall=6
+ 106  +0x06a0  @!P1 BRA 0x720 | stall=5  -> instruction 114
+ 107  +0x06b0  IMAD.WIDE.U32 R6, R21, 0x20, R6 | stall=1 wait=0x1
+ 108  +0x06c0  IMAD.WIDE.U32 R10, R21, 0x80, R10 | stall=1
+ 109  +0x06d0  IMAD.WIDE.U32 R8, R21, 0x100, R8 | stall=1
+ 110  +0x06e0  IMAD.WIDE.U32 R12, R21, 0x40, R12 | stall=1
+ 111  +0x06f0  IADD3 R3, R3, 0xffffffff, RZ | stall=4
+ 112  +0x0700  ISETP.NE.U32.AND P1, PT, R3, 0x0, PT | stall=13 yield=1
+ 113  +0x0710  BRA 0x2b0 | stall=5  -> instruction 43
+ 114  +0x0720  SHFL.BFLY PT, R20, R29, 0x10, 0x1f | stall=4 wr=1
+ 115  +0x0730  FADD R29, R29, R20 | stall=6 wait=0x2
+ 116  +0x0740  SHFL.BFLY PT, R20, R29, 0x8, 0x1f | stall=4 wr=1
+ 117  +0x0750  FADD R29, R29, R20 | stall=6 wait=0x2
+ 118  +0x0760  SHFL.BFLY PT, R20, R29, 0x4, 0x1f | stall=4 wr=1
+ 119  +0x0770  FADD R29, R29, R20 | stall=6 wait=0x2
+ 120  +0x0780  SHFL.BFLY PT, R20, R29, 0x2, 0x1f | stall=4 wr=1
+ 121  +0x0790  FADD R29, R29, R20 | stall=6 wait=0x2
+ 122  +0x07a0  SHFL.BFLY PT, R20, R29, 0x1, 0x1f | stall=4 wr=1
+ 123  +0x07b0  FADD R29, R29, R20 | stall=6 wait=0x2
+ 124  +0x07c0  ISETP.NE.U32.AND P0, PT, R0, 0x0, PT | stall=13 yield=1
+ 125  +0x07d0  @P0 EXIT | stall=4
+ 126  +0x07e0  IMAD.MOV.U32 R6, RZ, RZ, c[0x0][0x160] | stall=1
+ 127  +0x07f0  IMAD.MOV.U32 R7, RZ, RZ, c[0x0][0x164] | stall=1
+ 128  +0x0800  IMAD.MOV.U32 R14, RZ, RZ, c[0x0][0x184] | stall=6
+ 129  +0x0810  IMAD.WIDE.U32 R6, R1, 0x4, R6 | stall=6
+ 130  +0x0820  ISETP.EQ.U32.AND P2, PT, R14, 0x0, PT | stall=13 yield=1
+ 131  +0x0830  @P2 BRA 0x860 | stall=5  -> instruction 134
+ 132  +0x0840  LDG.E R20, [R6.64] | stall=4 wr=1
+ 133  +0x0850  FADD R29, R29, R20 | stall=6 wait=0x2
+ 134  +0x0860  STG.E [R6.64], R29 | stall=6
+ 135  +0x0870  EXIT | stall=5
+ 136  +0x0880  BRA 0x880 | stall=0 yield=1  -> instruction 136
+ 137  +0x0890  NOP | stall=0 yield=1
+ 138  +0x08a0  NOP | stall=0 yield=1
+ 139  +0x08b0  NOP | stall=0 yield=1
+ 140  +0x08c0  NOP | stall=0 yield=1
+ 141  +0x08d0  NOP | stall=0 yield=1
+ 142  +0x08e0  NOP | stall=0 yield=1
+ 143  +0x08f0  NOP | stall=0 yield=1
+ 144  +0x0900  NOP | stall=0 yield=1
+ 145  +0x0910  NOP | stall=0 yield=1
+ 146  +0x0920  NOP | stall=0 yield=1
+ 147  +0x0930  NOP | stall=0 yield=1
+ 148  +0x0940  NOP | stall=0 yield=1
+ 149  +0x0950  NOP | stall=0 yield=1
+ 150  +0x0960  NOP | stall=0 yield=1
+ 151  +0x0970  NOP | stall=0 yield=1
+ 152  +0x0980  NOP | stall=0 yield=1
+ 153  +0x0990  NOP | stall=0 yield=1
+ 154  +0x09a0  NOP | stall=0 yield=1
+ 155  +0x09b0  NOP | stall=0 yield=1
+ 156  +0x09c0  NOP | stall=0 yield=1
+ 157  +0x09d0  NOP | stall=0 yield=1
+ 158  +0x09e0  NOP | stall=0 yield=1
+ 159  +0x09f0  NOP | stall=0 yield=1

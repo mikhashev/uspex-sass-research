@@ -2,7 +2,9 @@
 
 The drivers are `shakedown.py` (one engine against itself on the engine's own bench) and
 `crossover_t_ef.py` (the choice between the two kernels on the grid of Stage B, once more with
-the kernels of the candidate). Nothing here is a registered run.
+the kernels of the candidate); the readers of records and of the engine are `crossover_report.py`,
+`plain_launches.py`, `register_scan.py`, `graft.py` and `kernel_listing.py`, each described in
+its section. Nothing here is a registered run.
 
 ## The stock engine does not run on this host
 
@@ -141,11 +143,22 @@ table holds every load form the three use (`graft/isa_experiment_all_forms.patch
 | T* | 16144 | 509 | 332 | 2, 6, 1 `scoreboard-RAW` | 2, 5 |
 | the candidate | 16144 | 509 | 332 | 2, 6, 1 `scoreboard-RAW` | 2, 5 |
 
-(`register-bank` notes 4, 4, 8, 8 on each kernel.) So the `scoreboard-RAW` is not the
-candidate's: the search's rendering of the stock genome raises it too, with the same
-instructions, a `@P1` load into R14 on barrier 2 right after the predicate is written, and
-the exits of the round under `@!P1`; and it is the same false positive. The kernel as shipped
-differs in its loop and raises nothing.
+(in each cell: `scoreboard-WAW`, then `scoreboard-WAR`, then `scoreboard-RAW`; `register-bank`
+notes 4, 4, 8, 8 on each kernel.) So the `scoreboard-RAW` is not the candidate's: the search's
+rendering of the stock genome raises it too, and T* with it, with the same instructions. The
+one-warp kernel of each is listed in `graft/loop_*.txt` (`kernel_listing.py`; the listings of
+T* and of the candidate were made with the table of the patch above). T_ref: the loop predicate
+is written at instructions 42, 77 and 112; the guarded load into R14 on barrier 2 is
+instruction 43; the exit at 71 is under `@!P1` and so is reached only when that load was not
+issued; barrier 2 is waited at 82, before the exit at 106; the tail writes R14 at 128 and reads
+it at 130, which is the gate's finding. T* and the candidate have the same one-warp kernel
+once their loads are written alike: they differ in the encodings of the loads only (here the
+predicate is written at 38, 69, 100, 135, 166; the loads into R14 are at 39 and 101, waited at
+74 and 140; the exits are at 67, 98, 129, 164; the tail writes R14 at 182 and reads it at 184).
+So it is one false positive in all three. The kernel as shipped differs in one allocation: the
+guarded loads of its loop go to R24, R28, R16 and R20, and its loads of R30 and R32 carry no
+predicate; no load of the loop touches R14, which is an address before the loop and the flag
+after it. It raises nothing.
 
 ## The grid of Stage B with the kernels of the candidate: `crossover/`
 
