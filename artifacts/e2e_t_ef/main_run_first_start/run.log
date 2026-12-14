@@ -1,0 +1,130 @@
+cmd: --arm A=asm-llm-gpu --arm B=asm-llm-gpu --arm C=asm-llm-gpu --arm D=asm-llm-gpu --models <qwen3-gguf> --names Qwen3-0.6B-Q4_K_M.gguf,Qwen3-1.7B-Q4_K_M.gguf,Qwen3-4B-Q4_K_M.gguf --blocks 16 --bench-pp 512 --bench-tg 512 --parity-tokens 128 --parity-seed 42 --gpu 0 --require-clean --out-dir <main_run>
+utc_start: 2026-12-14T16:37:38Z
+git_head: 5e8c9b85a1f1b9c2460151515868389d258b5243
+git_dirty: False
+llm_asm_head: f7b06d2ef3ce98a09e7fc4d4a598528214cc0bb6
+search_sha256: {"__init__.py": "db7984ee5c00e963", "algorithms.py": "68f13da5ca83b0f5", "dag.py": "9f1a6697b81e612a", "emitter.py": "e3e3cc221980087e", "evaluator.py": "19c6afcc9e0c95c7", "genome.py": "db416c7836038c9b", "run_search.py": "2c447a6add7be116", "test_search.py": "42e9331457479304"}
+--- output ---
+{
+ "purpose": "4 engines on the engine's bench: the stock engine and the engines compared with it",
+ "orders": [
+  [
+   "A",
+   "B",
+   "D",
+   "C"
+  ],
+  [
+   "B",
+   "C",
+   "A",
+   "D"
+  ],
+  [
+   "C",
+   "D",
+   "B",
+   "A"
+  ],
+  [
+   "D",
+   "A",
+   "C",
+   "B"
+  ]
+ ],
+ "strict": [
+  [
+   "B",
+   "A"
+  ],
+  [
+   "D",
+   "C"
+  ]
+ ],
+ "recorded": [
+  [
+   "C",
+   "A"
+  ],
+  [
+   "D",
+   "B"
+  ]
+ ],
+ "gpu": {
+  "source": "nvml",
+  "reading": {
+   "utc": "2026-12-14T16:37:38Z",
+   "sm_clock_mhz": 210,
+   "mem_clock_mhz": 405,
+   "temp_c": 29,
+   "power_w": 4.539,
+   "pstate": "P8",
+   "util_pct": 0,
+   "throttle_reasons": "0x0000000000000001"
+  },
+  "nvml": "agrees with nvidia-smi"
+ },
+ "engines": {
+  "A": {
+   "file": "asm-llm-gpu",
+   "sha256": "8110490182dea34b6ca8be3e642bac67e5156b0f1b84de057a0a085b076d8983",
+   "bytes": 328208,
+   "pack_sha256": "8e954896c39cdac3af247f01992bf07d87e08145a1680afca8e89fcb3737988a",
+   "checkout_head": "7bf08c0c0b248beb92035af84e86d1f6c74c13fb",
+   "checkout_status": ""
+  },
+  "B": {
+   "file": "asm-llm-gpu",
+   "sha256": "7a1eeb5dcf2689774de95f5a35e4ae04f7d6f9d6eb7f522077dd0825741d37cb",
+   "bytes": 332304,
+   "pack_sha256": "5c6abbb12fe288bbae316cc9dd070b1cd51f7b0566476ac6381b61386eeefa7f",
+   "checkout_head": "03e1d2c492394315a350ce42bf8e670adcd115ea",
+   "checkout_status": ""
+  },
+  "C": {
+   "file": "asm-llm-gpu",
+   "sha256": "f2d354e7fe67bdb501cb4c5f2525f7c6ffac7d4263a2e299589f6134930209cd",
+   "bytes": 328208,
+   "pack_sha256": "8e954896c39cdac3af247f01992bf07d87e08145a1680afca8e89fcb3737988a",
+   "checkout_head": "9d44fe064e03e23bb9765e846f43a491c60beef0",
+   "checkout_status": ""
+  },
+  "D": {
+   "file": "asm-llm-gpu",
+   "sha256": "0867468972056dba06eb8a72da36bb3ca6adb9ee86b175d65a9e7e8519011b24",
+   "bytes": 332304,
+   "pack_sha256": "5c6abbb12fe288bbae316cc9dd070b1cd51f7b0566476ac6381b61386eeefa7f",
+   "checkout_head": "ec4cdc257d217042f3ee7e418e6b2d265cf0e50c",
+   "checkout_status": ""
+  }
+ },
+ "setting": {
+  "gpu": 0,
+  "bench_pp": 512,
+  "bench_tg": 512,
+  "parity_tokens": 128,
+  "parity_seed": 42,
+  "parity_prompt": null,
+  "blocks": 16
+ },
+ "models": [
+  "Qwen3-0.6B-Q4_K_M.gguf",
+  "Qwen3-1.7B-Q4_K_M.gguf",
+  "Qwen3-4B-Q4_K_M.gguf"
+ ]
+}
+
+== Qwen3-0.6B-Q4_K_M.gguf, 0.40 GB, sha256 ac2d97712095a558
+parity A: exit 0, 0 tokens
+parity B: exit 0, 0 tokens
+parity C: exit 0, 0 tokens
+parity D: exit 0, 0 tokens
+parity criteria: strict [('B', 'A', True), ('D', 'C', True)], hold: True; recorded [('C', 'A', None), ('D', 'B', None)]
+
+STOPPED: the stock engine printed no token ids outside the bench on Qwen3-0.6B-Q4_K_M.gguf: nothing to hold the others to
+--- end ---
+utc_end: 2026-12-14T16:37:49Z
+exit_code: 0
