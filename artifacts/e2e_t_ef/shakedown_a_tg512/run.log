@@ -1,0 +1,96 @@
+cmd: --engine asm-llm-gpu --models <qwen3-gguf> --out-dir <shakedown_a_tg512> --runs 10 --bench-tg 512
+utc_start: 2026-12-14T14:46:02Z
+git_head: edd98c14d9d8461c64dd08e8b22f5636544a8d6b
+git_dirty: True
+llm_asm_head: f7b06d2ef3ce98a09e7fc4d4a598528214cc0bb6
+search_sha256: {"__init__.py": "db7984ee5c00e963", "algorithms.py": "68f13da5ca83b0f5", "dag.py": "9f1a6697b81e612a", "emitter.py": "e3e3cc221980087e", "evaluator.py": "19c6afcc9e0c95c7", "genome.py": "db416c7836038c9b", "run_search.py": "2c447a6add7be116", "test_search.py": "42e9331457479304"}
+--- output ---
+{
+ "purpose": "one engine against itself: the noise of its tokens per second",
+ "gpu": {
+  "source": "nvml",
+  "reading": {
+   "utc": "2026-12-14T14:46:02Z",
+   "sm_clock_mhz": 1890,
+   "mem_clock_mhz": 7501,
+   "temp_c": 59,
+   "power_w": 136.226,
+   "pstate": "P0",
+   "util_pct": 100,
+   "throttle_reasons": "0x0000000000000004"
+  },
+  "nvml": "agrees with nvidia-smi"
+ },
+ "engine": {
+  "file": "asm-llm-gpu",
+  "sha256": "8110490182dea34b6ca8be3e642bac67e5156b0f1b84de057a0a085b076d8983",
+  "bytes": 328208
+ },
+ "engine_checkout_head": "7bf08c0c0b248beb92035af84e86d1f6c74c13fb",
+ "setting": [
+  "--gpu",
+  "0",
+  "--bench-pp",
+  "512",
+  "--bench-tg",
+  "512"
+ ],
+ "runs": 10,
+ "models": [
+  "Qwen3-0.6B-Q4_K_M.gguf",
+  "Qwen3-1.7B-Q4_K_M.gguf",
+  "Qwen3-4B-Q4_K_M.gguf"
+ ]
+}
+
+== Qwen3-0.6B-Q4_K_M.gguf, 0.40 GB, sha256 ac2d97712095a558
+warm-up: exit 0, 2.582 s, {'prefill_tokens': 512, 'prefill_ms': 30.27, 'prefill_tps': 16916.21, 'decode_tokens': 512, 'decode_ms': 1392.79, 'decode_tps': 367.61}
+run  1: exit 0, wall   2.567 s, {'prefill_tokens': 512, 'prefill_ms': 28.41, 'prefill_tps': 18024.47, 'decode_tokens': 512, 'decode_ms': 1386.35, 'decode_tps': 369.31}
+run  2: exit 0, wall   2.565 s, {'prefill_tokens': 512, 'prefill_ms': 28.32, 'prefill_tps': 18078.71, 'decode_tokens': 512, 'decode_ms': 1385.94, 'decode_tps': 369.42}
+run  3: exit 0, wall   2.567 s, {'prefill_tokens': 512, 'prefill_ms': 28.42, 'prefill_tps': 18013.37, 'decode_tokens': 512, 'decode_ms': 1385.96, 'decode_tps': 369.42}
+run  4: exit 0, wall   2.569 s, {'prefill_tokens': 512, 'prefill_ms': 28.34, 'prefill_tps': 18067.26, 'decode_tokens': 512, 'decode_ms': 1385.46, 'decode_tps': 369.55}
+run  5: exit 0, wall   2.567 s, {'prefill_tokens': 512, 'prefill_ms': 28.34, 'prefill_tps': 18066.37, 'decode_tokens': 512, 'decode_ms': 1383.32, 'decode_tps': 370.12}
+run  6: exit 0, wall   2.567 s, {'prefill_tokens': 512, 'prefill_ms': 28.4, 'prefill_tps': 18025.69, 'decode_tokens': 512, 'decode_ms': 1386.89, 'decode_tps': 369.17}
+run  7: exit 0, wall   2.575 s, {'prefill_tokens': 512, 'prefill_ms': 28.33, 'prefill_tps': 18072.45, 'decode_tokens': 512, 'decode_ms': 1386.46, 'decode_tps': 369.29}
+run  8: exit 0, wall   2.577 s, {'prefill_tokens': 512, 'prefill_ms': 28.35, 'prefill_tps': 18058.59, 'decode_tokens': 512, 'decode_ms': 1380.71, 'decode_tps': 370.82}
+run  9: exit 0, wall   2.586 s, {'prefill_tokens': 512, 'prefill_ms': 28.39, 'prefill_tps': 18034.42, 'decode_tokens': 512, 'decode_ms': 1386.31, 'decode_tps': 369.33}
+run 10: exit 0, wall   2.591 s, {'prefill_tokens': 512, 'prefill_ms': 28.33, 'prefill_tps': 18075.38, 'decode_tokens': 512, 'decode_ms': 1385.3, 'decode_tps': 369.6}
+
+== Qwen3-1.7B-Q4_K_M.gguf, 1.11 GB, sha256 b139949c5bd74937
+warm-up: exit 0, 5.212 s, {'prefill_tokens': 512, 'prefill_ms': 76.54, 'prefill_tps': 6689.49, 'decode_tokens': 512, 'decode_ms': 2495.88, 'decode_tps': 205.14}
+run  1: exit 0, wall   5.206 s, {'prefill_tokens': 512, 'prefill_ms': 76.47, 'prefill_tps': 6695.49, 'decode_tokens': 512, 'decode_ms': 2496.17, 'decode_tps': 205.11}
+run  2: exit 0, wall   5.209 s, {'prefill_tokens': 512, 'prefill_ms': 76.46, 'prefill_tps': 6696.17, 'decode_tokens': 512, 'decode_ms': 2496.4, 'decode_tps': 205.1}
+run  3: exit 0, wall   5.202 s, {'prefill_tokens': 512, 'prefill_ms': 76.49, 'prefill_tps': 6693.89, 'decode_tokens': 512, 'decode_ms': 2492.57, 'decode_tps': 205.41}
+run  4: exit 0, wall   5.250 s, {'prefill_tokens': 512, 'prefill_ms': 76.58, 'prefill_tps': 6685.69, 'decode_tokens': 512, 'decode_ms': 2494.72, 'decode_tps': 205.23}
+run  5: exit 0, wall   5.255 s, {'prefill_tokens': 512, 'prefill_ms': 76.44, 'prefill_tps': 6698.21, 'decode_tokens': 512, 'decode_ms': 2494.14, 'decode_tps': 205.28}
+run  6: exit 0, wall   5.203 s, {'prefill_tokens': 512, 'prefill_ms': 76.56, 'prefill_tps': 6687.74, 'decode_tokens': 512, 'decode_ms': 2492.24, 'decode_tps': 205.44}
+run  7: exit 0, wall   5.249 s, {'prefill_tokens': 512, 'prefill_ms': 76.44, 'prefill_tps': 6698.0, 'decode_tokens': 512, 'decode_ms': 2495.07, 'decode_tps': 205.2}
+run  8: exit 0, wall   5.253 s, {'prefill_tokens': 512, 'prefill_ms': 76.55, 'prefill_tps': 6688.03, 'decode_tokens': 512, 'decode_ms': 2495.6, 'decode_tps': 205.16}
+run  9: exit 0, wall   5.241 s, {'prefill_tokens': 512, 'prefill_ms': 76.45, 'prefill_tps': 6696.83, 'decode_tokens': 512, 'decode_ms': 2495.2, 'decode_tps': 205.19}
+run 10: exit 0, wall   5.233 s, {'prefill_tokens': 512, 'prefill_ms': 76.44, 'prefill_tps': 6697.84, 'decode_tokens': 512, 'decode_ms': 2487.86, 'decode_tps': 205.8}
+
+== Qwen3-4B-Q4_K_M.gguf, 2.50 GB, sha256 7485fe6f11af2943
+warm-up: exit 0, 10.923 s, {'prefill_tokens': 512, 'prefill_ms': 177.71, 'prefill_tps': 2881.16, 'decode_tokens': 512, 'decode_ms': 5038.69, 'decode_tps': 101.61}
+run  1: exit 0, wall  10.885 s, {'prefill_tokens': 512, 'prefill_ms': 183.0, 'prefill_tps': 2797.83, 'decode_tokens': 512, 'decode_ms': 5045.52, 'decode_tps': 101.48}
+run  2: exit 0, wall  10.804 s, {'prefill_tokens': 512, 'prefill_ms': 183.24, 'prefill_tps': 2794.22, 'decode_tokens': 512, 'decode_ms': 5046.35, 'decode_tps': 101.46}
+run  3: exit 0, wall  10.846 s, {'prefill_tokens': 512, 'prefill_ms': 181.73, 'prefill_tps': 2817.42, 'decode_tokens': 512, 'decode_ms': 5045.94, 'decode_tps': 101.47}
+run  4: exit 0, wall  10.883 s, {'prefill_tokens': 512, 'prefill_ms': 182.96, 'prefill_tps': 2798.47, 'decode_tokens': 512, 'decode_ms': 5049.02, 'decode_tps': 101.41}
+run  5: exit 0, wall  10.853 s, {'prefill_tokens': 512, 'prefill_ms': 183.05, 'prefill_tps': 2797.0, 'decode_tokens': 512, 'decode_ms': 5047.84, 'decode_tps': 101.43}
+run  6: exit 0, wall  10.804 s, {'prefill_tokens': 512, 'prefill_ms': 181.66, 'prefill_tps': 2818.47, 'decode_tokens': 512, 'decode_ms': 5047.95, 'decode_tps': 101.43}
+run  7: exit 0, wall  10.851 s, {'prefill_tokens': 512, 'prefill_ms': 181.48, 'prefill_tps': 2821.21, 'decode_tokens': 512, 'decode_ms': 5046.82, 'decode_tps': 101.45}
+run  8: exit 0, wall  10.850 s, {'prefill_tokens': 512, 'prefill_ms': 177.8, 'prefill_tps': 2879.59, 'decode_tokens': 512, 'decode_ms': 5048.75, 'decode_tps': 101.41}
+run  9: exit 0, wall  10.869 s, {'prefill_tokens': 512, 'prefill_ms': 183.05, 'prefill_tps': 2797.08, 'decode_tokens': 512, 'decode_ms': 5048.36, 'decode_tps': 101.42}
+run 10: exit 0, wall  10.880 s, {'prefill_tokens': 512, 'prefill_ms': 180.91, 'prefill_tps': 2830.14, 'decode_tokens': 512, 'decode_ms': 5049.31, 'decode_tps': 101.4}
+
+model                         ok              prefill tok/s               decode tok/s     noise pp, tg  wall s
+Qwen3-0.6B-Q4_K_M.gguf        10  18062.5 (18013.4..18078.7)   369.42 (369.17..370.82)   0.23,  0.07    2.57
+Qwen3-1.7B-Q4_K_M.gguf        10   6695.8 ( 6685.7.. 6698.2)   205.21 (205.10..205.80)   0.13,  0.08    5.24
+Qwen3-4B-Q4_K_M.gguf          10   2807.9 ( 2794.2.. 2879.6)   101.43 (101.40..101.48)   0.76,  0.02   10.85
+
+neighbours: the difference between two runs of one engine next to each other, in percent of their mean; median, then the greatest
+Qwen3-0.6B-Q4_K_M.gguf     prefill 0.23 %, 0.36 %   decode 0.07 %, 0.41 %
+Qwen3-1.7B-Q4_K_M.gguf     prefill 0.13 %, 0.19 %   decode 0.08 %, 0.30 %
+Qwen3-4B-Q4_K_M.gguf       prefill 0.76 %, 2.91 %   decode 0.02 %, 0.06 %
+--- end ---
+utc_end: 2026-12-14T14:49:37Z
+exit_code: 0

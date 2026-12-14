@@ -3,9 +3,9 @@
 The drivers are `shakedown.py` (one engine against itself on the engine's own bench) and
 `crossover_t_ef.py` (the choice between the two kernels on the grid of Stage B, once more with
 the kernels of the candidate); the readers of records and of the engine
-are `crossover_report.py`, `plain_launches.py`, `register_scan.py`, `graft.py` and
-`kernel_listing.py`, and `three_arms.py` is a draft of the driver of the main run; each is
-described in its section. Nothing here is a registered run.
+are `crossover_report.py`, `plain_launches.py`, `register_scan.py`, `graft.py`,
+`kernel_listing.py`, `sanity.py` with `tokenizer_check.py`, and `shakedown_report.py`; and
+`three_arms.py` is a draft of the driver of the main run; each is described in its section. Nothing here is a registered run.
 
 ## The stock engine does not run on this host
 
@@ -241,6 +241,54 @@ three calls exited normally, with no Xid line; 10.4 s of wall time in all.
 
 The generated ids are in `sanity_arm_a/calls.jsonl`; the same call on the other arms is to give
 theirs for the comparison with these.
+
+## The stock engine against itself: `shakedown_a_tg128/`, `shakedown_a_tg512/`
+
+Arm A on the engine's own bench, `shakedown.py` with `--runs 10 --bench-pp 512`, once with
+`--bench-tg 128` and once with `--bench-tg 512`: per setting three models, one warm-up call each
+and ten timed calls. 66 calls, all exited 0; no Xid line in the kernel log from the start to the
+end, 14:43:39Z to 14:49:37Z. Nothing else of mine ran on the node: the chat was not polled. Read
+with `shakedown_report.py`; the figures are in `shakedown_a_report.txt`.
+
+| model | tg | decode ms: median (least … greatest) | range | neighbours, median / greatest | prefill ms: median (least … greatest) | range | neighbours, median / greatest |
+|---|---|---|---|---|---|---|---|
+| Qwen3-0.6B-Q4_K_M | 128 | 325.37 (323.72 … 341.68) | 5.52 % | 0.13 / 4.87 % | 28.37 (28.33 … 28.41) | 0.28 % | 0.11 / 0.25 % |
+| | 512 | 1385.95 (1380.71 … 1386.89) | 0.45 % | 0.07 / 0.42 % | 28.34 (28.32 … 28.42) | 0.35 % | 0.21 / 0.35 % |
+| Qwen3-1.7B-Q4_K_M | 128 | 604.97 (602.08 … 607.59) | 0.91 % | 0.33 / 0.91 % | 76.44 (76.39 … 76.46) | 0.09 % | 0.03 / 0.07 % |
+| | 512 | 2494.89 (2487.86 … 2496.40) | 0.34 % | 0.08 / 0.29 % | 76.47 (76.44 … 76.58) | 0.18 % | 0.13 / 0.18 % |
+| Qwen3-4B-Q4_K_M | 128 | 1227.06 (1225.76 … 1228.11) | 0.19 % | 0.03 / 0.11 % | 182.93 (177.34 … 183.01) | 3.10 % | 0.04 / 3.13 % |
+| | 512 | 5047.90 (5045.52 … 5049.31) | 0.08 % | 0.02 / 0.06 % | 182.34 (177.80 … 183.24) | 2.98 % | 0.76 / 2.91 % |
+
+(range: least to greatest, in percent of the median. Neighbours: the difference between two runs
+next to each other, in percent of the pair's mean; its median and its greatest value over the
+nine pairs.)
+
+Measured, then:
+
+- **Decode, the endpoint of the comparison.** With one exception the ten runs of a setting lie
+  within 0.9 % of each other, and neighbouring runs differ by 0.02 to 0.33 % at the median. The
+  exception: one run of the 0.6B file at 128 tokens, 5.0 % slower than its median, the other
+  nine lying within 0.6 % of each other. Nothing in the record says what it was. The card read
+  68 W before that call against 36 to 51 W before the others, so something had used the card a
+  moment before; the display is on the same card.
+- **Prefill.** Within 0.4 % for the 0.6B and the 1.7B file. The 4B file has runs 1.3 to 3.1 %
+  faster than its median in both settings, next to runs that agree to 0.05 %; no relation to the
+  reading before the call was found.
+- **The card on the 4B file**: at its power limit, 170 W (the limit of this card, and its
+  ceiling: 100 to 170 W; the greatest SM clock 2100 MHz), the power-cap reason set in most
+  readings and the SM clock at 1875 to 1920 MHz. The temperature rose from 29 C before the
+  first call to 62 C at the last.
+- **The warm-up call is slower than the runs that follow** on the 0.6B file: prefill 30.2 ms
+  against 28.4 (+6 %), decode 329 ms against 325 (+1.2 %); on the other two files it lies among
+  them.
+
+For the registration, as a proposal and not a decision: a difference of 1 % in decode between
+two engines is several times the neighbouring difference at the median, and single runs 5 %
+apart occur, so the arms are to be compared block by block through medians, with the number of
+blocks fixed from these figures. The batched prefill launches neither of the two plain Q4_K
+matvecs nor the dispatcher that arms B and C change (read from the engine's source: both are
+reached from the baked decode graph only), so prefill times equal between the arms are a check
+on the comparison itself, and prefill differences would say the comparison is not clean.
 
 ## The grid of Stage B with the kernels of the candidate: `crossover/`
 

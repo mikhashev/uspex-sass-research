@@ -1,0 +1,28 @@
+== shakedown_a_tg128: bench-pp 512, bench-tg 128, 10 runs per model; engine asm-llm-gpu, 328208 bytes, sha256 8110490182dea34b; checkout 7bf08c0, clean; 2026-12-14T14:43:39Z to 2026-12-14T14:46:01Z
+range%: the range in percent of the median. nb%: the difference between neighbouring runs in percent of the pair's mean. runs apart: further than 1 % from the median (run, distance in percent of the median).
+model                  runs  ok |                      decode ms                       |                      prefill ms                     
+                                |    median      min      max range%  nb% med  nb% max  runs apart     |    median      min      max range%  nb% med  nb% max  runs apart    
+Qwen3-0.6B-Q4_K_M.gguf   10  10 |    325.37   323.72   341.68   5.52   0.13   4.87  3 (+5.0 %) |     28.37    28.33    28.41   0.28   0.11   0.25  -
+                       warm-up call: prefill 30.18 ms, decode 329.11 ms (in no figure). Tokens: prefill [512], decode [128].
+                       card: temperature 35..38 C; SM clock 1927..1942 MHz read before the calls, 1927..1927 MHz after; power 36.194..68.211 W before, 36.194..68.211 W after; throttle reasons seen: 0x0000000000000000.
+Qwen3-1.7B-Q4_K_M.gguf   10  10 |    604.97   602.08   607.59   0.91   0.33   0.91  - |     76.44    76.39    76.46   0.09   0.03   0.07  -
+                       warm-up call: prefill 76.50 ms, decode 602.21 ms (in no figure). Tokens: prefill [512], decode [128].
+                       card: temperature 42..50 C; SM clock 1905..1920 MHz read before the calls, 1905..1920 MHz after; power 55.516..106.415 W before, 52.203..106.415 W after; throttle reasons seen: 0x0000000000000000.
+Qwen3-4B-Q4_K_M.gguf     10  10 |   1227.06  1225.76  1228.11   0.19   0.03   0.11  - |    182.93   177.34   183.01   3.10   0.04   3.13  1 (-3.1 %)  7 (-1.3 %)  8 (-2.9 %)
+                       warm-up call: prefill 181.81 ms, decode 1226.71 ms (in no figure). Tokens: prefill [512], decode [128].
+                       card: temperature 48..59 C; SM clock 1890..1920 MHz read before the calls, 1890..1920 MHz after; power 153.108..170.062 W before, 159.888..170.062 W after; throttle reasons seen: 0x0000000000000000, 0x0000000000000004.
+
+== shakedown_a_tg512: bench-pp 512, bench-tg 512, 10 runs per model; engine asm-llm-gpu, 328208 bytes, sha256 8110490182dea34b; checkout 7bf08c0, clean; 2026-12-14T14:46:02Z to 2026-12-14T14:49:37Z
+range%: the range in percent of the median. nb%: the difference between neighbouring runs in percent of the pair's mean. runs apart: further than 1 % from the median (run, distance in percent of the median).
+model                  runs  ok |                      decode ms                       |                      prefill ms                     
+                                |    median      min      max range%  nb% med  nb% max  runs apart     |    median      min      max range%  nb% med  nb% max  runs apart    
+Qwen3-0.6B-Q4_K_M.gguf   10  10 |   1385.95  1380.71  1386.89   0.45   0.07   0.42  - |     28.34    28.32    28.42   0.35   0.21   0.35  -
+                       warm-up call: prefill 30.27 ms, decode 1392.79 ms (in no figure). Tokens: prefill [512], decode [512].
+                       card: temperature 58..59 C; SM clock 1920..1920 MHz read before the calls, 1920..1920 MHz after; power 135.076..141.924 W before, 135.076..141.924 W after; throttle reasons seen: 0x0000000000000000.
+Qwen3-1.7B-Q4_K_M.gguf   10  10 |   2494.89  2487.86  2496.40   0.34   0.08   0.29  - |     76.47    76.44    76.58   0.18   0.13   0.18  -
+                       warm-up call: prefill 76.54 ms, decode 2495.88 ms (in no figure). Tokens: prefill [512], decode [512].
+                       card: temperature 57..60 C; SM clock 1920..1920 MHz read before the calls, 1920..1920 MHz after; power 151.15..161.793 W before, 151.15..161.861 W after; throttle reasons seen: 0x0000000000000000.
+Qwen3-4B-Q4_K_M.gguf     10  10 |   5047.90  5045.52  5049.31   0.08   0.02   0.06  - |    182.34   177.80   183.24   2.98   0.76   2.91  8 (-2.5 %)
+                       warm-up call: prefill 177.71 ms, decode 5038.69 ms (in no figure). Tokens: prefill [512], decode [512].
+                       card: temperature 58..62 C; SM clock 1875..1912 MHz read before the calls, 1875..1912 MHz after; power 161.483..169.925 W before, 167.368..169.925 W after; throttle reasons seen: 0x0000000000000000, 0x0000000000000004.
+
