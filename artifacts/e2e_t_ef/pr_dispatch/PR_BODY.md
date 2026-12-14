@@ -44,7 +44,7 @@ bin/asm-llm-gpu -m "$MODEL" --gpu 0 --bench-pp 512 --tokens --seed 42 -n 128
   | Qwen3-4B-Q4_K_M | Qwen | `7485fe6f11af29433bc51cab58009521f205840f5b4ae3a32fa7f92e8534fdf5` |
 
 - The two builds differed only in this branch.
-- Calls per model: one warm-up call, then 16 blocks of the two builds, in an order balanced across blocks.
+- Calls per model: one warm-up call, then 16 balanced blocks. These were part of a four-build run (Williams-square order): the other two builds tested a kernel change that is not in this PR.
 - Statistic: the median per-block ratio of decode time, with a sign-test interval (99.6 %).
 - The design and a 1 % threshold were fixed before the first timed call.
 
@@ -59,7 +59,7 @@ bin/asm-llm-gpu -m "$MODEL" --gpu 0 --bench-pp 512 --tokens --seed 42 -n 128
 
 No other hardware or model speed claim. In particular, this is **not measured on GA102** (RTX 3090 / A40 / A6000), where the crossover may sit elsewhere.
 
-**Output.** The two kernels sum in a different order. On the 12 decode shapes of these models, 22 of 24 cases gave different output words for the same inputs, by at most 6.1e-5 absolute. Greedy IDs matched on all three models in two checks:
+**Output.** The two kernels sum in a different order. On the 12 decode shapes of these models, 22 of 24 cases (each shape with the residual add on and off) gave different output words for the same inputs, by at most 6.1e-5 absolute. On the 8 of those shapes whose kernel this PR switches, the maximum is 3.1e-5, with 0 to 195 differing words per case. Greedy IDs matched on all three models in two checks:
 - 128 of 128 on the bench prompt, whose continuation is repetitive;
 - 7 to 9 of 7 to 9 until EOS on a 19-token chat question.
 
