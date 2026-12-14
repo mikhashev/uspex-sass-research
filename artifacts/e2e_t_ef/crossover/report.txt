@@ -1,0 +1,70 @@
+grid of 90 cells, 2026-12-14T12:54:33Z to 2026-12-14T12:57:23Z; runs 5, rounds 6, iters 32; margin 0.5 %
+
+1. how far behind the faster kernel each rule leaves a cell, in percent of the cell's time under the rule
+  stock:
+    engine   mean +6.44 %, at most +50.11 %
+    stage_b  mean +0.10 %, at most +4.66 %
+    cells where the rule of Stage B leaves more than 0.5 % (4):
+        2560x3584  +4.66 %  the rule takes 1w; 1w 21.17 us, 4w 20.23 us
+         512x5120  +1.60 %  the rule takes 1w; 1w 6.89 us, 4w 6.78 us
+         512x4096  +1.08 %  the rule takes 1w; 1w 5.73 us, 4w 5.67 us
+        2560x3072  +0.95 %  the rule takes 1w; 1w 17.96 us, 4w 17.79 us
+  t_ef:
+    engine   mean +6.80 %, at most +66.84 %
+    stage_b  mean +0.12 %, at most +3.05 %
+    cells where the rule of Stage B leaves more than 0.5 % (6):
+         512x4096  +3.05 %  the rule takes 1w; 1w 5.59 us, 4w 5.43 us
+        2048x5120  +2.02 %  the rule takes 4w; 1w 20.71 us, 4w 21.13 us
+        2560x3584  +1.63 %  the rule takes 1w; 1w 18.72 us, 4w 18.42 us
+         512x5120  +1.53 %  the rule takes 1w; 1w 6.73 us, 4w 6.62 us
+        3072x5120  +1.11 %  the rule takes 4w; 1w 30.08 us, 4w 30.42 us
+        1536x3584  +0.55 %  the rule takes 1w; 1w 11.74 us, 4w 11.68 us
+
+2. cells where the faster kernel differs between stock and the candidate, beyond 0.5 % on either side
+   (t(4w) / t(1w) - 1; positive, the one-warp kernel is faster)
+        2560x3072  stock -0.94 %  candidate +1.36 %
+        1536x3584  stock +1.67 %  candidate -0.55 %
+        2048x5120  stock -2.40 %  candidate +2.02 %
+        3072x5120  stock -4.16 %  candidate +1.11 %
+   4 cells
+
+3. the candidate against stock, kernel by kernel (time change in percent; negative, the candidate is faster)
+    1w: least -14.43 %, median -5.33 %, most -0.64 %; faster on 90 of 90; slower by more than 0.5 % on 0
+    4w: least -15.23 %, median -4.40 %, most +0.84 %; faster on 81 of 90; slower by more than 0.5 % on 6
+       12288x1024  +0.66 %
+       16384x1024  +0.78 %
+        3072x1024  +0.56 %
+       32768x1024  +0.84 %
+        6144x1024  +0.53 %
+        8192x1024  +0.61 %
+
+4. hold-out: shapes of the sweep of 31 shapes that are not cells of the grid
+   timings in microseconds per launch; the rule of Stage B applied to the candidate, both readings
+          shape  stock 1w       4w   cand 1w       4w rule    left   again 1w       4w rule    left
+    131072x1024    244.07    415.61    238.95    415.04    1w   +0.00%    238.94    416.61    1w   +0.00%
+     65536x2048    243.30    273.65    239.28    258.07    1w   +0.00%    239.29    258.36    1w   +0.00%
+      7168x5120     70.96     68.46     67.36     67.12    4w   +0.00%     67.36     67.12    4w   +0.00%
+      9216x5120     90.60     87.34     86.55     85.72    4w   +0.00%     86.59     85.75    4w   +0.00%
+     10240x5120    100.64     96.54     96.13     94.97    4w   +0.00%     96.15     95.00    4w   +0.00%
+     17408x5120    165.43    161.86    160.29    159.91    4w   +0.00%    160.30    159.92    4w   +0.00%
+     26214x5120    246.64    242.26    240.32    239.68    4w   +0.00%    240.32    239.70    4w   +0.00%
+      2048x6144     27.08     25.70     24.53     24.24    4w   +0.00%     24.36     24.07    4w   +0.00%
+      5120x8192     84.66     77.84     76.80     76.25    4w   +0.00%     76.68     76.15    4w   +0.00%
+      2560x9728     64.98     48.59     49.40     46.64    4w   +0.00%     49.34     46.60    4w   +0.00%
+     4096x12288    107.48     93.25     92.41     91.06    4w   +0.00%     92.49     91.13    4w   +0.00%
+     5120x17408    202.72    164.15    163.26    160.53    4w   +0.00%    163.27    160.55    4w   +0.00%
+     5120x25600    291.78    261.57    245.94    236.19    4w   +0.00%    245.94    236.20    4w   +0.00%
+   13 shapes; the most the rule leaves on them: +0.00 %; more than 0.5 % on 0 of 26 readings
+
+5. every reading of 4096x1024 in the sweep records of the stage, both kernels, microseconds per launch
+         run_t_ef      stock: 1w 10.25  4w 14.30
+         run_t_ef       t_ef: 1w 9.23  4w 15.09
+         run_t_ef t_ef_again: 1w 9.07  4w 14.14
+         run_t_ef      t_ref: 1w 9.88  4w 15.35
+         run_t_ef     t_star: 1w 9.20  4w 14.09
+           shapes      stock: 1w 10.53  4w 15.13
+           shapes      t_ref: 1w 9.89  4w 15.36
+           shapes     t_star: 1w 9.45  4w 15.02
+           shapes t_star_again: 1w 9.44  4w 15.03
+        crossover      stock: 1w 10.51  4w 15.10
+        crossover       t_ef: 1w 9.25  4w 15.07

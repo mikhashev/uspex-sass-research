@@ -61,3 +61,52 @@ on a dirty tree.
 `crossover_first_start/` holds the log of the first start of the driver: it stopped in the
 assembler, because the folder for the build had not been created. No timing was taken; the
 driver was corrected and started again.
+
+Run: 2026-12-14, 12:54:33 to 12:57:23 UTC, at `d5c98bc`, from a clean tree, `crossover_t_ef.py`
+with its defaults (5 runs, 6 rounds, 32 iterations a round, seed 1): the stock harness and a
+harness with the two kernels of the candidate, one after the other in one session, the two
+kernels interleaved in every round. `crossover_report.py` reads the record; its output is
+`crossover/report.txt`. The sweep records keep medians only.
+
+Measured: how far behind the faster kernel of the cell each rule leaves a cell (the cell's time
+under the rule against the faster kernel of the same harness; mean over the 90 cells, then the
+worst cell):
+
+| rule | stock kernels | the candidate's kernels |
+|---|---|---|
+| of the engine: four warps while M is at most 5120 | +6.44 % mean, +50.11 % at most | +6.80 % mean, +66.84 % at most |
+| of Stage B: four warps while K is at least 4096 and M at least 1536 | +0.10 % mean, +4.66 % at most | +0.12 % mean, +3.05 % at most |
+
+On stock this grid repeats the one of Stage B (0.1 % and 4.6 %; 6.5 % and 50 %,
+`../stage_b_dispatch/README.md`), down to the worst cell of the rule of Stage B, `2560x3584`.
+
+Measured: on the candidate's kernels the rule of Stage B leaves more than 0.5 % on 6 of the 90
+cells: `512x4096` +3.05 %, `2048x5120` +2.02 %, `2560x3584` +1.63 %, `512x5120` +1.53 %,
+`3072x5120` +1.11 %, `1536x3584` +0.55 %. On stock it is 4 cells, the worst `2560x3584` +4.66 %.
+In four cells the faster kernel is not the same for stock and for the candidate, beyond 0.5 %
+on either side: `2560x3072`, `1536x3584`, `2048x5120`, `3072x5120`; in three of them a margin of
+the four-warp kernel under stock (0.94 %, 2.40 %, 4.16 %) is a margin of the one-warp kernel
+under the candidate (1.36 %, 2.02 %, 1.11 %).
+
+Measured: the candidate against stock on the cells, kernel by kernel (time of the candidate
+against time of stock, same kernel, same cell). The one-warp kernel is faster on 90 of 90 cells,
+by 0.64 % to 14.43 %, median 5.33 %. The four-warp kernel is faster on 81 of 90, by up to
+15.23 %, median 4.40 %, and slower by more than 0.5 % on six cells, all at K = 1024 with M at
+least 3072: `3072x1024` +0.56 %, `6144x1024` +0.53 %, `8192x1024` +0.61 %, `12288x1024` +0.66 %,
+`16384x1024` +0.78 %, `32768x1024` +0.84 %. The rule of the engine gives the four-warp kernel to
+`3072x1024`.
+
+Hold-out, measured: the rule of Stage B was chosen on the stock kernels and on this grid. Of
+the 31 shapes of the earlier sweep (`../stage_c/tstar_hardening/run_t_ef/`), 13 are not cells
+of the grid. On each of the 13, in both readings of the candidate, the rule takes the faster
+kernel; the narrowest margins are at K = 5120: `17408x5120` 160.29 against 159.91 us,
+`26214x5120` 240.32 against 239.68 us, `7168x5120` 67.36 against 67.12 us. The table is section
+4 of the report.
+
+The cell `4096x1024` with the four-warp kernel, measured: section 5 of the report lists every
+reading of it in the records of the stage. They fall into two groups whatever the kernels,
+14.09 to 14.30 us (three readings) and 15.02 to 15.36 us (eight). The one-warp kernel on the
+same cell stays within 0.28 us for one set of kernels.
+
+Not done: no rule other than the two above was tried on the candidate's kernels; nothing was
+timed in the engine (see above).
