@@ -131,7 +131,7 @@ def main(argv: list[str] | None = None) -> int:
         (args.out_dir / "summary.json").write_text(json.dumps(summary, indent=1) + "\n", encoding="utf-8")
 
         for name in ("stock", "t_ef"):
-            print(f"\n{name}: how far behind the faster kernel each rule leaves a cell, % of the cell's time under the rule")
+            print(f"\n{name}: how far behind the faster kernel each rule leaves a cell, % of the faster kernel's time")
             for rule, v in verdict[name].items():
                 print(f"  {rule:20} mean {v['behind_faster_pct']['mean']:+.2f} %, at most {v['behind_faster_pct']['max']:+.2f} %; "
                       f"slower than the other kernel by more than {args.margin_pct:g} % on "

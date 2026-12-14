@@ -14,7 +14,9 @@ prints on the streams the engine prints on, for dry-runs; `test_three_arms.py` a
 records of step 0 and to dry-runs. `profile_decode.py` drives the decode profile on a profiling
 build of the engine (made once; its section is the last one), `stand_in_profile_engine.py` is
 its stand-in and `test_profile_decode.py` holds it to the record format of the engine and to
-dry-runs.
+dry-runs. `ci_steps.sh` runs, in a worktree of a clone of the engine's repository, the steps of
+that repository's CI that this host can run and hashes every built file; `snapshots_compare.py`
+sets two such runs against each other.
 The main run (`main_run/`) is the registered end-to-end check, completed; the rest is not registered.
 
 **Step 0, made on the word for it**: the nine parity calls of arms B, C and D against the ids of
@@ -281,7 +283,12 @@ differs, 94 instructions before and 96 after. One thing the record adds to the d
 without `SASS_SM120`, the new rule is also in the `nvidia-ad10x` target (SM89), which is built from
 the same file, and the Linux binary detects Ada at run time; there the rule was not measured. The
 first record said the one-warp kernel served four rows; it serves one: a block of 128 threads takes
-four rows, one per warp, and the record is corrected.
+four rows, one per warp, and the record is corrected. After the pull request was opened its
+reviewer asked that cards not measured keep the previous choice; the same record holds, as a
+proposal not in the pull request, the rule behind a define off by default
+(`arms/dispatch_pr_opt_in.diff`: with the define off every built file is the same bytes as main,
+with it on the object is the one checked), and the grid of the two kernels as a table for a
+comment on the pull request (`arms/dispatch_pr_grid_table.md`, not posted).
 
 ## The main run, first start: `main_run_first_start/`
 
@@ -638,9 +645,10 @@ harness with the two kernels of the candidate, one after the other in one sessio
 kernels interleaved in every round. `crossover_report.py` reads the record; its output is
 `crossover/report.txt`. The sweep records keep medians only.
 
-Measured: how far behind the faster kernel of the cell each rule leaves a cell (the cell's time
-under the rule against the faster kernel of the same harness; mean over the 90 cells, then the
-worst cell):
+Measured: how far behind the faster kernel of the cell each rule leaves a cell (the time under
+the rule against the faster kernel of the same harness, in percent of the faster kernel's time;
+mean over the 90 cells, then the worst cell):
+
 
 | rule | stock kernels | the candidate's kernels |
 |---|---|---|
@@ -649,6 +657,10 @@ worst cell):
 
 On stock this grid repeats the one of Stage B (0.1 % and 4.6 %; 6.5 % and 50 %,
 `../stage_b_dispatch/README.md`), down to the worst cell of the rule of Stage B, `2560x3584`.
+The heading of `crossover/report.txt` says "in percent of the cell's time under the rule"; the
+figure is in percent of the faster kernel's time, which is what `rule_losses` computes, and the
+two scripts now say so. In percent of the time under the rule the figures would be +5.13 % mean
+and +33.38 % at most for the rule of the engine, +0.09 % and +4.46 % for the rule of Stage B.
 
 Measured: on the candidate's kernels the rule of Stage B leaves more than 0.5 % on 6 of the 90
 cells: `512x4096` +3.05 %, `2048x5120` +2.02 %, `2560x3584` +1.63 %, `512x5120` +1.53 %,

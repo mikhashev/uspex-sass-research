@@ -6,8 +6,11 @@ dense/gpu_model.asm, the new rule under %ifdef SASS_SM120 and the old one kept f
 ENGINEERING.md. Two worktrees of the clone were made at the current main of the engine's repository, 80a76a9,
 each from clean: one left as it is ("main" below), the other with the diff applied to the source, uncommitted
 ("the diff"). The diff applied without a word (git apply --check). The same seventeen steps were run in both
-worktrees, and after each step that builds a target every built file was hashed. Nothing was pushed to that
-repository and no GPU was touched; both worktrees were removed afterwards.
+worktrees, and after each step that builds a target every built file was hashed. The steps are those of
+../ci_steps.sh (a worktree, an output folder and, if wanted, a diff), the snapshots set against each other
+with ../snapshots_compare.py; both were run again as they stand in the repository, on main from clean, and
+gave the same files and the same logs as the first time. Nothing was pushed to that repository and no GPU
+was touched; the worktrees were removed afterwards.
 
 Host: Linux x86-64, i5-3570K (AVX and F16C, no AVX2), NASM 2.16.01, GNU ld 2.42, Python 3.12.3. The steps are
 those of the engine job of the repository's CI, in its own words of command, but for what this host cannot
@@ -132,3 +135,30 @@ section 2: the same bytes as the object of the diff checked here, in all four, a
 the same bytes as main. The commit differs from the diff checked here in the words of the comment and
 of ENGINEERING.md only (SM89 named). Twenty checks of the repository's CI ran on it, all successful,
 among them the engine job with the steps this host could not run.
+
+8. The same rule behind a define, off by default: a variant made to be ready
+----------------------------------------------------------------------------
+Once the pull request was open its reviewer asked that cards not measured keep the previous
+choice, or be measured. The same rule behind a define, Q4K_DISPATCH_KM, does the first: off by
+default, on for a build that wants it. The diff is dispatch_pr_opt_in.diff next to this record,
+against the same main: fourteen lines of gpu_model.asm (the rule under %elifdef Q4K_DISPATCH_KM,
+the engine's comparison in %else, SM120 as before) and the sentence of ENGINEERING.md. It is a
+proposal for the author of the pull request; it is not in the pull request.
+
+Assembled by hand from the diff, gpu_model.o:
+
+    define off: the same bytes as main in all four flavours (default, SSE2=1, SM120, SM120 with SSE2=1);
+    define on, default and SSE2=1: the same bytes as the object of the diff checked here (section 2),
+                which is the object of the head of the pull request;
+    define on with SASS_SM120: the same bytes as main.
+
+The seventeen steps from clean with this diff applied and the define off (ci_steps.sh): every
+built file is the same bytes as main, 75 of 75 on the default target, 75 of 75 on SM120, 17 of 17
+on SM70, 32 of 32 of the SSE2 build, 64 of 64 of bare metal; the exit codes those of section 4.
+What a build with the define on does on the card was not run: by its object it is the engine of
+arm C of the registered check, the same instructions.
+
+dispatch_pr_grid_table.md is the grid of the two kernels as a table for a comment on the pull
+request, made from crossover/stock.json: per cell the two medians, the faster kernel, and how far
+behind it each rule leaves the cell, in percent of the faster kernel's time, the figures of the
+pull request's text (mean and worst cell the same to the second decimal). Not posted.

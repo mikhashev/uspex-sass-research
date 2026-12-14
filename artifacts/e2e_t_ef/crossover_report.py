@@ -62,7 +62,7 @@ def report(args: argparse.Namespace) -> str:
     lines = [f"grid of {len(table)} cells, {summary['utc_start']} to {summary['utc_end']}; "
              f"runs {summary['settings']['runs']}, rounds {summary['settings']['rounds']}, iters {summary['settings']['iters']}; margin {margin:g} %"]
 
-    lines.append("\n1. how far behind the faster kernel each rule leaves a cell, in percent of the cell's time under the rule")
+    lines.append("\n1. how far behind the faster kernel each rule leaves a cell, in percent of the faster kernel's time")
     for name in ("stock", "t_ef"):
         lines.append(f"  {name}:")
         for rule_name, rule in RULES.items():
