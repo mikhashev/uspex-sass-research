@@ -19,7 +19,7 @@ Nothing here runs on the GPU without the owner's word.
   harness can call `bake_decode_matvec`, or the kernel it selected can be read back from the
   baked QMD. Not checked yet.
 - **Done when:** the test fails on a deliberately broken boundary and passes on both builds, and
-  the PR is opened from the fork after #349 is merged or closed.
+  the PR is opened from the fork. (#349 was merged on 2026-12-14, so this can start.)
 
 ## 2. Report the register-count stop of the `Q6_K` embedding kernels upstream
 
@@ -34,6 +34,10 @@ Nothing here runs on the GPU without the owner's word.
 ## 3. Measure the opt-in dispatch rule on GA102 and Ada
 
 - **Source:** the limits stated in alesha-pro/llm.asm#349. The rule was measured on GA106 only.
+  The PR was approved and merged as opt-in on 2026-12-14 (`808e899` upstream). The maintainer's
+  condition for making it the default: RTX 3090 `--bench-tg` numbers for `K >= 4096 and M > 5120`,
+  the region where the two rules disagree in the other direction (the default takes one warp
+  there, the opt-in rule four).
 - **What:** the 90-cell grid (`artifacts/e2e_t_ef/crossover_t_ef.py`) on an RTX 3090-class card
   and on an Ada card. Then, if the rule holds there, the same registered end-to-end check.
 - **Open:** no such card on our hosts.
