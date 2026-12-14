@@ -13,9 +13,9 @@ the kernels of the candidate). Nothing here is a registered run.
 ten runs on each, at `--bench-tg 128` and at `--bench-tg 512`.
 
 Measured: every one of the 66 calls ended with return code -4, the process killed by signal 4,
-illegal instruction. Wall time of a call: see the table of `calls.jsonl`; each call wrote the two
-banner lines to stderr and nothing else. There is no perf block and no timing of any kind in
-these two folders.
+illegal instruction, 0.74 to 1.36 s after the start of the call; each call wrote the two banner
+lines to stderr and nothing else. There is no perf block and no timing of any kind in these two
+folders.
 
 Measured, by the engine's own scan of the binary (`scripts/check_isa.py --profile avx1`,
 `default_build/isa_default_build_avx1.txt`): 83 instruction forms beyond AVX1, of which 13 are
