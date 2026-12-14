@@ -240,7 +240,7 @@ class Registration(unittest.TestCase):
         else:
             frozen = common.freezing_commit(git_head())
             self.assertEqual(common.prereg_status(frozen), "FROZEN")
-            self.assertEqual(common.registration_for("gpu", False, {"git_dirty": False, "git_head": git_head()})["freezing_commit"], frozen)
+            self.assertEqual(common.registration_for("gpu", False, {"git_dirty": False, "git_head": git_head()}, False)["freezing_commit"], frozen)
             with self.assertRaises(RuntimeError):
                 common.registration_for("gpu", False, {"git_dirty": True, "git_head": git_head()}, False)
 
