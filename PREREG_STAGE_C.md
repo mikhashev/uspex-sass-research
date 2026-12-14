@@ -29,6 +29,9 @@ method runs.
 - `wx_xds_pp` with all other genes at baseline: -8.8 % against stock on `5120x25600`, `4w`.
 - To the author's knowledge no GPU timing of the four new macro axes exists at `cc3bedb`. Any
   such timing taken before the freeze must be listed here, with its commit, before freezing.
+- Shakedown, accepted by the owner, not registered: one pass of the Phase 0 GPU path
+  (`--shakedown`) that times only stock and the default combination, both declared above.
+  Results and commit: to be filled in here before the freeze.
 
 ## 3. Search space and fixed settings
 
@@ -40,6 +43,11 @@ method runs.
 - Harness settings for every timing in this registration: `--l2-mb 3 --iters 32 --rounds 4`,
   `regs=48`, `llm.asm` at `f7b06d2`, desktop session left running (the noise it adds is part of
   the measured A/A floor).
+- Stock is `Genome.baseline()`, built and timed through the same evaluator as every candidate.
+  The upstream-built harness is used only for `--test-only`.
+- GPU telemetry (temperature, power, SM clock) is read from sysfs before and after each harness
+  call, outside the timed regions, and recorded. It is not used to exclude, repeat or weight any
+  timing.
 - Method hyperparameters as in `search/algorithms.py` at the freezing commit (USPEX: population
   8, elites 2, relaxation steps 2, niching distance 0.12; local: 8 neighbours + 4 mutations).
   They are not tuned after any Stage C data exist.
@@ -54,7 +62,10 @@ method runs.
 
 Run in one session, before any method run.
 
-1. `--test-only` passes; A/A floor: stock against stock, interleaved, 5 runs x 6 rounds.
+1. `--test-only` passes. The two kernel slices of the stock genome as built by `search/` are
+   byte-identical to `artifacts/k_matvec_q4_k_q8_1_sm86.bin` and
+   `artifacts/k_matvec_q4_k_q8_1_4w_sm86.bin`; otherwise Phase 0 stops. A/A floor: stock against
+   stock, interleaved, 5 runs x 4 rounds (the same `--rounds 4` as every other timing).
    `noise` = the median absolute paired difference, in percent.
 2. **Exhaustive macro scan.** All 864 macro combinations, micro genes at baseline values, each
    timed once, in an order shuffled with seed 20261214; stock timed after every 24 candidates.
@@ -90,12 +101,19 @@ winner is measured against.
   passes parity at the target shape on data seeds 101, 202, 303.
 - **Endpoint per run:** the winner's confirmation median `T_w`, never its search-time minimum
   (a minimum over 300 noisy timings is biased downward).
+- **A winner that fails parity in the confirmation pass:** its run's endpoint is `T_ref` (the
+  common start, correct by construction: the run found nothing correct better than its start).
+  The run stays in the sample, so a method pays for wrong winners instead of losing those runs;
+  the number of such runs per method is reported.
 - **Primary test:** USPEX against random on the ten `T_w` values per method; exact one-sided
   Mann-Whitney U, alternative "USPEX is faster", `p < 0.05`.
 - **Primary rule:**
   - **SUPPORTED** if `p < 0.05` and `median(T_w random) - median(T_w uspex) >= E x T_ref`
     (the same base as gate A).
   - **NOT SUPPORTED** otherwise, with both gates passed.
+  - **UNINFORMATIVE** if either of the two compared methods has fewer than 8 runs with an
+    endpoint (the exact test cannot reach `p < 0.05` on very small samples; only a second device
+    fault under section 6 removes a run).
   - If random is faster by the same rule, report it as such.
 - **Secondary, reported, not part of the verdict:** local against random, same test; regret
   `(T_w - T*) / T*` per run; the curve of best-so-far against billed evaluations per method.
