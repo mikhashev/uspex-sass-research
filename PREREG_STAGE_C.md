@@ -1,10 +1,9 @@
 # Pre-registration: Stage C method comparison on the macro-extended search space
 
-**Status:** DRAFT, written 2026-12-14 against commit `cc3bedb`. It becomes binding when the
-owner accepts the text and a commit sets this line to `FROZEN`. Every Stage C run must have the
-freezing commit as an ancestor of its recorded `git_head`, and the report quotes that commit.
-Changing anything below after the first Stage C GPU run makes the result exploratory
-(`CHECKLIST.md`, rule 1 and rule 3).
+**Status:** FROZEN, accepted by the owner 2026-12-14 (drafted against `cc3bedb`, finalized at
+`997c104`). Every Stage C run must have the freezing commit as an ancestor of its recorded
+`git_head`, and the report quotes that commit. Changing anything below after the first Stage C
+GPU run makes the result exploratory (`CHECKLIST.md`, rule 1 and rule 3).
 
 ## 1. Question
 

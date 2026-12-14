@@ -1,6 +1,6 @@
 # Checklist for experiments in this repository
 
-**Status:** draft of 2026-12-14; in force once the owner accepts this text. Rules 1-4 and the
+**Status:** in force as of 2026-12-14 (accepted by the owner). Rules 1-4 and the
 "Run scripts" section are adapted from the checklist of a sibling research repository (its
 items 5, 12, 14, 17 and its run-script convention); rule 5 is added for this repository. Each rule names the incident in *this* repository that shows why it is here.
 
