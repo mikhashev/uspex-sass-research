@@ -101,6 +101,10 @@ it gets before anyone proposes it for the engine.
     on the shapes of the table. Against `T_ef` on the kernel the engine gives each it is
     18.2 % of a token on the 0.6B, whose three matvecs the engine gives to the
     four-warp kernel, 1.2 % on the 1.7B, and 0.3 % or less on the other four.
+  - Both tables take every weight of a model as Q4_K. The files of the first model
+    set are not so: in them V, Down and the tied embeddings are Q6_K, and the plain
+    Q4_K matvec is launched for Q and K together and for O only. The sums for the
+    files as they are: `artifacts/e2e_t_ef/plain_launches.txt`.
 
 ```bash
 python3 artifacts/stage_c/tstar_hardening/harden.py --out-dir artifacts/stage_c/tstar_hardening/run

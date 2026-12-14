@@ -1,0 +1,49 @@
+== Qwen3-0.6B-Q4_K_M.gguf, 28 layers; one layer, then the head
+   Q and K                                              Q4_K  3072x1024   <- plain Q4_K matvec
+   V                                                    Q6_K  1024x1024
+   O                                                    Q4_K  1024x2048   <- plain Q4_K matvec
+   gate, up and SwiGLU, one launch of the fused kernel  Q4_K  3072x1024
+   Down                                                 Q6_K  1024x3072
+   the head, the tied embeddings                        Q6_K  151936x1024
+   plain Q4_K matvec a decode step: 2 a layer, not for the head
+== Qwen3-1.7B-Q4_K_M.gguf, 28 layers; one layer, then the head
+   Q and K                                              Q4_K  3072x2048   <- plain Q4_K matvec
+   V                                                    Q6_K  1024x2048
+   O                                                    Q4_K  2048x2048   <- plain Q4_K matvec
+   gate, up and SwiGLU, one launch of the fused kernel  Q4_K  6144x2048
+   Down                                                 Q6_K  2048x6144
+   the head, the tied embeddings                        Q6_K  151936x2048
+   plain Q4_K matvec a decode step: 2 a layer, not for the head
+== Qwen3-4B-Q4_K_M.gguf, 36 layers; one layer, then the head
+   Q and K                                              Q4_K  5120x2560   <- plain Q4_K matvec
+   V                                                    Q6_K  1024x2560
+   O                                                    Q4_K  2560x4096   <- plain Q4_K matvec
+   gate, up and SwiGLU, one launch of the fused kernel  Q4_K  9728x2560
+   Down                                                 Q6_K  2560x9728
+   the head, the tied embeddings                        Q6_K  151936x2560
+   plain Q4_K matvec a decode step: 2 a layer, not for the head
+
+-- summed from crossover/stock.json: microseconds a token, the plain Q4_K launches only; the rule of the engine, then the rule of Stage B
+   Qwen3-0.6B-Q4_K_M.gguf   engine  501.21 (3072x1024 4w, 1024x2048 4w) | stage_b  373.23 (3072x1024 1w, 1024x2048 1w)
+   Qwen3-1.7B-Q4_K_M.gguf   engine  751.07 (3072x2048 4w, 2048x2048 4w) | stage_b  690.37 (3072x2048 1w, 2048x2048 1w)
+   Qwen3-4B-Q4_K_M.gguf     engine 1846.75 (5120x2560 4w, 2560x4096 4w) | stage_b 1739.60 (5120x2560 1w, 2560x4096 4w)
+
+-- summed from crossover/t_ef.json: microseconds a token, the plain Q4_K launches only; the rule of the engine, then the rule of Stage B
+   Qwen3-0.6B-Q4_K_M.gguf   engine  489.81 (3072x1024 4w, 1024x2048 4w) | stage_b  357.72 (3072x1024 1w, 1024x2048 1w)
+   Qwen3-1.7B-Q4_K_M.gguf   engine  669.28 (3072x2048 4w, 2048x2048 4w) | stage_b  624.82 (3072x2048 1w, 2048x2048 1w)
+   Qwen3-4B-Q4_K_M.gguf     engine 1762.78 (5120x2560 4w, 2560x4096 4w) | stage_b 1638.28 (5120x2560 1w, 2560x4096 4w)
+
+-- summed from run_t_ef/stock.json: microseconds a token, the plain Q4_K launches only; the rule of the engine, then the rule of Stage B
+   Qwen3-0.6B-Q4_K_M.gguf   engine  502.22 (3072x1024 4w, 1024x2048 4w) | stage_b  373.19 (3072x1024 1w, 1024x2048 1w)
+   Qwen3-1.7B-Q4_K_M.gguf   engine  720.03 (3072x2048 4w, 2048x2048 4w) | stage_b  678.90 (3072x2048 1w, 2048x2048 1w)
+   Qwen3-4B-Q4_K_M.gguf     engine 1812.58 (5120x2560 4w, 2560x4096 4w) | stage_b 1727.92 (5120x2560 1w, 2560x4096 4w)
+
+-- summed from run_t_ef/t_ef.json: microseconds a token, the plain Q4_K launches only; the rule of the engine, then the rule of Stage B
+   Qwen3-0.6B-Q4_K_M.gguf   engine  490.14 (3072x1024 4w, 1024x2048 4w) | stage_b  357.62 (3072x1024 1w, 1024x2048 1w)
+   Qwen3-1.7B-Q4_K_M.gguf   engine  632.08 (3072x2048 4w, 2048x2048 4w) | stage_b  614.23 (3072x2048 1w, 2048x2048 1w)
+   Qwen3-4B-Q4_K_M.gguf     engine 1723.71 (5120x2560 4w, 2560x4096 4w) | stage_b 1630.17 (5120x2560 1w, 2560x4096 4w)
+
+-- summed from run_t_ef/t_ef_again.json: microseconds a token, the plain Q4_K launches only; the rule of the engine, then the rule of Stage B
+   Qwen3-0.6B-Q4_K_M.gguf   engine  488.76 (3072x1024 4w, 1024x2048 4w) | stage_b  357.20 (3072x1024 1w, 1024x2048 1w)
+   Qwen3-1.7B-Q4_K_M.gguf   engine  631.74 (3072x2048 4w, 2048x2048 4w) | stage_b  613.94 (3072x2048 1w, 2048x2048 1w)
+   Qwen3-4B-Q4_K_M.gguf     engine 1724.50 (5120x2560 4w, 2560x4096 4w) | stage_b 1630.36 (5120x2560 1w, 2560x4096 4w)
